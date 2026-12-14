@@ -1,0 +1,100 @@
+use axum::{
+    http::{header, HeaderValue, Method},
+    routing::{get, post},
+    Router,
+};
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+
+use crate::{
+    docs::openapi::{openapi_json, swagger_ui},
+    http::handlers::{admin, attendance, auth, cron, dashboard, health, profiles, support, tasks},
+    AppState,
+};
+
+pub fn build_routes(state: AppState) -> Router {
+    let origin = state
+        .config
+        .cors_origin
+        .parse::<HeaderValue>()
+        .unwrap_or_else(|_| HeaderValue::from_static("http://localhost:3000"));
+
+    let cors = CorsLayer::new()
+        .allow_origin(origin)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::ACCEPT])
+        .allow_credentials(true);
+
+    Router::new()
+        // Swagger / OpenAPI
+        .route("/apidocs", get(swagger_ui))
+        .route("/api/docs", get(swagger_ui))
+        .route("/api/docs/openapi.json", get(openapi_json))
+        // System
+        .route("/health", get(health::health))
+        .route("/api/health", get(health::health))
+        .route("/waktu-jakarta", get(health::waktu_jakarta))
+        .route("/api/waktu-jakarta", get(health::waktu_jakarta))
+        // Auth
+        .route("/api/auth/sign-in", post(auth::sign_in))
+        .route("/api/auth/sign-up", post(auth::sign_up))
+        .route("/api/auth/logout", get(auth::logout).post(auth::logout))
+        .route("/api/auth/me", get(auth::me))
+        .route("/api/auth/change-password", post(auth::change_password))
+        .route("/api/auth/forget", post(auth::forget_password))
+        .route("/api/auth/forget/otp", post(auth::forget_password_otp))
+        // Dashboard & Attendance
+        .route("/api/dashboard", get(dashboard::get_dashboard))
+        .route("/api/dashboard/absen", post(dashboard::post_absen))
+        .route("/api/dashboard/admin/add", post(dashboard::admin_add_user))
+        .route("/api/dashboard/admin/edit", post(dashboard::admin_edit_user))
+        .route(
+            "/api/dashboard/admin/delete/{id}",
+            post(dashboard::admin_delete_user),
+        )
+        .route("/api/dashboard/export/csv", get(dashboard::export_csv))
+        // Attendance History
+        .route("/api/riwayat-kehadiran", get(attendance::list_attendance))
+        .route(
+            "/api/riwayat-kehadiran/edit",
+            post(attendance::edit_attendance),
+        )
+        .route(
+            "/api/riwayat-kehadiran/delete",
+            post(attendance::delete_attendance),
+        )
+        // Tasks
+        .route("/api/tasks", get(tasks::list_tasks))
+        .route("/api/tasks/add", post(tasks::add_task))
+        .route("/api/tasks/edit", post(tasks::edit_task))
+        .route("/api/tasks/delete", post(tasks::delete_task))
+        .route("/api/tasks/user/update", post(tasks::user_submit_task))
+        // Admin Management
+        .route("/api/kelola-admin", get(admin::list_admins))
+        .route("/api/kelola-admin/create-account", post(admin::create_admin))
+        .route("/api/kelola-admin/delete", post(admin::delete_admin))
+        // Profiles
+        .route(
+            "/api/profiles",
+            get(profiles::get_profile).post(profiles::update_profile),
+        )
+        .route("/api/profiles/upload", post(profiles::upload_photo))
+        // Support / FAQ
+        .route("/api/ask", post(support::ask))
+        .route("/api/riwayat-bantuan", get(support::list_support_tickets))
+        .route(
+            "/api/update-status-bantuan",
+            post(support::update_support_status),
+        )
+        // Cron
+        .route("/api/cron_task", get(cron::cron_task))
+        .layer(cors)
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+

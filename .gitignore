@@ -1,0 +1,36 @@
+# Rust backend
+target/
+backend/target/
+**/*.rs.bk
+
+# Next.js / Bun frontend
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/
+out/
+frontend/out/
+build/
+frontend/build/
+*.tsbuildinfo
+
+# Environment files (keep .env_copy)
+.env
+.env.*
+!.env_copy
+!.env.example
+
+# Python / Legacy
+__pycache__/
+*.py[cod]
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Markdown: ignore all except README
+*.md
+!README.md
+!Readme.md

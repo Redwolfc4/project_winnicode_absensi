@@ -1,0 +1,103 @@
+use absensi_core::hash_password;
+use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::{
+    data::constants::DEFAULT_AVATAR_URL,
+    domain::models::{AbsenCounts, UserDoc, UserPublic},
+    error::AppError,
+    http::auth::{parse_object_id, AuthUser},
+    services::language::canonical_job,
+    AppState,
+};
+
+#[derive(Debug, Deserialize)]
+pub struct CreateAdminReq {
+    pub nama: String,
+    pub email: String,
+    pub password: String,
+    #[serde(default = "default_sub_admin")]
+    pub jobs: String,
+    #[serde(default)]
+    pub departement: String,
+}
+
+fn default_sub_admin() -> String {
+    "Sub Admin".to_string()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DeleteAdminReq {
+    pub id: String,
+}
+
+pub async fn list_admins(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_superuser()?;
+    let list: Vec<UserPublic> = state
+        .services
+        .users
+        .list_admins()
+        .await?
+        .into_iter()
+        .map(UserPublic::from)
+        .collect();
+    Ok((
+        StatusCode::OK,
+        Json(json!({ "result": "success", "admins": list })),
+    ))
+}
+
+pub async fn create_admin(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<CreateAdminReq>,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_superuser()?;
+    let jobs = canonical_job(&body.jobs).to_string();
+    let role = if jobs == "Admin" { 1 } else { 2 };
+    state
+        .services
+        .create_admin(UserDoc {
+            id: None,
+            nama: body.nama.trim().to_string(),
+            email: body.email.trim().to_lowercase(),
+            password: hash_password(&body.password),
+            departement: body.departement.trim().to_string(),
+            jobs,
+            role,
+            photo_profile: DEFAULT_AVATAR_URL.to_string(),
+            nik: String::new(),
+            no_hp: String::new(),
+            alamat: String::new(),
+            asal_sekolah: String::new(),
+            mulai_kerja: String::new(),
+            akhir_kerja: String::new(),
+            waktu_awal_kerja: String::new(),
+            waktu_akhir_kerja: String::new(),
+            absen: AbsenCounts::default(),
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "result": "success", "msg": "Akun admin berhasil dibuat" })),
+    ))
+}
+
+pub async fn delete_admin(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<DeleteAdminReq>,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_superuser()?;
+    let oid = parse_object_id(&body.id, "ID admin")?;
+    state.services.users.delete_by_id(oid).await?;
+    Ok((
+        StatusCode::OK,
+        Json(json!({ "result": "success", "msg": "Akun admin berhasil dihapus" })),
+    ))
+}

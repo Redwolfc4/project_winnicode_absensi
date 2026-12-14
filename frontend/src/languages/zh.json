@@ -1,0 +1,379 @@
+{
+  "common": {
+    "email": "邮箱",
+    "password": "密码",
+    "name": "姓名",
+    "department": "部门",
+    "save": "保存",
+    "cancel": "取消",
+    "delete": "删除",
+    "edit": "编辑",
+    "invalidInput": "输入无效",
+    "uploadFailed": "上传失败",
+    "processing": "处理中...",
+    "light": "浅色",
+    "dark": "深色",
+    "close": "关闭"
+  },
+  "shell": {
+    "primaryNav": "主导航",
+    "toggleTheme": "切换主题",
+    "logout": "退出登录",
+    "language": "语言"
+  },
+  "nav": {
+    "dashboard": "仪表盘",
+    "attendance": "考勤记录",
+    "tasks": "任务与进度",
+    "profile": "我的资料",
+    "changePassword": "修改密码",
+    "manageAdmins": "管理员管理",
+    "supportHistory": "帮助记录"
+  },
+  "landing": {
+    "headerCta": "登录 / 注册",
+    "badge": "PT. Winnicode Garuda Teknologi",
+    "titlePrefix": "考勤与任务进度管理 ",
+    "titleHighlight": "实时",
+    "description": "基于 WIB（Asia/Jakarta）时区的员工与实习生考勤系统，包含考勤汇总、任务管理和集成报表。",
+    "primaryCta": "登录账户",
+    "secondaryCta": "打开仪表盘",
+    "features": [
+      {
+        "title": "实时 WIB 考勤",
+        "desc": "按照 Asia/Jakarta 时区准确记录签到和签退时间。"
+      },
+      {
+        "title": "自动考勤汇总",
+        "desc": "通过日期筛选和 CSV 导出监控出勤、迟到、缺勤和休假汇总。"
+      },
+      {
+        "title": "任务与进度",
+        "desc": "管理员/副管理员分配任务，员工/实习生每日上报进度。"
+      },
+      {
+        "title": "帮助中心与工单",
+        "desc": "直接从仪表盘提交问题并跟踪帮助工单状态。"
+      },
+      {
+        "title": "历史记录与日期筛选",
+        "desc": "按日期查看考勤历史。管理员和副管理员可修正或删除记录。"
+      },
+      {
+        "title": "导出 CSV 数据",
+        "desc": "一键下载员工和实习生数据，用于报表或存档。"
+      },
+      {
+        "title": "个人资料与头像",
+        "desc": "更新个人信息、NIK、学校/大学、地址和头像。"
+      },
+      {
+        "title": "账户安全",
+        "desc": "可随时修改密码，也可通过 15 分钟内有效的 OTP 验证码重置。"
+      }
+    ],
+    "byline": "由 S-TechX 提供",
+    "featuresEyebrow": "核心功能",
+    "featuresTitle": "团队所需的一切，尽在一处",
+    "ctaTitle": "准备好优化团队的考勤与进度了吗？",
+    "ctaDescription": "登录即可开始记录考勤、管理任务并实时监控进度。",
+    "ctaButton": "立即登录",
+    "footer": {
+      "naungan": "AbsensiKu 由 PT. Winnicode Garuda Teknologi 与 S-TechX 合作开发。",
+      "tagline": "将创意变为智能解决方案。",
+      "appTitle": "应用",
+      "collaboratorsTitle": "合作伙伴",
+      "winnicode": "PT. Winnicode Garuda Teknologi",
+      "locationTitle": "S-TechX 位置",
+      "linkSignIn": "登录 / 注册",
+      "linkDashboard": "仪表盘",
+      "rights": "版权所有。"
+    },
+    "quickFacts": [
+      {
+        "title": "WIB 时区",
+        "desc": "所有签到和签退记录均遵循 Asia/Jakarta 时区。"
+      },
+      {
+        "title": "4 种职位",
+        "desc": "管理员、副管理员、员工和实习生，权限各不相同。"
+      },
+      {
+        "title": "3 种语言",
+        "desc": "界面支持印尼语、English 和中文。"
+      },
+      {
+        "title": "浅色与深色模式",
+        "desc": "随时切换主题，白天夜晚都舒适。"
+      }
+    ],
+    "stepsEyebrow": "使用流程",
+    "stepsTitle": "四步即可开始",
+    "steps": [
+      {
+        "title": "注册或登录",
+        "desc": "员工和实习生创建账户，并按各自职位登录。"
+      },
+      {
+        "title": "记录考勤",
+        "desc": "点击签到和签退，时间自动按 WIB 记录。"
+      },
+      {
+        "title": "完成并汇报任务",
+        "desc": "接收管理员分配的任务，并直接在仪表盘提交成果链接和进度。"
+      },
+      {
+        "title": "查看汇总",
+        "desc": "管理员和副管理员查看汇总、修正数据并导出报表。"
+      }
+    ],
+    "rolesEyebrow": "访问权限",
+    "rolesTitle": "每个职位都有清晰的角色",
+    "roles": [
+      {
+        "name": "管理员（超级管理员）",
+        "desc": "系统的完全管理者。",
+        "points": [
+          "管理管理员和副管理员账户",
+          "管理员工和实习生账户",
+          "修正或删除考勤记录",
+          "分配任务并跟踪进度",
+          "处理帮助工单并导出 CSV"
+        ]
+      },
+      {
+        "name": "副管理员",
+        "desc": "负责日常运营。",
+        "points": [
+          "管理员工和实习生账户",
+          "修正或删除考勤记录",
+          "分配任务并跟踪进度",
+          "处理帮助工单并导出 CSV"
+        ]
+      },
+      {
+        "name": "员工与实习生",
+        "desc": "应用的日常使用者。",
+        "points": [
+          "按 WIB 实时签到和签退",
+          "查看出勤、迟到、缺勤和休假汇总",
+          "提交任务成果链接和进度",
+          "更新个人资料、头像和密码"
+        ]
+      }
+    ],
+    "statusesEyebrow": "考勤状态",
+    "statusesTitle": "四种状态，汇总清晰",
+    "statuses": [
+      {
+        "name": "出勤",
+        "desc": "签到已记录为出勤。"
+      },
+      {
+        "name": "迟到",
+        "desc": "签到已记录为迟到。"
+      },
+      {
+        "name": "缺勤",
+        "desc": "工作时间结束仍未签到，由系统自动标记。"
+      },
+      {
+        "name": "休假",
+        "desc": "记录在历史中的假期或请假。"
+      }
+    ],
+    "stackEyebrow": "技术",
+    "stackTitle": "构建于现代化的基础之上",
+    "stackDesc": "高性能的 Rust (Axum) 后端、响应式 Next.js 界面，以及 MongoDB 数据存储。",
+    "stackItems": [
+      {
+        "title": "Rust + Axum",
+        "desc": "快速高效的后端 API。"
+      },
+      {
+        "title": "Next.js + TypeScript",
+        "desc": "基于 Tailwind CSS 的响应式网页界面。"
+      },
+      {
+        "title": "MongoDB",
+        "desc": "使用 absen 数据库存储数据。"
+      }
+    ],
+    "faqEyebrow": "FAQ",
+    "faqTitle": "常见问题",
+    "faq": [
+      {
+        "q": "谁可以使用 AbsensiKu？",
+        "a": "管理员、副管理员、员工和实习生。员工和实习生可自行注册，管理员和副管理员账户由管理员创建。"
+      },
+      {
+        "q": "如何签到？",
+        "a": "进入仪表盘，开始工作时点击签到，结束时点击签退。时间自动按 WIB 记录。"
+      },
+      {
+        "q": "忘记签到怎么办？",
+        "a": "若工作时间结束仍未签到，系统会将考勤标记为缺勤。管理员或副管理员可在考勤历史中修正。"
+      },
+      {
+        "q": "忘记密码怎么办？",
+        "a": "在登录页选择“忘记密码”，输入邮箱和职位，然后使用 15 分钟内有效的 OTP 验证码设置新密码。"
+      },
+      {
+        "q": "在哪里可以获得帮助？",
+        "a": "在登录页打开“帮助”标签并提交工单。管理员或副管理员会处理，直到状态变为已完成。"
+      }
+    ]
+  },
+  "signIn": {
+    "tabSignIn": "登录",
+    "tabSignUp": "注册",
+    "tabAsk": "帮助",
+    "chatIntro": "你好！有问题吗？写下你的问题，我们会通过工单跟进。",
+    "roleLabel": "职位 / 角色",
+    "emailPlaceholder": "name@gmail.com",
+    "passwordPlaceholder": "••••••••",
+    "submitSignIn": "登录到仪表盘",
+    "submittingSignIn": "处理中...",
+    "fullNamePlaceholder": "全名",
+    "departmentPlaceholder": "部门",
+    "nikPlaceholder": "身份证号",
+    "phonePlaceholder": "电话号码",
+    "schoolPlaceholder": "学校 / 大学",
+    "passwordMinPlaceholder": "密码（至少 6 个字符）",
+    "submitSignUp": "创建账户",
+    "submittingSignUp": "注册中...",
+    "forgotPassword": "忘记密码？",
+    "askNamePlaceholder": "您的姓名",
+    "askEmailPlaceholder": "您的邮箱",
+    "askMessagePlaceholder": "描述您的问题或疑问...",
+    "submitAsk": "发送帮助工单",
+    "submittingAsk": "发送中...",
+    "signUpSuccess": "注册成功！",
+    "ticketLabel": "工单"
+  },
+  "forget": {
+    "title": "忘记密码",
+    "step1Desc": "输入您的邮箱和职位以生成密码重置验证码。",
+    "step2Desc": "输入验证码和您的新密码。",
+    "emailPlaceholder": "已注册邮箱",
+    "otpPlaceholder": "6 位验证码",
+    "newPasswordPlaceholder": "新密码",
+    "sendOtp": "发送验证码",
+    "resetPassword": "重置密码",
+    "back": "返回登录页面",
+    "otpDev": "开发验证码"
+  },
+  "dashboard": {
+    "title": "仪表盘",
+    "loading": "正在加载仪表盘...",
+    "stats": {
+      "present": "出勤",
+      "late": "迟到",
+      "absent": "缺勤",
+      "leave": "休假"
+    },
+    "recordTitle": "记录今天的考勤",
+    "workHours": "工作时间",
+    "alreadyCheckIn": "已签到",
+    "checkIn": "签到",
+    "alreadyCheckOut": "已签退",
+    "checkOut": "签退",
+    "totalEmployees": "员工与实习生总数",
+    "exportCsv": "导出 CSV",
+    "addAccount": "+ 添加账户",
+    "saveNewAccount": "保存新账户",
+    "table": {
+      "name": "姓名",
+      "email": "邮箱",
+      "jobsDept": "职位 / 部门",
+      "present": "出勤",
+      "late": "迟到",
+      "absent": "缺勤",
+      "action": "操作"
+    },
+    "confirmDeleteUser": "删除此账户？",
+    "editAccount": "编辑账户",
+    "success": "成功！",
+    "userAdded": "用户已添加",
+    "userUpdated": "用户已更新",
+    "userDeleted": "用户已删除",
+    "startPlaceholder": "开始工作",
+    "endPlaceholder": "结束工作"
+  },
+  "attendance": {
+    "title": "考勤记录",
+    "filterPlaceholder": "筛选日期（例如 14 december 2026）",
+    "filterAria": "筛选日期",
+    "table": {
+      "name": "姓名",
+      "date": "日期",
+      "checkIn": "签到",
+      "checkOut": "签退",
+      "status": "状态",
+      "action": "操作"
+    },
+    "status": {
+      "1": "出勤",
+      "2": "迟到",
+      "3": "缺勤",
+      "4": "休假"
+    },
+    "statusAria": "出勤状态",
+    "confirmDelete": "删除此记录？",
+    "empty": "暂无考勤记录数据。"
+  },
+  "tasks": {
+    "title": "任务与进度",
+    "taskNamePlaceholder": "任务标题",
+    "recipientPlaceholder": "接收人邮箱（员工/实习生）",
+    "linkPlaceholder": "参考链接（可选）",
+    "descriptionPlaceholder": "任务描述...",
+    "add": "+ 添加任务",
+    "forLabel": "分配给",
+    "deadlineLabel": "截止日期",
+    "progressLabel": "进度",
+    "submit": "发送",
+    "accept": "接受",
+    "delete": "删除",
+    "confirmDelete": "删除此任务？",
+    "progressNote": "通过 Next.js 发送",
+    "empty": "暂无任务。",
+    "progressInputPlaceholder": "任务成果链接..."
+  },
+  "profile": {
+    "title": "我的资料",
+    "uploading": "上传中...",
+    "changePhoto": "更换头像",
+    "name": "姓名",
+    "nik": "身份证号",
+    "phone": "电话号码",
+    "school": "学校 / 大学",
+    "address": "地址",
+    "save": "保存更改"
+  },
+  "changePassword": {
+    "title": "修改密码",
+    "oldPlaceholder": "旧密码",
+    "newPlaceholder": "新密码（至少 6 个字符）",
+    "confirmPlaceholder": "确认新密码",
+    "submit": "更新密码"
+  },
+  "admins": {
+    "title": "管理员管理",
+    "create": "+ 创建管理员账户",
+    "table": {
+      "name": "姓名",
+      "email": "邮箱",
+      "role": "角色",
+      "department": "部门",
+      "action": "操作"
+    },
+    "confirmDelete": "删除此管理员？"
+  },
+  "support": {
+    "title": "帮助记录",
+    "processing": "处理中",
+    "done": "已完成",
+    "empty": "暂无帮助工单。"
+  }
+}

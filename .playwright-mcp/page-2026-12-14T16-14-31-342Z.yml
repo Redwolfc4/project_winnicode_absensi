@@ -1,0 +1,268 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - img "AbsensiKu" [ref=e4]
+      - generic [ref=e5]:
+        - combobox "Bahasa" [ref=e6]:
+          - option "ID" [selected]
+          - option "EN"
+          - option "中文"
+        - link "Masuk / Daftar" [ref=e7] [cursor=pointer]:
+          - /url: /sign-in
+    - main [ref=e8]:
+      - generic [ref=e9]:
+        - generic [ref=e10]:
+          - generic [ref=e11]: PT. Winnicode Garuda Teknologi
+          - heading "Manajemen Absensi & Progres Tugas Real-Time" [level=1] [ref=e12]
+          - paragraph [ref=e13]: Sistem absensi karyawan dan peserta magang berbasis waktu WIB (Asia/Jakarta), lengkap dengan rekap kehadiran, manajemen tugas, dan pelaporan terintegrasi.
+          - generic [ref=e14]:
+            - link "Masuk ke Akun" [ref=e15] [cursor=pointer]:
+              - /url: /sign-in
+            - link "Buka Dashboard" [ref=e16] [cursor=pointer]:
+              - /url: /dashboard
+        - img "Ilustrasi dashboard absensi AbsensiKu" [ref=e17]:
+          - generic [ref=e30]: 08:05
+          - generic [ref=e32]: WIB
+      - generic [ref=e47]:
+        - generic [ref=e48]:
+          - heading "Zona Waktu WIB" [level=3] [ref=e49]
+          - paragraph [ref=e50]: Semua catatan jam masuk dan keluar mengikuti Asia/Jakarta.
+        - generic [ref=e51]:
+          - heading "4 Jabatan" [level=3] [ref=e52]
+          - paragraph [ref=e53]: Admin, Sub Admin, Karyawan, dan Magang dengan hak akses berbeda.
+        - generic [ref=e54]:
+          - heading "3 Bahasa" [level=3] [ref=e55]
+          - paragraph [ref=e56]: Tampilan tersedia dalam Bahasa Indonesia, English, dan 中文.
+        - generic [ref=e57]:
+          - heading "Mode Terang & Gelap" [level=3] [ref=e58]
+          - paragraph [ref=e59]: Ganti tema kapan saja, nyaman dipakai siang maupun malam.
+      - generic [ref=e512]:
+        - generic [ref=e513]:
+          - paragraph [ref=e514]: Fitur Utama
+          - heading "Semua yang dibutuhkan tim Anda, dalam satu tempat" [level=2] [ref=e515]
+        - generic [ref=e517]:
+          - article [ref=e519]:
+            - img "Absensi Real-Time WIB" [ref=e521]:
+              - generic [ref=e526]: WIB
+            - heading "Absensi Real-Time WIB" [level=3] [ref=e531]
+            - paragraph [ref=e532]: Catat jam masuk dan keluar secara akurat mengikuti zona waktu Asia/Jakarta.
+          - article [ref=e534]:
+            - img "Rekap Kehadiran Otomatis" [ref=e536]
+            - heading "Rekap Kehadiran Otomatis" [level=3] [ref=e545]
+            - paragraph [ref=e546]: Pantau ringkasan Hadir, Telat, Tidak Hadir, dan Libur dengan filter tanggal serta ekspor CSV.
+          - article [ref=e548]:
+            - img "Tugas & Progres" [ref=e550]
+            - heading "Tugas & Progres" [level=3] [ref=e565]
+            - paragraph [ref=e566]: Pemberian tugas oleh Admin/Sub Admin dan pelaporan progres harian oleh Karyawan/Magang.
+          - article [ref=e568]:
+            - img "Pusat Bantuan & Tiket" [ref=e570]
+            - heading "Pusat Bantuan & Tiket" [level=3] [ref=e580]
+            - paragraph [ref=e581]: Pengajuan pertanyaan dan pelacakan status tiket bantuan langsung dari dashboard.
+          - article [ref=e583]:
+            - img "Riwayat & Filter Tanggal" [ref=e585]
+            - heading "Riwayat & Filter Tanggal" [level=3] [ref=e619]
+            - paragraph [ref=e620]: Telusuri riwayat kehadiran per tanggal. Admin dan Sub Admin dapat mengoreksi atau menghapus catatan.
+          - article [ref=e622]:
+            - img "Ekspor Data ke CSV" [ref=e624]:
+              - generic [ref=e645]: CSV
+            - heading "Ekspor Data ke CSV" [level=3] [ref=e648]
+            - paragraph [ref=e649]: Unduh data karyawan dan magang dalam satu klik untuk laporan atau arsip.
+          - article [ref=e651]:
+            - img "Profil & Foto" [ref=e653]
+            - heading "Profil & Foto" [level=3] [ref=e664]
+            - paragraph [ref=e665]: Perbarui data diri, NIK, asal sekolah/universitas, alamat, dan foto profil.
+          - article [ref=e667]:
+            - img "Akun yang Aman" [ref=e669]
+            - heading "Akun yang Aman" [level=3] [ref=e679]
+            - paragraph [ref=e680]: Ubah password kapan saja, atau reset lewat kode OTP yang berlaku 15 menit.
+      - generic [ref=e682]:
+        - generic [ref=e683]:
+          - paragraph [ref=e684]: Alur Penggunaan
+          - heading "Mulai dalam empat langkah" [level=2] [ref=e685]
+        - generic [ref=e687]:
+          - article [ref=e689]:
+            - paragraph [ref=e690]: "01"
+            - heading "Daftar atau Masuk" [level=3] [ref=e691]
+            - paragraph [ref=e692]: Karyawan dan Magang membuat akun, lalu masuk sesuai jabatan masing-masing.
+          - article [ref=e694]:
+            - paragraph [ref=e695]: "02"
+            - heading "Catat Kehadiran" [level=3] [ref=e696]
+            - paragraph [ref=e697]: Tekan Absen Masuk dan Absen Keluar. Waktu tercatat otomatis dalam WIB.
+          - article [ref=e699]:
+            - paragraph [ref=e700]: "03"
+            - heading "Kerjakan & Laporkan Tugas" [level=3] [ref=e701]
+            - paragraph [ref=e702]: Terima tugas dari Admin, lalu kirim link hasil dan progres langsung dari dashboard.
+          - article [ref=e704]:
+            - paragraph [ref=e705]: "04"
+            - heading "Pantau Rekap" [level=3] [ref=e706]
+            - paragraph [ref=e707]: Admin dan Sub Admin memantau rekap, memperbaiki data, dan mengekspor laporan.
+      - generic [ref=e709]:
+        - generic [ref=e710]:
+          - paragraph [ref=e711]: Hak Akses
+          - heading "Setiap jabatan punya peran yang jelas" [level=2] [ref=e712]
+        - generic [ref=e714]:
+          - article [ref=e716]:
+            - img "Admin (Superuser)" [ref=e718]
+            - heading "Admin (Superuser)" [level=3] [ref=e726]
+            - paragraph [ref=e727]: Pengelola penuh sistem.
+            - list [ref=e728]:
+              - listitem [ref=e729]:
+                - generic [ref=e731]: Kelola akun Admin dan Sub Admin
+              - listitem [ref=e732]:
+                - generic [ref=e734]: Kelola akun Karyawan dan Magang
+              - listitem [ref=e735]:
+                - generic [ref=e737]: Koreksi atau hapus riwayat kehadiran
+              - listitem [ref=e738]:
+                - generic [ref=e740]: Beri tugas dan pantau progres
+              - listitem [ref=e741]:
+                - generic [ref=e743]: Tangani tiket bantuan dan ekspor CSV
+          - article [ref=e745]:
+            - img "Sub Admin" [ref=e747]
+            - heading "Sub Admin" [level=3] [ref=e762]
+            - paragraph [ref=e763]: Pengelola operasional harian.
+            - list [ref=e764]:
+              - listitem [ref=e765]:
+                - generic [ref=e767]: Kelola akun Karyawan dan Magang
+              - listitem [ref=e768]:
+                - generic [ref=e770]: Koreksi atau hapus riwayat kehadiran
+              - listitem [ref=e771]:
+                - generic [ref=e773]: Beri tugas dan pantau progres
+              - listitem [ref=e774]:
+                - generic [ref=e776]: Tangani tiket bantuan dan ekspor CSV
+          - article [ref=e778]:
+            - img "Karyawan & Magang" [ref=e780]
+            - heading "Karyawan & Magang" [level=3] [ref=e789]
+            - paragraph [ref=e790]: Pengguna harian aplikasi.
+            - list [ref=e791]:
+              - listitem [ref=e792]:
+                - generic [ref=e794]: Absen masuk dan keluar real-time WIB
+              - listitem [ref=e795]:
+                - generic [ref=e797]: Lihat ringkasan Hadir, Telat, Tidak Hadir, dan Libur
+              - listitem [ref=e798]:
+                - generic [ref=e800]: Kirim link hasil dan progres tugas
+              - listitem [ref=e801]:
+                - generic [ref=e803]: Perbarui profil, foto, dan password
+      - generic [ref=e805]:
+        - generic [ref=e806]:
+          - paragraph [ref=e807]: Status Kehadiran
+          - heading "Empat status, rekap yang jelas" [level=2] [ref=e808]
+        - generic [ref=e810]:
+          - article [ref=e812]:
+            - img "Hadir" [ref=e815]
+            - heading "Hadir" [level=3] [ref=e824]
+            - paragraph [ref=e825]: Absen masuk tercatat dengan status hadir.
+          - article [ref=e827]:
+            - img "Telat" [ref=e830]
+            - heading "Telat" [level=3] [ref=e839]
+            - paragraph [ref=e840]: Absen masuk tercatat dengan status terlambat.
+          - article [ref=e842]:
+            - img "Tidak Hadir" [ref=e845]
+            - heading "Tidak Hadir" [level=3] [ref=e854]
+            - paragraph [ref=e855]: Tidak ada absen hingga jam kerja berakhir. Ditandai otomatis oleh sistem.
+          - article [ref=e857]:
+            - img "Libur" [ref=e860]
+            - heading "Libur" [level=3] [ref=e869]
+            - paragraph [ref=e870]: Hari libur atau izin yang tercatat pada riwayat.
+      - generic [ref=e421]:
+        - generic [ref=e422]:
+          - paragraph [ref=e423]: Teknologi
+          - heading "Dibangun di atas fondasi yang modern" [level=2] [ref=e424]
+          - paragraph [ref=e425]: Backend Rust (Axum) yang cepat, antarmuka Next.js yang responsif, dan MongoDB sebagai penyimpanan data.
+        - generic [ref=e426]:
+          - generic [ref=e427]:
+            - heading "Rust + Axum" [level=3] [ref=e428]
+            - paragraph [ref=e429]: API backend yang cepat dan efisien.
+          - generic [ref=e430]:
+            - heading "Next.js + TypeScript" [level=3] [ref=e431]
+            - paragraph [ref=e432]: Antarmuka web responsif dengan Tailwind CSS.
+          - generic [ref=e433]:
+            - heading "MongoDB" [level=3] [ref=e434]
+            - paragraph [ref=e435]: Penyimpanan data pada database absen.
+      - generic [ref=e436]:
+        - generic [ref=e437]:
+          - paragraph [ref=e438]: FAQ
+          - heading "Pertanyaan yang sering diajukan" [level=2] [ref=e439]
+        - generic [ref=e440]:
+          - group [ref=e441]:
+            - generic "Siapa saja yang bisa menggunakan AbsensiKu?" [ref=e442] [cursor=pointer]
+          - group [ref=e445]:
+            - generic "Bagaimana cara melakukan absen?" [ref=e446] [cursor=pointer]
+          - group [ref=e449]:
+            - generic "Apa yang terjadi jika saya lupa absen?" [ref=e450] [cursor=pointer]
+          - group [ref=e453]:
+            - generic "Saya lupa password. Bagaimana mengatasinya?" [ref=e454] [cursor=pointer]
+          - group [ref=e457]:
+            - generic "Ke mana saya bisa meminta bantuan?" [ref=e458] [cursor=pointer]
+      - generic [ref=e461]:
+        - generic [ref=e462]:
+          - heading "Siap merapikan absensi dan progres tim Anda?" [level=2] [ref=e463]
+          - paragraph [ref=e464]: Masuk untuk mulai mencatat kehadiran, mengelola tugas, dan memantau progres secara real-time.
+        - link "Masuk Sekarang" [ref=e465] [cursor=pointer]:
+          - /url: /sign-in
+    - contentinfo [ref=e466]:
+      - generic [ref=e467]:
+        - generic [ref=e468]:
+          - generic [ref=e469]:
+            - img "AbsensiKu logo" [ref=e471]
+            - paragraph [ref=e472]: Mengubah Ide Menjadi Solusi Cerdas.
+            - paragraph [ref=e473]: AbsensiKu dikembangkan bersama PT. Winnicode Garuda Teknologi dan S-TechX sebagai kolaborator.
+          - generic [ref=e474]:
+            - heading "Aplikasi" [level=4] [ref=e475]
+            - list [ref=e476]:
+              - listitem [ref=e477]:
+                - link "Masuk / Daftar" [ref=e478] [cursor=pointer]:
+                  - /url: /sign-in
+              - listitem [ref=e479]:
+                - link "Dashboard" [ref=e480] [cursor=pointer]:
+                  - /url: /dashboard
+          - generic [ref=e481]:
+            - heading "Kolaborator" [level=4] [ref=e482]
+            - generic [ref=e483]:
+              - img "PT. Winnicode Garuda Teknologi" [ref=e485]
+              - img "S-TechX logo" [ref=e487]
+          - generic [ref=e488]:
+            - heading "Lokasi S-TechX" [level=4] [ref=e489]
+            - link "Jl. Regensi 1 No.46 Blok J5, RT.02/RW.06, Wanasari, Kec. Cibitung, Kabupaten Bekasi, Jawa Barat 17520" [ref=e490] [cursor=pointer]:
+              - /url: https://maps.google.com/?q=Ezrat%20on-line%20sembako,%20Wanasari,%20Cibitung,%20Bekasi
+            - iframe [ref=e492]:
+              - generic [ref=f1e1]:
+                - link "Maps (terbuka di tab baru)" [ref=f1e5] [cursor=pointer]:
+                  - /url: https://maps.google.com/maps?ll=-6.235827,107.089201&z=15&t=m&hl=id-ID&gl=US&mapclient=embed&q=Jl.%20Regensi%201%20No.46%20Blok%20J5%2C%20RT.02%2FRW.06%2C%20Wanasari%2C%20Kec.%20Cibitung%2C%20Kabupaten%20Bekasi%2C%20Jawa%20Barat%2017520
+                  - text: Maps
+                - generic [ref=f1e9]:
+                  - generic:
+                    - button "Pintasan keyboard"
+                  - region "Peta" [ref=f1e10]
+                  - generic [ref=f1e11]:
+                    - generic [ref=f1e12] [cursor=pointer]
+                    - iframe [ref=f1e33]:
+                      
+                    - img "Google" [ref=f1e35]
+                    - generic [ref=f1e36]:
+                      - button "Pintasan keyboard" [ref=f1e42] [cursor=pointer]
+                      - generic [ref=f1e43]: Data peta ©2026 Google
+                      - link "Persyaratan (terbuka di tab baru)" [ref=f1e52] [cursor=pointer]:
+                        - /url: https://www.google.com/intl/id-ID_US/help/terms_maps.html
+                        - text: Persyaratan
+                      - link "Laporkan kesalahan peta (terbuka di tab baru)" [ref=f1e57] [cursor=pointer]:
+                        - /url: https://www.google.com/maps/@-6.2358271,107.0892011,15z/data=!10m1!1e1!12b1?source=apiv3&rapsrc=apiv3
+                        - text: Laporkan kesalahan peta
+        - generic [ref=e493]:
+          - paragraph [ref=e494]: © 2026 AbsensiKu. Hak Cipta Dilindungi.
+          - generic [ref=e495]:
+            - img "PT. Winnicode Garuda Teknologi" [ref=e497]
+            - generic [ref=e498]: ·
+            - img "S-TechX logo" [ref=e499]
+            - generic [ref=e500]: S-TechX
+  - generic [ref=e503]:
+    - generic [ref=e504]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - generic [ref=e506]:
+      - button "Open Next.js Dev Tools" [ref=e507]
+      - status [ref=e871]:
+        - generic [ref=e874]:
+          - text: Compiling
+          - generic [ref=e875]:
+            - generic [ref=e876]: .
+            - generic [ref=e877]: .
+            - generic [ref=e878]: .
+  - alert [ref=e879]

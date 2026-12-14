@@ -1,0 +1,154 @@
+use bson::oid::ObjectId;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AbsenCounts {
+    #[serde(default)]
+    pub hadir: i64,
+    #[serde(default)]
+    pub telat: i64,
+    #[serde(default)]
+    pub tidak_hadir: i64,
+    #[serde(default)]
+    pub libur: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    pub nama: String,
+    pub email: String,
+    #[serde(skip_serializing)]
+    pub password: String,
+    #[serde(default)]
+    pub departement: String,
+    pub jobs: String,
+    pub role: i32,
+    #[serde(default)]
+    pub photo_profile: String,
+    #[serde(default)]
+    pub nik: String,
+    #[serde(default)]
+    pub no_hp: String,
+    #[serde(default)]
+    pub alamat: String,
+    #[serde(default)]
+    pub asal_sekolah: String,
+    #[serde(default)]
+    pub mulai_kerja: String,
+    #[serde(default)]
+    pub akhir_kerja: String,
+    #[serde(default)]
+    pub waktu_awal_kerja: String,
+    #[serde(default)]
+    pub waktu_akhir_kerja: String,
+    #[serde(default)]
+    pub absen: AbsenCounts,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPublic {
+    pub id: String,
+    pub nama: String,
+    pub email: String,
+    pub departement: String,
+    pub jobs: String,
+    pub role: i32,
+    pub photo_profile: String,
+    pub nik: String,
+    pub no_hp: String,
+    pub alamat: String,
+    pub asal_sekolah: String,
+    pub mulai_kerja: String,
+    pub akhir_kerja: String,
+    pub waktu_awal_kerja: String,
+    pub waktu_akhir_kerja: String,
+    pub absen: AbsenCounts,
+}
+
+impl From<UserDoc> for UserPublic {
+    fn from(u: UserDoc) -> Self {
+        Self {
+            id: u.id.map(|id| id.to_hex()).unwrap_or_default(),
+            nama: u.nama,
+            email: u.email,
+            departement: u.departement,
+            jobs: u.jobs,
+            role: u.role,
+            photo_profile: u.photo_profile,
+            nik: u.nik,
+            no_hp: u.no_hp,
+            alamat: u.alamat,
+            asal_sekolah: u.asal_sekolah,
+            mulai_kerja: u.mulai_kerja,
+            akhir_kerja: u.akhir_kerja,
+            waktu_awal_kerja: u.waktu_awal_kerja,
+            waktu_akhir_kerja: u.waktu_akhir_kerja,
+            absen: u.absen,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AbsenDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    pub user_id: ObjectId,
+    pub status_hadir: bson::Bson,
+    #[serde(default)]
+    pub waktu_hadir: String,
+    #[serde(default)]
+    pub waktu_keluar: String,
+    #[serde(default)]
+    pub ket_keluar: bson::Bson,
+    #[serde(default)]
+    pub tanggal_hadir: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    #[serde(default)]
+    pub user_id: Option<ObjectId>,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub task_name: String,
+    #[serde(default)]
+    pub description_task: String,
+    #[serde(default)]
+    pub link_input: String,
+    #[serde(default)]
+    pub deadline: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub jobs: String,
+    #[serde(default)]
+    pub departement: String,
+    #[serde(default)]
+    pub progress_link: String,
+    #[serde(default)]
+    pub progress_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FaqDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    #[serde(default)]
+    pub no_ticket: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub created_at: String,
+}
+

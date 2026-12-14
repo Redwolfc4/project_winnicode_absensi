@@ -1,0 +1,37 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - generic [ref=f1e3]:
+      - generic [ref=f1e4]:
+        - link "A AbsensiKu" [ref=f1e5] [cursor=pointer]:
+          - /url: /
+          - generic [ref=f1e6]: A
+          - generic [ref=f1e7]: AbsensiKu
+        - generic [ref=f1e8]: Rust + Next.js
+      - generic [ref=f1e9]:
+        - button "Masuk" [ref=f1e10]
+        - button "Daftar" [ref=f1e11]
+      - generic [ref=f1e12]:
+        - generic [ref=f1e13]:
+          - generic [ref=f1e14]: Email
+          - textbox "Email" [ref=f1e15]:
+            - /placeholder: nama@gmail.com
+        - generic [ref=f1e16]:
+          - generic [ref=f1e17]: Password
+          - textbox "Password" [ref=f1e18]:
+            - /placeholder: ••••••••
+        - generic [ref=f1e19]:
+          - generic [ref=f1e20]: Jabatan / Role
+          - combobox "Jabatan / Role" [ref=f1e21]:
+            - option "Magang" [selected]
+            - option "Karyawan"
+            - option "Sub Admin"
+            - option "Admin"
+        - button "Masuk ke Dashboard" [ref=f1e22]
+        - link "Lupa password?" [ref=f1e24] [cursor=pointer]:
+          - /url: /sign-in/forget
+    - complementary [ref=f1e25]
+    - button "Bantuan" [ref=f1e31]
+  - generic [ref=f1e36]:
+    - generic [ref=f1e37]: Drag to move the badge to another corner. To move it with a keyboard, open Preferences and choose Position.
+    - button "Open Next.js Dev Tools" [ref=f1e40]
+  - alert [ref=f1e44]

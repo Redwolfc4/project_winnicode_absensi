@@ -1,0 +1,379 @@
+{
+  "common": {
+    "email": "Email",
+    "password": "Password",
+    "name": "Nama",
+    "department": "Departemen",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "delete": "Hapus",
+    "edit": "Edit",
+    "invalidInput": "Input tidak valid",
+    "uploadFailed": "Upload gagal",
+    "processing": "Memproses...",
+    "light": "Terang",
+    "dark": "Gelap",
+    "close": "Tutup"
+  },
+  "shell": {
+    "primaryNav": "Navigasi utama",
+    "toggleTheme": "Ubah tema",
+    "logout": "Keluar",
+    "language": "Bahasa"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "attendance": "Riwayat Kehadiran",
+    "tasks": "Tugas & Progres",
+    "profile": "Profil Saya",
+    "changePassword": "Ubah Password",
+    "manageAdmins": "Kelola Admin",
+    "supportHistory": "Riwayat Bantuan"
+  },
+  "landing": {
+    "headerCta": "Masuk / Daftar",
+    "badge": "PT. Winnicode Garuda Teknologi",
+    "titlePrefix": "Manajemen Absensi & Progres Tugas ",
+    "titleHighlight": "Real-Time",
+    "description": "Sistem absensi karyawan dan peserta magang berbasis waktu WIB (Asia/Jakarta), lengkap dengan rekap kehadiran, manajemen tugas, dan pelaporan terintegrasi.",
+    "primaryCta": "Masuk ke Akun",
+    "secondaryCta": "Buka Dashboard",
+    "features": [
+      {
+        "title": "Absensi Real-Time WIB",
+        "desc": "Catat jam masuk dan keluar secara akurat mengikuti zona waktu Asia/Jakarta."
+      },
+      {
+        "title": "Rekap Kehadiran Otomatis",
+        "desc": "Pantau ringkasan Hadir, Telat, Tidak Hadir, dan Libur dengan filter tanggal serta ekspor CSV."
+      },
+      {
+        "title": "Tugas & Progres",
+        "desc": "Pemberian tugas oleh Admin/Sub Admin dan pelaporan progres harian oleh Karyawan/Magang."
+      },
+      {
+        "title": "Pusat Bantuan & Tiket",
+        "desc": "Pengajuan pertanyaan dan pelacakan status tiket bantuan langsung dari dashboard."
+      },
+      {
+        "title": "Riwayat & Filter Tanggal",
+        "desc": "Telusuri riwayat kehadiran per tanggal. Admin dan Sub Admin dapat mengoreksi atau menghapus catatan."
+      },
+      {
+        "title": "Ekspor Data ke CSV",
+        "desc": "Unduh data karyawan dan magang dalam satu klik untuk laporan atau arsip."
+      },
+      {
+        "title": "Profil & Foto",
+        "desc": "Perbarui data diri, NIK, asal sekolah/universitas, alamat, dan foto profil."
+      },
+      {
+        "title": "Akun yang Aman",
+        "desc": "Ubah password kapan saja, atau reset lewat kode OTP yang berlaku 15 menit."
+      }
+    ],
+    "byline": "by S-TechX",
+    "featuresEyebrow": "Fitur Utama",
+    "featuresTitle": "Semua yang dibutuhkan tim Anda, dalam satu tempat",
+    "ctaTitle": "Siap merapikan absensi dan progres tim Anda?",
+    "ctaDescription": "Masuk untuk mulai mencatat kehadiran, mengelola tugas, dan memantau progres secara real-time.",
+    "ctaButton": "Masuk Sekarang",
+    "footer": {
+      "naungan": "AbsensiKu dikembangkan bersama PT. Winnicode Garuda Teknologi dan S-TechX sebagai kolaborator.",
+      "tagline": "Mengubah Ide Menjadi Solusi Cerdas.",
+      "appTitle": "Aplikasi",
+      "collaboratorsTitle": "Kolaborator",
+      "winnicode": "PT. Winnicode Garuda Teknologi",
+      "locationTitle": "Lokasi S-TechX",
+      "linkSignIn": "Masuk / Daftar",
+      "linkDashboard": "Dashboard",
+      "rights": "Hak Cipta Dilindungi."
+    },
+    "quickFacts": [
+      {
+        "title": "Zona Waktu WIB",
+        "desc": "Semua catatan jam masuk dan keluar mengikuti Asia/Jakarta."
+      },
+      {
+        "title": "4 Jabatan",
+        "desc": "Admin, Sub Admin, Karyawan, dan Magang dengan hak akses berbeda."
+      },
+      {
+        "title": "3 Bahasa",
+        "desc": "Tampilan tersedia dalam Bahasa Indonesia, English, dan 中文."
+      },
+      {
+        "title": "Mode Terang & Gelap",
+        "desc": "Ganti tema kapan saja, nyaman dipakai siang maupun malam."
+      }
+    ],
+    "stepsEyebrow": "Alur Penggunaan",
+    "stepsTitle": "Mulai dalam empat langkah",
+    "steps": [
+      {
+        "title": "Daftar atau Masuk",
+        "desc": "Karyawan dan Magang membuat akun, lalu masuk sesuai jabatan masing-masing."
+      },
+      {
+        "title": "Catat Kehadiran",
+        "desc": "Tekan Absen Masuk dan Absen Keluar. Waktu tercatat otomatis dalam WIB."
+      },
+      {
+        "title": "Kerjakan & Laporkan Tugas",
+        "desc": "Terima tugas dari Admin, lalu kirim link hasil dan progres langsung dari dashboard."
+      },
+      {
+        "title": "Pantau Rekap",
+        "desc": "Admin dan Sub Admin memantau rekap, memperbaiki data, dan mengekspor laporan."
+      }
+    ],
+    "rolesEyebrow": "Hak Akses",
+    "rolesTitle": "Setiap jabatan punya peran yang jelas",
+    "roles": [
+      {
+        "name": "Admin (Superuser)",
+        "desc": "Pengelola penuh sistem.",
+        "points": [
+          "Kelola akun Admin dan Sub Admin",
+          "Kelola akun Karyawan dan Magang",
+          "Koreksi atau hapus riwayat kehadiran",
+          "Beri tugas dan pantau progres",
+          "Tangani tiket bantuan dan ekspor CSV"
+        ]
+      },
+      {
+        "name": "Sub Admin",
+        "desc": "Pengelola operasional harian.",
+        "points": [
+          "Kelola akun Karyawan dan Magang",
+          "Koreksi atau hapus riwayat kehadiran",
+          "Beri tugas dan pantau progres",
+          "Tangani tiket bantuan dan ekspor CSV"
+        ]
+      },
+      {
+        "name": "Karyawan & Magang",
+        "desc": "Pengguna harian aplikasi.",
+        "points": [
+          "Absen masuk dan keluar real-time WIB",
+          "Lihat ringkasan Hadir, Telat, Tidak Hadir, dan Libur",
+          "Kirim link hasil dan progres tugas",
+          "Perbarui profil, foto, dan password"
+        ]
+      }
+    ],
+    "statusesEyebrow": "Status Kehadiran",
+    "statusesTitle": "Empat status, rekap yang jelas",
+    "statuses": [
+      {
+        "name": "Hadir",
+        "desc": "Absen masuk tercatat dengan status hadir."
+      },
+      {
+        "name": "Telat",
+        "desc": "Absen masuk tercatat dengan status terlambat."
+      },
+      {
+        "name": "Tidak Hadir",
+        "desc": "Tidak ada absen hingga jam kerja berakhir. Ditandai otomatis oleh sistem."
+      },
+      {
+        "name": "Libur",
+        "desc": "Hari libur atau izin yang tercatat pada riwayat."
+      }
+    ],
+    "stackEyebrow": "Teknologi",
+    "stackTitle": "Dibangun di atas fondasi yang modern",
+    "stackDesc": "Backend Rust (Axum) yang cepat, antarmuka Next.js yang responsif, dan MongoDB sebagai penyimpanan data.",
+    "stackItems": [
+      {
+        "title": "Rust + Axum",
+        "desc": "API backend yang cepat dan efisien."
+      },
+      {
+        "title": "Next.js + TypeScript",
+        "desc": "Antarmuka web responsif dengan Tailwind CSS."
+      },
+      {
+        "title": "MongoDB",
+        "desc": "Penyimpanan data pada database absen."
+      }
+    ],
+    "faqEyebrow": "FAQ",
+    "faqTitle": "Pertanyaan yang sering diajukan",
+    "faq": [
+      {
+        "q": "Siapa saja yang bisa menggunakan AbsensiKu?",
+        "a": "Admin, Sub Admin, Karyawan, dan Magang. Karyawan dan Magang dapat mendaftar sendiri, sedangkan akun Admin dan Sub Admin dibuat oleh Admin."
+      },
+      {
+        "q": "Bagaimana cara melakukan absen?",
+        "a": "Masuk ke Dashboard, lalu tekan Absen Masuk saat mulai bekerja dan Absen Keluar saat selesai. Waktu tercatat otomatis mengikuti WIB."
+      },
+      {
+        "q": "Apa yang terjadi jika saya lupa absen?",
+        "a": "Jika tidak ada absen sampai jam kerja berakhir, sistem menandai kehadiran sebagai Tidak Hadir. Admin atau Sub Admin dapat mengoreksinya di Riwayat Kehadiran."
+      },
+      {
+        "q": "Saya lupa password. Bagaimana mengatasinya?",
+        "a": "Pilih Lupa password di halaman Masuk, masukkan email dan jabatan, lalu gunakan kode OTP yang berlaku 15 menit untuk membuat password baru."
+      },
+      {
+        "q": "Ke mana saya bisa meminta bantuan?",
+        "a": "Buka tab Bantuan di halaman Masuk lalu kirim tiket. Admin atau Sub Admin akan memprosesnya hingga berstatus Selesai."
+      }
+    ]
+  },
+  "signIn": {
+    "tabSignIn": "Masuk",
+    "tabSignUp": "Daftar",
+    "tabAsk": "Bantuan",
+    "chatIntro": "Halo! Ada kendala? Tulis pertanyaanmu, tim kami akan menindaklanjuti lewat tiket.",
+    "roleLabel": "Jabatan / Role",
+    "emailPlaceholder": "nama@gmail.com",
+    "passwordPlaceholder": "••••••••",
+    "submitSignIn": "Masuk ke Dashboard",
+    "submittingSignIn": "Memproses...",
+    "fullNamePlaceholder": "Nama Lengkap",
+    "departmentPlaceholder": "Departemen",
+    "nikPlaceholder": "NIK",
+    "phonePlaceholder": "No. HP",
+    "schoolPlaceholder": "Asal Sekolah / Universitas",
+    "passwordMinPlaceholder": "Password (min. 6 karakter)",
+    "submitSignUp": "Buat Akun",
+    "submittingSignUp": "Mendaftar...",
+    "forgotPassword": "Lupa password?",
+    "askNamePlaceholder": "Nama Anda",
+    "askEmailPlaceholder": "Email Anda",
+    "askMessagePlaceholder": "Tuliskan kendala atau pertanyaan Anda...",
+    "submitAsk": "Kirim Tiket Bantuan",
+    "submittingAsk": "Mengirim...",
+    "signUpSuccess": "Pendaftaran berhasil!",
+    "ticketLabel": "Tiket"
+  },
+  "forget": {
+    "title": "Lupa Password",
+    "step1Desc": "Masukkan email dan jabatan untuk membuat OTP reset password.",
+    "step2Desc": "Masukkan kode OTP dan password baru Anda.",
+    "emailPlaceholder": "Email terdaftar",
+    "otpPlaceholder": "Kode OTP 6 digit",
+    "newPasswordPlaceholder": "Password Baru",
+    "sendOtp": "Kirim OTP",
+    "resetPassword": "Reset Password",
+    "back": "Kembali ke halaman Masuk",
+    "otpDev": "OTP Dev"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "loading": "Memuat dashboard...",
+    "stats": {
+      "present": "Hadir",
+      "late": "Telat",
+      "absent": "Tidak Hadir",
+      "leave": "Libur"
+    },
+    "recordTitle": "Catat Kehadiran Hari Ini",
+    "workHours": "Jam kerja",
+    "alreadyCheckIn": "Sudah Absen Masuk",
+    "checkIn": "Absen Masuk",
+    "alreadyCheckOut": "Sudah Absen Keluar",
+    "checkOut": "Absen Keluar",
+    "totalEmployees": "Total Karyawan & Magang",
+    "exportCsv": "Ekspor CSV",
+    "addAccount": "+ Tambah Akun",
+    "saveNewAccount": "Simpan Akun Baru",
+    "table": {
+      "name": "Nama",
+      "email": "Email",
+      "jobsDept": "Jobs / Dept",
+      "present": "Hadir",
+      "late": "Telat",
+      "absent": "Alpha",
+      "action": "Aksi"
+    },
+    "confirmDeleteUser": "Hapus akun ini?",
+    "editAccount": "Edit Akun",
+    "success": "Berhasil!",
+    "userAdded": "User ditambahkan",
+    "userUpdated": "User diperbarui",
+    "userDeleted": "User dihapus",
+    "startPlaceholder": "Mulai Kerja",
+    "endPlaceholder": "Akhir Kerja"
+  },
+  "attendance": {
+    "title": "Riwayat Kehadiran",
+    "filterPlaceholder": "Filter tanggal (mis. 14 december 2026)",
+    "filterAria": "Filter tanggal",
+    "table": {
+      "name": "Nama",
+      "date": "Tanggal",
+      "checkIn": "Masuk",
+      "checkOut": "Keluar",
+      "status": "Status",
+      "action": "Aksi"
+    },
+    "status": {
+      "1": "Hadir",
+      "2": "Telat",
+      "3": "Tidak Hadir",
+      "4": "Libur"
+    },
+    "statusAria": "Status hadir",
+    "confirmDelete": "Hapus riwayat ini?",
+    "empty": "Belum ada data riwayat kehadiran."
+  },
+  "tasks": {
+    "title": "Tugas & Progres",
+    "taskNamePlaceholder": "Judul Tugas",
+    "recipientPlaceholder": "Email Penerima (Karyawan/Magang)",
+    "linkPlaceholder": "Link Referensi (opsional)",
+    "descriptionPlaceholder": "Deskripsi tugas...",
+    "add": "+ Tambah Tugas",
+    "forLabel": "Untuk",
+    "deadlineLabel": "Deadline",
+    "progressLabel": "Progres",
+    "submit": "Kirim",
+    "accept": "Terima",
+    "delete": "Hapus",
+    "confirmDelete": "Hapus tugas ini?",
+    "progressNote": "Dikirim via Next.js",
+    "empty": "Belum ada tugas.",
+    "progressInputPlaceholder": "Link hasil tugas..."
+  },
+  "profile": {
+    "title": "Profil Saya",
+    "uploading": "Mengunggah...",
+    "changePhoto": "Ganti Foto Profil",
+    "name": "Nama",
+    "nik": "NIK",
+    "phone": "No. HP",
+    "school": "Asal Sekolah / Univ",
+    "address": "Alamat",
+    "save": "Simpan Perubahan"
+  },
+  "changePassword": {
+    "title": "Ubah Password",
+    "oldPlaceholder": "Password Lama",
+    "newPlaceholder": "Password Baru (min. 6 karakter)",
+    "confirmPlaceholder": "Konfirmasi Password Baru",
+    "submit": "Perbarui Password"
+  },
+  "admins": {
+    "title": "Kelola Admin",
+    "create": "+ Buat Akun Admin",
+    "table": {
+      "name": "Nama",
+      "email": "Email",
+      "role": "Role",
+      "department": "Departemen",
+      "action": "Aksi"
+    },
+    "confirmDelete": "Hapus admin ini?"
+  },
+  "support": {
+    "title": "Riwayat Bantuan",
+    "processing": "Diproses",
+    "done": "Selesai",
+    "empty": "Belum ada tiket bantuan."
+  }
+}

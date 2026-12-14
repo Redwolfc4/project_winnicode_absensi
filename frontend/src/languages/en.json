@@ -1,0 +1,379 @@
+{
+  "common": {
+    "email": "Email",
+    "password": "Password",
+    "name": "Name",
+    "department": "Department",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "invalidInput": "Invalid input",
+    "uploadFailed": "Upload failed",
+    "processing": "Processing...",
+    "light": "Light",
+    "dark": "Dark",
+    "close": "Close"
+  },
+  "shell": {
+    "primaryNav": "Main navigation",
+    "toggleTheme": "Toggle theme",
+    "logout": "Log out",
+    "language": "Language"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "attendance": "Attendance History",
+    "tasks": "Tasks & Progress",
+    "profile": "My Profile",
+    "changePassword": "Change Password",
+    "manageAdmins": "Manage Admins",
+    "supportHistory": "Support History"
+  },
+  "landing": {
+    "headerCta": "Sign In / Register",
+    "badge": "PT. Winnicode Garuda Teknologi",
+    "titlePrefix": "Attendance & Task Progress Management ",
+    "titleHighlight": "Real-Time",
+    "description": "Attendance system for employees and interns based on WIB time (Asia/Jakarta), complete with attendance recaps, task management, and integrated reporting.",
+    "primaryCta": "Sign In to Account",
+    "secondaryCta": "Open Dashboard",
+    "features": [
+      {
+        "title": "Real-Time WIB Attendance",
+        "desc": "Record check-in and check-out times accurately following the Asia/Jakarta time zone."
+      },
+      {
+        "title": "Automatic Attendance Recap",
+        "desc": "Monitor summaries of Present, Late, Absent, and Leave with date filters and CSV export."
+      },
+      {
+        "title": "Tasks & Progress",
+        "desc": "Task assignment by Admin/Sub Admin and daily progress reporting by Employees/Interns."
+      },
+      {
+        "title": "Help Center & Tickets",
+        "desc": "Submit questions and track help ticket status directly from the dashboard."
+      },
+      {
+        "title": "History & Date Filter",
+        "desc": "Browse attendance history by date. Admins and Sub Admins can correct or delete records."
+      },
+      {
+        "title": "CSV Data Export",
+        "desc": "Download employee and intern data in one click for reports or archives."
+      },
+      {
+        "title": "Profile & Photo",
+        "desc": "Update personal details, ID number, school/university, address, and profile photo."
+      },
+      {
+        "title": "Secure Accounts",
+        "desc": "Change your password anytime, or reset it with a 15-minute OTP code."
+      }
+    ],
+    "byline": "by S-TechX",
+    "featuresEyebrow": "Key Features",
+    "featuresTitle": "Everything your team needs, in one place",
+    "ctaTitle": "Ready to streamline your team's attendance and progress?",
+    "ctaDescription": "Sign in to start recording attendance, managing tasks, and monitoring progress in real time.",
+    "ctaButton": "Sign In Now",
+    "footer": {
+      "naungan": "AbsensiKu is developed in collaboration with PT. Winnicode Garuda Teknologi and S-TechX.",
+      "tagline": "Turning Ideas into Smart Solutions.",
+      "appTitle": "Application",
+      "collaboratorsTitle": "Collaborators",
+      "winnicode": "PT. Winnicode Garuda Teknologi",
+      "locationTitle": "S-TechX Location",
+      "linkSignIn": "Sign In / Register",
+      "linkDashboard": "Dashboard",
+      "rights": "All Rights Reserved."
+    },
+    "quickFacts": [
+      {
+        "title": "WIB Time Zone",
+        "desc": "All check-in and check-out times follow Asia/Jakarta."
+      },
+      {
+        "title": "4 Roles",
+        "desc": "Admin, Sub Admin, Employee, and Intern, each with different access."
+      },
+      {
+        "title": "3 Languages",
+        "desc": "Available in Bahasa Indonesia, English, and 中文."
+      },
+      {
+        "title": "Light & Dark Mode",
+        "desc": "Switch themes anytime, comfortable by day or night."
+      }
+    ],
+    "stepsEyebrow": "How It Works",
+    "stepsTitle": "Get started in four steps",
+    "steps": [
+      {
+        "title": "Sign Up or Sign In",
+        "desc": "Employees and Interns create an account, then sign in under their role."
+      },
+      {
+        "title": "Record Attendance",
+        "desc": "Press Check In and Check Out. Times are recorded automatically in WIB."
+      },
+      {
+        "title": "Work & Report Tasks",
+        "desc": "Receive tasks from an Admin, then submit result links and progress from the dashboard."
+      },
+      {
+        "title": "Monitor Recaps",
+        "desc": "Admins and Sub Admins monitor recaps, fix data, and export reports."
+      }
+    ],
+    "rolesEyebrow": "Access Levels",
+    "rolesTitle": "Every role has a clear purpose",
+    "roles": [
+      {
+        "name": "Admin (Superuser)",
+        "desc": "Full system manager.",
+        "points": [
+          "Manage Admin and Sub Admin accounts",
+          "Manage Employee and Intern accounts",
+          "Correct or delete attendance records",
+          "Assign tasks and track progress",
+          "Handle help tickets and export CSV"
+        ]
+      },
+      {
+        "name": "Sub Admin",
+        "desc": "Day-to-day operations manager.",
+        "points": [
+          "Manage Employee and Intern accounts",
+          "Correct or delete attendance records",
+          "Assign tasks and track progress",
+          "Handle help tickets and export CSV"
+        ]
+      },
+      {
+        "name": "Employee & Intern",
+        "desc": "Everyday app user.",
+        "points": [
+          "Check in and out in real-time WIB",
+          "View Present, Late, Absent, and Leave summaries",
+          "Submit result links and task progress",
+          "Update profile, photo, and password"
+        ]
+      }
+    ],
+    "statusesEyebrow": "Attendance Status",
+    "statusesTitle": "Four statuses, clear recaps",
+    "statuses": [
+      {
+        "name": "Present",
+        "desc": "Check-in recorded as present."
+      },
+      {
+        "name": "Late",
+        "desc": "Check-in recorded as late."
+      },
+      {
+        "name": "Absent",
+        "desc": "No check-in by the end of work hours. Marked automatically by the system."
+      },
+      {
+        "name": "Leave",
+        "desc": "Holiday or leave recorded in the history."
+      }
+    ],
+    "stackEyebrow": "Technology",
+    "stackTitle": "Built on a modern foundation",
+    "stackDesc": "A fast Rust (Axum) backend, a responsive Next.js interface, and MongoDB for data storage.",
+    "stackItems": [
+      {
+        "title": "Rust + Axum",
+        "desc": "A fast and efficient backend API."
+      },
+      {
+        "title": "Next.js + TypeScript",
+        "desc": "A responsive web interface with Tailwind CSS."
+      },
+      {
+        "title": "MongoDB",
+        "desc": "Data storage in the absen database."
+      }
+    ],
+    "faqEyebrow": "FAQ",
+    "faqTitle": "Frequently asked questions",
+    "faq": [
+      {
+        "q": "Who can use AbsensiKu?",
+        "a": "Admins, Sub Admins, Employees, and Interns. Employees and Interns can register themselves, while Admin and Sub Admin accounts are created by an Admin."
+      },
+      {
+        "q": "How do I check in?",
+        "a": "Open the Dashboard, then press Check In when you start work and Check Out when you finish. Times are recorded automatically in WIB."
+      },
+      {
+        "q": "What if I forget to check in?",
+        "a": "If there is no check-in by the end of work hours, the system marks attendance as Absent. An Admin or Sub Admin can correct it in Attendance History."
+      },
+      {
+        "q": "I forgot my password. What should I do?",
+        "a": "Choose Forgot password on the Sign In page, enter your email and role, then use the 15-minute OTP code to set a new password."
+      },
+      {
+        "q": "Where can I get help?",
+        "a": "Open the Help tab on the Sign In page and submit a ticket. An Admin or Sub Admin will process it until it is marked Done."
+      }
+    ]
+  },
+  "signIn": {
+    "tabSignIn": "Sign In",
+    "tabSignUp": "Register",
+    "tabAsk": "Help",
+    "chatIntro": "Hi! Need help? Write your question and our team will follow up via ticket.",
+    "roleLabel": "Position / Role",
+    "emailPlaceholder": "name@gmail.com",
+    "passwordPlaceholder": "••••••••",
+    "submitSignIn": "Sign In to Dashboard",
+    "submittingSignIn": "Processing...",
+    "fullNamePlaceholder": "Full Name",
+    "departmentPlaceholder": "Department",
+    "nikPlaceholder": "NIK",
+    "phonePlaceholder": "Phone No.",
+    "schoolPlaceholder": "School / University Origin",
+    "passwordMinPlaceholder": "Password (min. 6 characters)",
+    "submitSignUp": "Create Account",
+    "submittingSignUp": "Registering...",
+    "forgotPassword": "Forgot password?",
+    "askNamePlaceholder": "Your Name",
+    "askEmailPlaceholder": "Your Email",
+    "askMessagePlaceholder": "Describe your issue or question...",
+    "submitAsk": "Send Help Ticket",
+    "submittingAsk": "Sending...",
+    "signUpSuccess": "Registration successful!",
+    "ticketLabel": "Ticket"
+  },
+  "forget": {
+    "title": "Forgot Password",
+    "step1Desc": "Enter your email and position to create a password reset OTP.",
+    "step2Desc": "Enter the OTP code and your new password.",
+    "emailPlaceholder": "Registered email",
+    "otpPlaceholder": "6-digit OTP code",
+    "newPasswordPlaceholder": "New Password",
+    "sendOtp": "Send OTP",
+    "resetPassword": "Reset Password",
+    "back": "Back to Sign In page",
+    "otpDev": "OTP Dev"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "loading": "Loading dashboard...",
+    "stats": {
+      "present": "Present",
+      "late": "Late",
+      "absent": "Absent",
+      "leave": "Leave"
+    },
+    "recordTitle": "Record Today's Attendance",
+    "workHours": "Work hours",
+    "alreadyCheckIn": "Already Checked In",
+    "checkIn": "Check In",
+    "alreadyCheckOut": "Already Checked Out",
+    "checkOut": "Check Out",
+    "totalEmployees": "Total Employees & Interns",
+    "exportCsv": "Export CSV",
+    "addAccount": "+ Add Account",
+    "saveNewAccount": "Save New Account",
+    "table": {
+      "name": "Name",
+      "email": "Email",
+      "jobsDept": "Jobs / Dept",
+      "present": "Present",
+      "late": "Late",
+      "absent": "Absent",
+      "action": "Action"
+    },
+    "confirmDeleteUser": "Delete this account?",
+    "editAccount": "Edit Account",
+    "success": "Success!",
+    "userAdded": "User added",
+    "userUpdated": "User updated",
+    "userDeleted": "User deleted",
+    "startPlaceholder": "Start Work",
+    "endPlaceholder": "End Work"
+  },
+  "attendance": {
+    "title": "Attendance History",
+    "filterPlaceholder": "Filter date (e.g. 14 december 2026)",
+    "filterAria": "Filter date",
+    "table": {
+      "name": "Name",
+      "date": "Date",
+      "checkIn": "Check In",
+      "checkOut": "Check Out",
+      "status": "Status",
+      "action": "Action"
+    },
+    "status": {
+      "1": "Present",
+      "2": "Late",
+      "3": "Absent",
+      "4": "Leave"
+    },
+    "statusAria": "Attendance status",
+    "confirmDelete": "Delete this record?",
+    "empty": "No attendance history data yet."
+  },
+  "tasks": {
+    "title": "Tasks & Progress",
+    "taskNamePlaceholder": "Task Title",
+    "recipientPlaceholder": "Recipient Email (Employee/Intern)",
+    "linkPlaceholder": "Reference Link (optional)",
+    "descriptionPlaceholder": "Task description...",
+    "add": "+ Add Task",
+    "forLabel": "For",
+    "deadlineLabel": "Deadline",
+    "progressLabel": "Progress",
+    "submit": "Send",
+    "accept": "Accept",
+    "delete": "Delete",
+    "confirmDelete": "Delete this task?",
+    "progressNote": "Sent via Next.js",
+    "empty": "No tasks yet.",
+    "progressInputPlaceholder": "Task result link..."
+  },
+  "profile": {
+    "title": "My Profile",
+    "uploading": "Uploading...",
+    "changePhoto": "Change Profile Photo",
+    "name": "Name",
+    "nik": "NIK",
+    "phone": "Phone No.",
+    "school": "School / Univ Origin",
+    "address": "Address",
+    "save": "Save Changes"
+  },
+  "changePassword": {
+    "title": "Change Password",
+    "oldPlaceholder": "Old Password",
+    "newPlaceholder": "New Password (min. 6 characters)",
+    "confirmPlaceholder": "Confirm New Password",
+    "submit": "Update Password"
+  },
+  "admins": {
+    "title": "Manage Admins",
+    "create": "+ Create Admin Account",
+    "table": {
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "department": "Department",
+      "action": "Action"
+    },
+    "confirmDelete": "Delete this admin?"
+  },
+  "support": {
+    "title": "Support History",
+    "processing": "Processing",
+    "done": "Done",
+    "empty": "No support tickets yet."
+  }
+}
