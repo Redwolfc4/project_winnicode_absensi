@@ -68,8 +68,8 @@ impl From<mongodb::error::Error> for AppError {
     }
 }
 
-impl From<absensi_core::CoreError> for AppError {
-    fn from(err: absensi_core::CoreError) -> Self {
+impl From<crate::absensi_core::CoreError> for AppError {
+    fn from(err: crate::absensi_core::CoreError) -> Self {
         Self::Internal(err.to_string())
     }
 }

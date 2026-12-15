@@ -7,7 +7,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY Cargo.toml Cargo.lock ./
-COPY absensi-core ./absensi-core
 COPY app ./app
 
 RUN cargo build --release -p app

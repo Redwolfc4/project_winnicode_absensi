@@ -65,8 +65,8 @@ pub async fn sign_in(
         body.email.trim().to_lowercase(),
         body.jobs.trim()
     );
-    state.services.limiter.ensure_allowed(&ip_key)?;
-    state.services.limiter.ensure_allowed(&limit_key)?;
+    state.services.limiter.ensure_allowed(&ip_key).await?;
+    state.services.limiter.ensure_allowed(&limit_key).await?;
     let out = match state
         .services
         .sign_in(&body.email, &body.password, &body.jobs)
@@ -75,16 +75,17 @@ pub async fn sign_in(
         Ok(out) => out,
         Err(err) => {
             if matches!(err, AppError::Unauthorized(_)) {
-                state.services.limiter.record_failure(&limit_key);
+                state.services.limiter.record_failure(&limit_key).await;
                 state
                     .services
                     .limiter
-                    .record_failure_max(&ip_key, IP_SIGNIN_MAX_FAILURES);
+                    .record_failure_max(&ip_key, IP_SIGNIN_MAX_FAILURES)
+                    .await;
             }
             return Err(err);
         }
     };
-    state.services.limiter.clear(&limit_key);
+    state.services.limiter.clear(&limit_key).await;
 
     let secure = state.config.is_https();
     let jar = set_session_cookies(jar, secure, out.uuid_token, out.refresh_raw);

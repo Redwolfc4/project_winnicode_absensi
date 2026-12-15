@@ -54,6 +54,8 @@ fn parse_app_env(raw: Option<String>) -> AppEnv {
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub mongodb_url: String,
+    /// URL Redis untuk rate limiter & sesi backoffice. Kosong = in-memory.
+    pub redis_url: String,
     pub db_name: String,
     pub secret_key: String,
     /// MinIO (S3-compatible) untuk foto profil. Kosong = upload foto nonaktif.
@@ -136,7 +138,6 @@ impl AppConfig {
                 && !cors_origin.starts_with("https://")),
             "APP_ENV=production wajib BASE_URL/CORS_ORIGIN https://"
         );
-        let https = base_url.starts_with("https://") || cors_origin.starts_with("https://");
         let enable_api_docs = env::var("ENABLE_API_DOCS")
             .ok()
             .map(|v| v.trim().eq_ignore_ascii_case("true"))
@@ -148,6 +149,7 @@ impl AppConfig {
                 .unwrap_or(false),
             mongodb_url: env::var("MONGODB_URL")
                 .unwrap_or_else(|_| "mongodb://127.0.0.1:27017".to_string()),
+            redis_url: env::var("REDIS_URL").unwrap_or_default(),
             db_name: env::var("MONGODB_DB").unwrap_or_else(|_| "absen".to_string()),
             secret_key,
             minio_endpoint: env::var("MINIO_ENDPOINT")

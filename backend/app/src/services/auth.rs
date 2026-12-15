@@ -1,4 +1,4 @@
-use absensi_core::{
+use crate::absensi_core::{
     cek_tanggal_kerja, constant_time_eq, create_access_jwt, create_reset_token,
     decode_reset_token, hash_password, otp_digest, password_needs_upgrade,
     sha256_hex, string_to_uuid_like, validate_password_policy, verify_password,
@@ -293,17 +293,17 @@ impl AppServices {
         validate_password_policy(new_pw).map_err(|e| AppError::bad_request(e.to_string()))?;
         // Sesi yang dicuri tidak boleh bisa menebak password lama tanpa batas.
         let limiter_key = format!("change-password:{user_id}");
-        self.limiter.ensure_allowed(&limiter_key)?;
+        self.limiter.ensure_allowed(&limiter_key).await?;
         let user = self
             .users
             .find_by_id(user_id)
             .await?
             .ok_or_else(|| AppError::unauthorized("User tidak ditemukan"))?;
         if !verify_password(old_pw, &user.password) {
-            self.limiter.record_failure(&limiter_key);
+            self.limiter.record_failure(&limiter_key).await;
             return Err(AppError::bad_request("Password lama salah"));
         }
-        self.limiter.clear(&limiter_key);
+        self.limiter.clear(&limiter_key).await;
         self.users
             .update_fields(user_id, doc! { "password": hash_password(new_pw) })
             .await
@@ -315,8 +315,8 @@ impl AppServices {
     pub async fn request_forget_otp(&self, email: &str, jobs: &str) -> Result<String, AppError> {
         let email_norm = email.trim().to_lowercase();
         let limiter_key = format!("forget:{email_norm}");
-        self.limiter.ensure_allowed(&limiter_key)?;
-        self.limiter.record_failure(&limiter_key);
+        self.limiter.ensure_allowed(&limiter_key).await?;
+        self.limiter.record_failure(&limiter_key).await;
 
         let jti = uuid::Uuid::new_v4().to_string();
         let user = self
@@ -361,7 +361,7 @@ impl AppServices {
 
         let claims = decode_reset_token(token, &self.config.secret_key).map_err(|_| invalid())?;
         let limiter_key = format!("reset:{}", claims.jti);
-        self.limiter.ensure_allowed(&limiter_key)?;
+        self.limiter.ensure_allowed(&limiter_key).await?;
 
         let record = self
             .resets
@@ -372,7 +372,7 @@ impl AppServices {
 
         let given = otp_digest(&self.config.secret_key, &claims.jti, otp.trim());
         if !constant_time_eq(given.as_bytes(), record.otp_digest.as_bytes()) {
-            self.limiter.record_failure(&limiter_key);
+            self.limiter.record_failure(&limiter_key).await;
             let attempts = self.resets.increment_attempts(&claims.jti).await?;
             if attempts >= MAX_OTP_ATTEMPTS {
                 self.resets.mark_used(&claims.jti).await?;
@@ -384,7 +384,7 @@ impl AppServices {
         if !self.resets.mark_used(&claims.jti).await? {
             return Err(invalid());
         }
-        self.limiter.clear(&limiter_key);
+        self.limiter.clear(&limiter_key).await;
         self.users
             .update_password_by_email(&record.email, &hash_password(new_pw))
             .await

@@ -1,6 +1,5 @@
 [workspace]
 members = [
-    "absensi-core",
     "app",
 ]
 resolver = "2"

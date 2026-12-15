@@ -20,6 +20,9 @@
     "primaryNav": "Navigasi utama",
     "toggleTheme": "Ubah tema",
     "logout": "Keluar",
+    "notifications": "Notifikasi",
+    "notificationsEmpty": "Belum ada notifikasi",
+    "markAllRead": "Tandai semua dibaca",
     "language": "Bahasa"
   },
   "nav": {

@@ -44,7 +44,7 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
 .
 ├── backend/               # Backend Rust Workspace (Clean Architecture)
 │   ├── Cargo.toml
-│   ├── absensi-core/      # Domain logic, SHA-256, JWT, codec UUID-like, helper WIB
+│   ├── app/src/absensi_core/ # Domain logic, hashing Argon2/SHA-256, JWT, codec UUID-like, helper WIB
 │   ├── app/src/
 │   │   ├── main.rs        # Entrypoint server Axum
 │   │   ├── config.rs      # Konfigurasi environment
@@ -106,6 +106,18 @@ Jalankan **Backend Rust** dan **Frontend Next.js** di dua terminal terpisah:
 
 ### 1. Jalankan Backend Rust (Port `8080`)
 
+Development (hot reload — rebuild + restart otomatis saat `backend/app/src` atau `backend/app/Cargo.toml` berubah; perubahan `.env` perlu restart manual dengan Ctrl-C):
+
+```bash
+# Sekali saja: install tool watcher (tidak mengubah dependency aplikasi)
+cargo install cargo-watch --locked
+
+./scripts/dev-backend.sh        # bash/zsh
+./scripts/dev-backend.fish      # fish shell
+```
+
+Hot reload ini hanya tooling dev (`cargo-watch`); `APP_ENV=development` sendiri tidak mengaktifkan reload apa pun — mode dev hanya melonggarkan logging, multiplier rate-limit 3×, izin password seeder, dan docs API publik. Tanpa `cargo-watch`, jalankan sekali jalan seperti biasa:
+
 ```bash
 cd backend
 cargo run -p app
@@ -142,7 +154,7 @@ Semua request ke `/api/*` dari Next.js otomatis diteruskan ke backend Rust (`RUS
 
 ## Pengujian (Testing)
 
-Menjalankan unit test Rust (`absensi-core` & workspace):
+Menjalankan unit test Rust:
 
 ```bash
 cd backend

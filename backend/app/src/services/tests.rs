@@ -1,5 +1,5 @@
 use super::*;
-use absensi_core::hash_password;
+use crate::absensi_core::hash_password;
 use async_trait::async_trait;
 use bson::{oid::ObjectId, Bson, Document};
 
@@ -327,7 +327,7 @@ async fn refresh_rotates_and_reuse_after_grace_revokes_family() {
     // Setelah masa tenggang, token lama dianggap dicuri: seluruh keluarga dicabut.
     {
         let mut docs = store.0.lock().unwrap();
-        let hash = absensi_core::sha256_hex(&first);
+        let hash = crate::absensi_core::sha256_hex(&first);
         for d in docs.iter_mut().filter(|d| d.token_hash == hash) {
             d.used_at = Some(bson::DateTime::from_chrono(chrono::Utc::now() - chrono::Duration::hours(1)));
         }
@@ -348,7 +348,7 @@ async fn logout_revokes_session_and_expired_session_is_rejected() {
     let raw2 = svc.sign_in("admin@gmail.com", "admin123", "Admin").await.unwrap().refresh_raw;
     {
         let mut docs = store.0.lock().unwrap();
-        let hash = absensi_core::sha256_hex(&raw2);
+        let hash = crate::absensi_core::sha256_hex(&raw2);
         for d in docs.iter_mut().filter(|d| d.token_hash == hash) {
             d.session_expires_at = bson::DateTime::from_chrono(chrono::Utc::now() - chrono::Duration::minutes(1));
         }

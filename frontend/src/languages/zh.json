@@ -20,6 +20,9 @@
     "primaryNav": "主导航",
     "toggleTheme": "切换主题",
     "logout": "退出登录",
+    "notifications": "通知",
+    "notificationsEmpty": "暂无通知",
+    "markAllRead": "全部标为已读",
     "language": "语言"
   },
   "nav": {

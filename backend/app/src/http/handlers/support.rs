@@ -43,7 +43,8 @@ pub async fn ask(
     state
         .services
         .limiter
-        .hit(&format!("ask-ip:{ip}"), ASK_PER_IP)?;
+        .hit(&format!("ask-ip:{ip}"), ASK_PER_IP)
+        .await?;
     let ticket = state
         .services
         .ask_support(&body.name, &body.email, &body.message)

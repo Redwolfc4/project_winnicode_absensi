@@ -37,7 +37,7 @@ pub struct UserOverridesReq {
     pub overrides: Vec<OverrideItem>,
 }
 
-async fn require_manage(state: &AppState, claims: &absensi_core::Claims) -> Result<(), AppError> {
+async fn require_manage(state: &AppState, claims: &crate::absensi_core::Claims) -> Result<(), AppError> {
     let actor = parse_object_id(&claims.user_id, "User ID")?;
     svc::require_permission(&*state.services.users, &state.rbac, actor, RBAC_MANAGE).await?;
     Ok(())

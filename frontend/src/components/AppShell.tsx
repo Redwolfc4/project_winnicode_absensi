@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import NotificationBell from "./notifications/NotificationBell";
 import { DEFAULT_AVATAR_URL, NAV_ITEMS, SIDEBAR_BRAND } from "../data";
 import { getDictionary, LANGUAGES, type Language } from "../languages";
 import { apiFetch } from "../lib/api";
@@ -136,6 +137,8 @@ export default function AppShell({ children, user, title }: AppShellProps) {
       <main className="flex-1 min-w-0 mx-2 p-5 md:p-8">
         <header className="flex items-center justify-between gap-4 mb-6">
           <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+          <div className="flex items-center gap-2">
+            <NotificationBell />
           <div className="flex md:hidden items-center gap-2">
             <button
               onClick={toggleTheme}
@@ -153,6 +156,7 @@ export default function AppShell({ children, user, title }: AppShellProps) {
             >
               {dict.shell.logout}
             </button>
+          </div>
           </div>
         </header>
         {children}

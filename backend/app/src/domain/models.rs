@@ -228,3 +228,16 @@ pub struct SessionDoc {
     pub used: bool,
     pub used_at: Option<bson::DateTime>,
 }
+
+/// Notifikasi per user (koleksi `notifications`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotificationDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    pub user_id: ObjectId,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub read: bool,
+    pub created_at: bson::DateTime,
+}

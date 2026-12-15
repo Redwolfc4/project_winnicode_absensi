@@ -1,4 +1,4 @@
-use absensi_core::now_jakarta;
+use crate::absensi_core::now_jakarta;
 use bson::oid::ObjectId;
 
 use crate::{domain::models::FaqDoc, error::AppError};

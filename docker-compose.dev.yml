@@ -1,9 +1,11 @@
-# Dev stack — HANYA dependensi lokal (MongoDB + MinIO) untuk menjalankan
+# Dev stack — HANYA dependensi lokal (MongoDB + MinIO + Redis) untuk menjalankan
 # backend (`cargo run`) dan frontend (`bun dev`) langsung di host.
 #
 #   docker compose -f docker-compose.dev.yml up -d
 #
 # Backend lokal membaca .env root: MONGODB_URL=mongodb://127.0.0.1:27017,
+# REDIS_URL=redis://:<password>@127.0.0.1:6380 (password dari .env, port host 6380
+# agar tidak bentrok dengan Redis proyek lain di 6379),
 # MINIO_ENDPOINT=http://localhost:9000, MINIO_PUBLIC_ENDPOINT=http://localhost:9000.
 name: absensiku-dev
 
@@ -17,6 +19,24 @@ services:
       - "27017:27017"
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Dev memakai password seperti staging/prod (dari .env root); port host 6380
+  # untuk menghindari bentrok dengan Redis lain di mesin ini (6379).
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD wajib diisi di .env}
+    volumes:
+      - redis_dev_data:/data
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -58,4 +78,5 @@ services:
 
 volumes:
   mongo_dev_data:
+  redis_dev_data:
   minio_dev_data:

@@ -25,7 +25,6 @@ impl axum::extract::FromRequestParts<AppState> for OptionalAuthUser {
         parts: &mut axum::http::request::Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        use axum::extract::FromRequestParts as _;
         Ok(Self(AuthUser::from_request_parts(parts, state).await.ok()))
     }
 }

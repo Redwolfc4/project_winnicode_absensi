@@ -1,3 +1,5 @@
+#[allow(dead_code)]
+mod absensi_core;
 mod backoffice;
 mod config;
 mod data;
@@ -16,6 +18,7 @@ use repositories::mongo::{
     MongoAttendanceRepo, MongoResetRepo, MongoSessionRepo, MongoSupportRepo, MongoTaskRepo,
     MongoUserRepo,
 };
+use repositories::notifications::NotificationRepo;
 use repositories::rbac::RbacRepo;
 use services::AppServices;
 use std::{net::SocketAddr, sync::Arc};
@@ -27,6 +30,9 @@ pub struct AppState {
     pub services: AppServices,
     pub backoffice: backoffice::Sessions,
     pub rbac: RbacRepo,
+    pub notifications: NotificationRepo,
+    /// Koneksi Redis untuk publish/antrean notifikasi; None bila REDIS_URL tidak terjangkau.
+    pub redis: Option<redis::aio::ConnectionManager>,
 }
 
 #[tokio::main]
@@ -35,6 +41,7 @@ async fn main() {
     error::init_app_env(cfg.app_env);
     // Guard harus hidup sampai akhir main agar span terakhir ikut terkirim.
     let _telemetry = telemetry::init(cfg.app_env);
+    let redis_conn = build_redis(&cfg).await;
     let client = Client::with_uri_str(&cfg.mongodb_url)
         .await
         .expect("Failed to initialize MongoDB client");
@@ -65,6 +72,18 @@ async fn main() {
         tracing::error!(error = %err, "gagal menjalankan seeder RBAC");
     }
 
+    let notifications = NotificationRepo::new(db.clone());
+    if let Err(err) = notifications.ensure_indexes().await {
+        tracing::warn!(error = %err, "gagal membuat indeks notifikasi");
+    }
+    // Worker antrean notifikasi hanya jalan bila Redis dikonfigurasi.
+    if !cfg.redis_url.trim().is_empty() {
+        tokio::spawn(services::notifications::run_worker(
+            notifications.clone(),
+            cfg.redis_url.clone(),
+        ));
+    }
+
     let services = AppServices {
         users: Arc::new(MongoUserRepo::new(db.clone())),
         attendance: Arc::new(MongoAttendanceRepo::new(db.clone())),
@@ -72,7 +91,10 @@ async fn main() {
         support: Arc::new(MongoSupportRepo::new(db.clone())),
         resets: Arc::new(resets),
         sessions: Arc::new(sessions),
-        limiter: Arc::new(services::ratelimit::RateLimiter::for_env(&cfg.app_env)),
+        limiter: Arc::new(services::ratelimit::RateLimiter::for_env(
+            &cfg.app_env,
+            redis_conn.clone(),
+        )),
         storage: Arc::new(services::storage::Storage::from_config(&cfg)),
         config: cfg.clone(),
         http: reqwest::Client::new(),
@@ -82,8 +104,10 @@ async fn main() {
         db,
         config: cfg.clone(),
         services,
-        backoffice: backoffice::Sessions::default(),
+        redis: redis_conn.clone(),
+        backoffice: backoffice::Sessions::with_redis(redis_conn),
         rbac,
+        notifications,
     };
 
     let app = http::routes::build_routes(state);
@@ -103,4 +127,31 @@ async fn main() {
     )
     .await
     .expect("serve axum");
+}
+
+/// Membangun koneksi Redis bila `REDIS_URL` terisi. Production gagal startup
+/// bila Redis yang dikonfigurasi tidak terjangkau; lingkungan lain jatuh
+/// kembali ke penyimpanan in-memory dengan warning.
+async fn build_redis(cfg: &AppConfig) -> Option<redis::aio::ConnectionManager> {
+    if cfg.redis_url.trim().is_empty() {
+        return None;
+    }
+    let attempt = async {
+        let client = redis::Client::open(cfg.redis_url.as_str())?;
+        let conn = redis::aio::ConnectionManager::new(client).await?;
+        let mut probe = conn.clone();
+        let _: () = redis::AsyncCommands::ping(&mut probe).await?;
+        Ok::<_, redis::RedisError>(conn)
+    }
+    .await;
+    match attempt {
+        Ok(conn) => Some(conn),
+        Err(err) => {
+            if cfg.app_env.is_production() {
+                panic!("REDIS_URL tidak terjangkau: {err}");
+            }
+            tracing::warn!(error = %err, "Redis tidak terjangkau, fallback ke penyimpanan in-memory");
+            None
+        }
+    }
 }

@@ -4,6 +4,7 @@ pub mod auth;
 pub mod cron;
 pub mod dashboard;
 pub mod health;
+pub mod notifications;
 pub mod profiles;
 pub mod support;
 pub mod tasks;

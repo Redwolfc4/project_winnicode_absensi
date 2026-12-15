@@ -9,7 +9,7 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use crate::{
     docs::openapi::{openapi_json, swagger_ui},
     http::{
-        handlers::{admin, attendance, auth, cron, dashboard, health, profiles, rbac, support, tasks},
+        handlers::{admin, attendance, auth, cron, dashboard, health, notifications, profiles, rbac, support, tasks},
         security,
     },
     AppState,
@@ -50,7 +50,7 @@ pub fn build_routes(state: AppState) -> Router {
 
     Router::new()
         // Landing page (HTML statis dari backend)
-        .route("/landing", get(crate::landing::page))
+        .route("/", get(crate::landing::page))
         // System
         .route("/health", get(health::health))
         .route("/api/health", get(health::health))
@@ -115,6 +115,11 @@ pub fn build_routes(state: AppState) -> Router {
             "/api/rbac/users/{id}/permissions",
             get(rbac::get_user_permissions).post(rbac::set_user_overrides),
         )
+        // Notifikasi: daftar/tandai dibaca, publish ke antrean, dan stream SSE (subscriber)
+        .route("/api/notifications", get(notifications::list).post(notifications::publish))
+        .route("/api/notifications/read-all", post(notifications::mark_all_read))
+        .route("/api/notifications/stream", get(notifications::stream))
+        .route("/api/notifications/{id}/read", post(notifications::mark_read))
         // Cron
         .route("/api/cron_task", get(cron::cron_task))
         // Backoffice (login terpisah): API docs, browser database, CRUD, export, ER
@@ -126,6 +131,7 @@ pub fn build_routes(state: AppState) -> Router {
             security::security_headers,
         ))
         .layer(TraceLayer::new_for_http())
+        .fallback(crate::landing::not_found)
         .with_state(state)
 }
 

@@ -169,7 +169,7 @@ pub async fn database_info(
     State(state): State<AppState>,
     jar: CookieJar,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     let stats = state
         .db
         .run_command(doc! { "dbStats": 1 })
@@ -186,7 +186,7 @@ pub async fn list_collections(
     State(state): State<AppState>,
     jar: CookieJar,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     let mut names = state.db.list_collection_names().await.map_err(internal)?;
     names.sort();
     let mut items = Vec::with_capacity(names.len());
@@ -214,7 +214,7 @@ pub async fn create_collection(
     headers: HeaderMap,
     Json(body): Json<CreateCollectionReq>,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     require_write_header(&headers)?;
     let name = body.name.trim().to_string();
     check_collection_name(&name)?;
@@ -238,7 +238,7 @@ pub async fn drop_collection(
     Path(name): Path<String>,
     Query(q): Query<ConfirmQuery>,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     require_write_header(&headers)?;
     check_collection_name(&name)?;
     if q.confirm != name {
@@ -264,7 +264,7 @@ pub async fn schema(
     jar: CookieJar,
     Path(name): Path<String>,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     check_collection_name(&name)?;
     let coll = state.db.collection::<Document>(&name);
     let count = coll.estimated_document_count().await.map_err(internal)?;
@@ -353,7 +353,7 @@ pub async fn list_documents(
     Path(name): Path<String>,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     check_collection_name(&name)?;
     let filter = parse_filter(q.filter)?;
     let limit = q.limit.clamp(1, 200);
@@ -387,7 +387,7 @@ pub async fn insert_document(
     Path(name): Path<String>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     require_write_header(&headers)?;
     check_collection_name(&name)?;
     let document = to_document(body)?;
@@ -412,7 +412,7 @@ pub async fn replace_document(
     Path((name, id)): Path<(String, String)>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     require_write_header(&headers)?;
     check_collection_name(&name)?;
     let document = to_document(body)?;
@@ -435,7 +435,7 @@ pub async fn delete_document(
     headers: HeaderMap,
     Path((name, id)): Path<(String, String)>,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     require_write_header(&headers)?;
     check_collection_name(&name)?;
     let result = state
@@ -485,7 +485,7 @@ pub async fn export(
     Path(name): Path<String>,
     Query(q): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     check_collection_name(&name)?;
     let filter = parse_filter(q.filter)?;
     let docs: Vec<Document> = state
@@ -569,7 +569,7 @@ pub async fn relations(
     State(state): State<AppState>,
     jar: CookieJar,
 ) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar)?;
+    require_session(&state, &jar).await?;
     let mut names = state.db.list_collection_names().await.map_err(internal)?;
     names.sort();
 

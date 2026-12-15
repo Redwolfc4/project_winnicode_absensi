@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use absensi_core::verify_password;
+use crate::absensi_core::verify_password;
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -33,34 +33,94 @@ const SESSION_TTL: Duration = Duration::from_secs(8 * 60 * 60);
 const UI_HTML: &str = include_str!("ui/backoffice.html");
 const DOCS_HTML: &str = include_str!("ui/docs.html");
 
-/// Penyimpanan sesi di memori: token -> waktu kedaluwarsa.
-#[derive(Clone, Default)]
-pub struct Sessions(Arc<Mutex<HashMap<String, Instant>>>);
+/// Penyimpanan sesi backoffice: di memori, atau di Redis bila `REDIS_URL`
+/// terisi (bertahan restart & terbagi antar-instance).
+#[derive(Clone)]
+enum SessionsStore {
+    Memory(Arc<Mutex<HashMap<String, Instant>>>),
+    Redis(redis::aio::ConnectionManager),
+}
+
+#[derive(Clone)]
+pub struct Sessions {
+    store: SessionsStore,
+}
+
+impl Default for Sessions {
+    fn default() -> Self {
+        Self {
+            store: SessionsStore::Memory(Arc::new(Mutex::new(HashMap::new()))),
+        }
+    }
+}
 
 impl Sessions {
-    fn create(&self) -> String {
-        let token = format!("{:032x}{:032x}", rand::random::<u128>(), rand::random::<u128>());
-        let mut map = self.0.lock().expect("sessions lock");
-        let now = Instant::now();
-        map.retain(|_, exp| *exp > now);
-        map.insert(token.clone(), now + SESSION_TTL);
-        token
-    }
-
-    fn is_valid(&self, token: &str) -> bool {
-        let mut map = self.0.lock().expect("sessions lock");
-        match map.get(token) {
-            Some(exp) if *exp > Instant::now() => true,
-            Some(_) => {
-                map.remove(token);
-                false
-            }
-            None => false,
+    pub fn with_redis(conn: Option<redis::aio::ConnectionManager>) -> Self {
+        match conn {
+            Some(conn) => Self {
+                store: SessionsStore::Redis(conn),
+            },
+            None => Self::default(),
         }
     }
 
-    fn remove(&self, token: &str) {
-        self.0.lock().expect("sessions lock").remove(token);
+    pub async fn create(&self) -> String {
+        let token = format!("{:032x}{:032x}", rand::random::<u128>(), rand::random::<u128>());
+        match &self.store {
+            SessionsStore::Memory(map) => {
+                let mut map = map.lock().expect("sessions lock");
+                let now = Instant::now();
+                map.retain(|_, exp| *exp > now);
+                map.insert(token.clone(), now + SESSION_TTL);
+            }
+            SessionsStore::Redis(conn) => {
+                let mut conn = conn.clone();
+                let _: Result<(), redis::RedisError> = redis::AsyncCommands::set_ex(
+                    &mut conn,
+                    format!("bo:sess:{token}"),
+                    "1",
+                    SESSION_TTL.as_secs(),
+                )
+                .await;
+            }
+        }
+        token
+    }
+
+    pub async fn is_valid(&self, token: &str) -> bool {
+        match &self.store {
+            SessionsStore::Memory(map) => {
+                let mut map = map.lock().expect("sessions lock");
+                match map.get(token) {
+                    Some(exp) if *exp > Instant::now() => true,
+                    Some(_) => {
+                        map.remove(token);
+                        false
+                    }
+                    None => false,
+                }
+            }
+            SessionsStore::Redis(conn) => {
+                let mut conn = conn.clone();
+                matches!(
+                    redis::AsyncCommands::exists(&mut conn, format!("bo:sess:{token}")).await,
+                    Ok(true)
+                )
+            }
+        }
+    }
+
+    pub async fn remove(&self, token: &str) {
+        match &self.store {
+            SessionsStore::Memory(map) => {
+                map.lock().expect("sessions lock").remove(token);
+            }
+            SessionsStore::Redis(conn) => {
+                let mut conn = conn.clone();
+                let _: Result<(), redis::RedisError> =
+                    redis::AsyncCommands::del(&mut conn, format!("bo:sess:{token}")).await;
+            }
+        }
     }
 }
 
@@ -72,9 +132,9 @@ fn constant_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// Dipanggil di setiap endpoint data; mengembalikan 401 jika belum login.
-pub fn require_session(state: &AppState, jar: &CookieJar) -> Result<(), AppError> {
+pub async fn require_session(state: &AppState, jar: &CookieJar) -> Result<(), AppError> {
     match jar.get(COOKIE) {
-        Some(cookie) if state.backoffice.is_valid(cookie.value()) => Ok(()),
+        Some(cookie) if state.backoffice.is_valid(cookie.value()).await => Ok(()),
         _ => Err(AppError::unauthorized("Sesi backoffice tidak valid atau sudah habis")),
     }
 }
@@ -129,10 +189,10 @@ async fn docs_page() -> Html<&'static str> {
 }
 
 async fn session(State(state): State<AppState>, jar: CookieJar) -> Json<Value> {
-    let authenticated = jar
-        .get(COOKIE)
-        .map(|c| state.backoffice.is_valid(c.value()))
-        .unwrap_or(false);
+    let authenticated = match jar.get(COOKIE) {
+        Some(cookie) => state.backoffice.is_valid(cookie.value()).await,
+        None => false,
+    };
     Json(json!({
         "authenticated": authenticated,
         "configured": !state.config.backoffice_password_hash.is_empty(),
@@ -164,19 +224,19 @@ async fn login(
     }
 
     let limit_key = format!("backoffice:{}", body.username.trim().to_lowercase());
-    state.services.limiter.ensure_allowed(&limit_key)?;
+    state.services.limiter.ensure_allowed(&limit_key).await?;
 
     let user_ok = constant_eq(body.username.trim().as_bytes(), cfg.backoffice_username.as_bytes());
     let pass_ok = verify_password(&body.password, &cfg.backoffice_password_hash);
     if !(user_ok && pass_ok) {
         // Perlambat percobaan salah dan hitung untuk penguncian sementara.
-        state.services.limiter.record_failure(&limit_key);
+        state.services.limiter.record_failure(&limit_key).await;
         tokio::time::sleep(Duration::from_millis(600)).await;
         return Err(AppError::unauthorized("Username atau password salah"));
     }
-    state.services.limiter.clear(&limit_key);
+    state.services.limiter.clear(&limit_key).await;
 
-    let token = state.backoffice.create();
+    let token = state.backoffice.create().await;
     let mut cookie = Cookie::new(COOKIE, token);
     cookie.set_http_only(true);
     cookie.set_secure(cfg.is_https());
@@ -198,7 +258,7 @@ async fn logout(
 ) -> Result<impl IntoResponse, AppError> {
     require_write_header(&headers)?;
     if let Some(cookie) = jar.get(COOKIE) {
-        state.backoffice.remove(cookie.value());
+        state.backoffice.remove(cookie.value()).await;
     }
     let mut expired = Cookie::new(COOKIE, "");
     expired.set_path(COOKIE_PATH);

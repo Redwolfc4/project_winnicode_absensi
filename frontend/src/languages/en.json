@@ -20,6 +20,9 @@
     "primaryNav": "Main navigation",
     "toggleTheme": "Toggle theme",
     "logout": "Log out",
+    "notifications": "Notifications",
+    "notificationsEmpty": "No notifications yet",
+    "markAllRead": "Mark all as read",
     "language": "Language"
   },
   "nav": {

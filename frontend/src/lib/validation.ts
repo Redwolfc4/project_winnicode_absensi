@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { FieldErrors, PasswordRuleId } from "../types/lib/schemas";
 
-/** Single source of truth for password rules — shared by Zod validation, the live checklist UI, and mirrored by `validate_password_policy` in absensi-core. */
+/** Single source of truth for password rules — shared by Zod validation, the live checklist UI, and mirrored by `validate_password_policy` in backend `absensi_core`. */
 export const PASSWORD_RULES = [
   { id: "length", test: (pw: string) => pw.length >= 8 },
   { id: "uppercase", test: (pw: string) => /[A-Z]/.test(pw) },

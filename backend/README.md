@@ -4,7 +4,7 @@ Backend REST API untuk sistem **AbsensiKu** dibangun menggunakan **Rust** (`axum
 
 ## Struktur Workspace
 
-- `absensi-core/` — Domain logic murni, hashing SHA-256, JWT, codec UUID-like, helper waktu WIB (`Asia/Jakarta`).
+- `app/src/absensi_core/` — Domain logic murni, hashing Argon2/SHA-256, JWT, codec UUID-like, helper waktu WIB (`Asia/Jakarta`).
 - `app/` — Server HTTP Axum, konfigurasi environment, repository MongoDB (`absen`), handlers, background cron, dan dokumentasi OpenAPI.
 
 ## Prasyarat

@@ -1,4 +1,4 @@
-use absensi_core::{hash_password, validate_password_policy};
+use crate::absensi_core::{hash_password, validate_password_policy};
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use serde::Deserialize;
 use serde_json::json;
