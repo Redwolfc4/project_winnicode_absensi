@@ -1,11 +1,12 @@
 import type { FormFieldProps } from "../../types/components/ui/FormField";
 
 /** Shared text-input styling; switches to a red border/ring when the field has an error. */
-export function fieldInputClass(hasError = false, extra = ""): string {
+export function fieldInputClass(hasError = false, extra = "", size: "md" | "lg" = "md"): string {
   const state = hasError
     ? "border-rose-500 ring-2 ring-rose-100 focus:ring-rose-200 dark:border-rose-500 dark:ring-rose-950/60 dark:focus:ring-rose-900/50"
     : "border-slate-300 focus:ring-[#ff66c4] dark:border-slate-700";
-  return `w-full rounded-xl border bg-transparent px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 ${state} ${extra}`;
+  const sizing = size === "lg" ? "px-4 py-3.5 text-base" : "px-3.5 py-2.5 text-sm";
+  return `w-full rounded-xl border bg-transparent ${sizing} focus:outline-none focus:ring-2 ${state} ${extra}`;
 }
 
 /** Label + control + helper text. The helper note swaps to the error message (red) when `error` is set. */

@@ -1,18 +1,20 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
+import AttendanceCapture, {
+  type AttendanceCaptureResult,
+} from "../../components/attendance/AttendanceCapture";
 import { getDictionary } from "../../languages";
 import { apiFetch, useDashboardQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import type { User } from "../../models";
 import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 import {
-  type AbsenRequestDto,
   type AdminAddUserRequestDto,
-  toAbsenRequest,
   toAdminAddUserRequest,
   toAdminEditUserRequest,
 } from "../../dto/dashboard";
@@ -26,6 +28,8 @@ export default function DashboardPage() {
   const t = dict.dashboard;
 
   const [msg, setMsg] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<"Masuk" | "Keluar" | null>(null);
+  const faceRequired = process.env.NEXT_PUBLIC_FACE_REQUIRED === "true";
   const [showAdd, setShowAdd] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
 
@@ -45,19 +49,36 @@ export default function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
   const absenMutation = useMutation({
-    mutationFn: async (payload: AbsenRequestDto) =>
+    mutationFn: async (payload: FormData) =>
       fromApiMessage(
         await apiFetch("/api/dashboard/absen", {
           method: "POST",
-          body: JSON.stringify(payload),
+          body: payload,
         }, ApiMessageDtoSchema),
       ),
     onSuccess: (res) => {
       setMsg(res.message || t.success);
+      setPendingAction(null);
       void invalidateDashboard();
     },
     onError: (err: Error) => setMsg(err.message),
   });
+
+  const handleCapture = (result: AttendanceCaptureResult) => {
+    if (!user || !pendingAction) return;
+    const formData = new FormData();
+    formData.append("user_id", user.id);
+    formData.append("status_hadir", "1");
+    formData.append("action", pendingAction);
+    if (result.geo) {
+      formData.append("latitude", String(result.geo.latitude));
+      formData.append("longitude", String(result.geo.longitude));
+      formData.append("accuracy_m", String(result.geo.accuracy));
+    }
+    if (result.descriptor) formData.append("descriptor", JSON.stringify(result.descriptor));
+    if (result.photo) formData.append("photo", result.photo);
+    absenMutation.mutate(formData);
+  };
 
   const addUserMutation = useMutation({
     mutationFn: async (payload: AdminAddUserRequestDto) =>
@@ -166,13 +187,19 @@ export default function DashboardPage() {
               {t.workHours}: {user.workStartTime || "08.00"} –{" "}
               {user.workEndTime || "17.00"} WIB
             </p>
+            {faceRequired && !user.faceEnrolled && (
+              <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                {t.faceNotEnrolled}{" "}
+                <Link href="/my-profiles" className="font-semibold underline">
+                  {dict.profile.faceTitle}
+                </Link>
+              </p>
+            )}
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
                 disabled={data?.todayStatus?.hasCheckedIn || absenMutation.isPending}
-                onClick={() =>
-                  absenMutation.mutate(toAbsenRequest({ userId: user.id, action: "Masuk" }))
-                }
+                onClick={() => setPendingAction("Masuk")}
                 className="rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold transition"
               >
                 {data?.todayStatus?.hasCheckedIn ? t.alreadyCheckIn : t.checkIn}
@@ -184,9 +211,7 @@ export default function DashboardPage() {
                   data?.todayStatus?.hasCheckedOut ||
                   absenMutation.isPending
                 }
-                onClick={() =>
-                  absenMutation.mutate(toAbsenRequest({ userId: user.id, action: "Keluar" }))
-                }
+                onClick={() => setPendingAction("Keluar")}
                 className="rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold transition"
               >
                 {data?.todayStatus?.hasCheckedOut ? t.alreadyCheckOut : t.checkOut}
@@ -396,6 +421,28 @@ export default function DashboardPage() {
             </form>
           )}
         </div>
+      )}
+      {pendingAction && (
+        <AttendanceCapture
+          title={pendingAction === "Masuk" ? t.checkIn : t.checkOut}
+          submitLabel={pendingAction === "Masuk" ? t.checkIn : t.checkOut}
+          faceRequired={faceRequired}
+          withPhoto
+          withGeo
+          labels={{
+            camera: dict.attendanceCapture.camera,
+            faceDetected: dict.attendanceCapture.faceDetected,
+            faceNotDetected: dict.attendanceCapture.faceNotDetected,
+            locating: dict.attendanceCapture.locating,
+            geoDenied: dict.attendanceCapture.geoDenied,
+            geoAccuracyPrefix: dict.attendanceCapture.geoAccuracyPrefix,
+            grantCamera: dict.attendanceCapture.grantCamera,
+            loadingModel: dict.attendanceCapture.loadingModel,
+          }}
+          cancelLabel={dict.common.cancel}
+          onClose={() => setPendingAction(null)}
+          onCapture={handleCapture}
+        />
       )}
     </AppShell>
   );

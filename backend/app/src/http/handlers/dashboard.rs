@@ -1,6 +1,6 @@
 use crate::absensi_core::{hash_password, validate_password_policy};
 use axum::{
-    extract::{Path, State},
+    extract::{Multipart, Path, State},
     http::{header, StatusCode},
     response::IntoResponse,
     Json,
@@ -16,14 +16,6 @@ use crate::{
     services::{language::canonical_job, rbac as svc},
     AppState,
 };
-
-#[derive(Debug, Deserialize)]
-pub struct AbsenReq {
-    pub user_id: Option<String>,
-    pub status_hadir: serde_json::Value,
-    #[serde(default)]
-    pub action: String,
-}
 
 #[derive(Debug, Deserialize)]
 pub struct AdminAddUserReq {
@@ -86,17 +78,77 @@ pub async fn get_dashboard(
 pub async fn post_absen(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
-    Json(body): Json<AbsenReq>,
+    mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
+    let mut user_id_field: Option<String> = None;
+    let mut status_hadir: Option<serde_json::Value> = None;
+    let mut action = String::new();
+    let mut evidence = crate::services::attendance::AbsenEvidence::default();
+
+    while let Ok(Some(field)) = multipart.next_field().await {
+        let bad_field = |e| AppError::bad_request(format!("Field tidak valid: {e}"));
+        match field.name() {
+            Some("user_id") => {
+                user_id_field = Some(field.text().await.map_err(bad_field)?);
+            }
+            Some("status_hadir") => {
+                let text = field.text().await.map_err(bad_field)?;
+                status_hadir = Some(
+                    serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text)),
+                );
+            }
+            Some("action") => {
+                action = field.text().await.map_err(bad_field)?;
+            }
+            Some("latitude") => {
+                evidence.latitude = field
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|v| v.trim().parse().ok());
+            }
+            Some("longitude") => {
+                evidence.longitude = field
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|v| v.trim().parse().ok());
+            }
+            Some("accuracy_m") => {
+                evidence.accuracy_m = field
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|v| v.trim().parse().ok());
+            }
+            Some("descriptor") => {
+                let text = field.text().await.map_err(bad_field)?;
+                evidence.descriptor = serde_json::from_str::<Vec<f64>>(&text).ok();
+            }
+            Some("photo") => {
+                evidence.photo_bytes = Some(
+                    field
+                        .bytes()
+                        .await
+                        .map_err(bad_field)?
+                        .to_vec(),
+                );
+            }
+            _ => {}
+        }
+    }
+
+    let status_hadir =
+        status_hadir.unwrap_or_else(|| serde_json::Value::String("1".to_string()));
     // Only admins may record attendance for someone else; everyone else is pinned to their own id.
-    let target_id_str = match body.user_id {
+    let target_id_str = match user_id_field {
         Some(id) if claims.role == 1 || claims.role == 2 => id,
         _ => claims.user_id.clone(),
     };
     let oid = parse_object_id(&target_id_str, "user_id")?;
     let payload = state
         .services
-        .record_absen(oid, &body.status_hadir, &body.action)
+        .record_absen(oid, &status_hadir, &action, evidence)
         .await?;
     Ok((StatusCode::OK, Json(payload)))
 }
@@ -159,6 +211,8 @@ pub async fn admin_add_user(
         absen: AbsenCounts::default(),
         role_id: None,
         department_id: None,
+        face_embedding: Vec::new(),
+        face_enrolled_at: None,
     };
     svc::assign_new_user(&state.rbac, &mut new_user).await?;
     state.services.users.insert(new_user).await?;

@@ -54,6 +54,12 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD wajib diisi di .env.staging}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-absensiku-api-staging}
+      OFFICE_LATITUDE: ${OFFICE_LATITUDE:--6.2330147}
+      OFFICE_LONGITUDE: ${OFFICE_LONGITUDE:-107.0887432}
+      OFFICE_RADIUS_M: ${OFFICE_RADIUS_M:-500}
+      FACE_REQUIRED: ${FACE_REQUIRED:-true}
+      REQUIRE_GEOFENCE: ${REQUIRE_GEOFENCE:-true}
+      FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.6}
       BASE_URL: ${BASE_URL:-http://localhost:3100}
       CORS_ORIGIN: ${CORS_ORIGIN:-${BASE_URL:-http://localhost:3100}}
     depends_on:
@@ -73,6 +79,7 @@ services:
         RUST_API_URL: http://backend:8080
         NEXT_PUBLIC_BASE_URL: ${BASE_URL:-http://localhost:3100}
         NEXT_PUBLIC_APP_ENV: ${APP_ENV:-staging}
+        NEXT_PUBLIC_FACE_REQUIRED: ${FACE_REQUIRED:-true}
     restart: unless-stopped
     environment:
       RUST_API_URL: http://backend:8080

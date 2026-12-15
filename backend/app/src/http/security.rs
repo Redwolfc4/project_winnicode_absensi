@@ -27,7 +27,7 @@ pub async fn security_headers(
     );
     headers.insert(
         HeaderName::from_static("permissions-policy"),
-        HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+        HeaderValue::from_static("camera=(self), microphone=(), geolocation=(self)"),
     );
     headers.insert(
         header::CONTENT_SECURITY_POLICY,

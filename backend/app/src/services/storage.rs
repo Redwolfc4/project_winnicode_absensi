@@ -10,6 +10,7 @@ use s3::{creds::Credentials, Bucket, Region};
 use crate::config::AppConfig;
 
 pub const PHOTO_PREFIX: &str = "avatars/";
+pub const ATTENDANCE_PREFIX: &str = "attendance/";
 pub const MAX_PHOTO_BYTES: usize = 2 * 1024 * 1024;
 
 pub struct Storage {
@@ -105,7 +106,7 @@ impl Storage {
 }
 
 pub fn is_storage_key(stored: &str) -> bool {
-    stored.starts_with(PHOTO_PREFIX)
+    stored.starts_with(PHOTO_PREFIX) || stored.starts_with(ATTENDANCE_PREFIX)
 }
 
 /// Deteksi tipe gambar dari magic bytes: (content_type, ekstensi).
@@ -123,6 +124,10 @@ pub fn sniff_image(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
 
 pub fn avatar_key(user_id: &str, ext: &str) -> String {
     format!("{PHOTO_PREFIX}{user_id}/{}.{}", uuid::Uuid::new_v4(), ext)
+}
+
+pub fn attendance_key(user_id: &str, ext: &str) -> String {
+    format!("{ATTENDANCE_PREFIX}{user_id}/{}.{}", uuid::Uuid::new_v4(), ext)
 }
 
 #[cfg(test)]

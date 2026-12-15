@@ -1,20 +1,31 @@
-//! Notifikasi: API mendorong job ke antrean Redis (LPUSH), worker menyimpan ke Mongo
-//! lalu mem-publish ke channel per user (Redis pub/sub). Subscriber = stream SSE milik user.
+//! Notifikasi lewat RabbitMQ.
+//! - Antrean job: API publish ke queue durable `notifications.jobs`; worker consume dengan ack manual,
+//!   menyimpan ke Mongo lalu publish ke exchange topic `notifications` dengan routing key `user.{id}`.
+//! - Pub/sub: setiap stream SSE membuat queue exclusive yang di-bind ke routing key user itu
+//!   (subscriber mendaftar dengan bind ini). Queue hilang otomatis saat stream ditutup.
 
 use std::time::Duration;
 
 use bson::{oid::ObjectId, DateTime};
-use redis::{aio::ConnectionManager, AsyncCommands};
+use futures_util::StreamExt;
+use lapin::{
+    options::{
+        BasicAckOptions, BasicConsumeOptions, BasicNackOptions, BasicPublishOptions, BasicQosOptions,
+        ExchangeDeclareOptions, QueueBindOptions, QueueDeclareOptions,
+    },
+    types::FieldTable,
+    BasicProperties, Channel, Connection, ConnectionProperties, Consumer, ExchangeKind,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{domain::models::NotificationDoc, error::AppError, repositories::notifications::NotificationRepo};
 
-/// Antrean job (LPUSH dari API, BRPOP dari worker).
-pub const QUEUE: &str = "queue:notifications";
+pub const EXCHANGE: &str = "notifications";
+pub const JOB_QUEUE: &str = "notifications.jobs";
 
-/// Channel pub/sub per user. Subscriber mendaftar dengan men-subscribe channel ini saat membuka stream.
-pub fn channel_for(user_id: &ObjectId) -> String {
-    format!("notif:user:{user_id}")
+/// Routing key per user; subscriber mem-bind queue-nya ke key ini.
+pub fn routing_key(user_id: &ObjectId) -> String {
+    format!("user.{user_id}")
 }
 
 /// Bentuk notifikasi yang dikirim ke klien (JSON), dipakai list maupun stream.
@@ -47,48 +58,101 @@ pub struct NotifyJob {
     pub body: String,
 }
 
-pub async fn enqueue(redis: &mut ConnectionManager, job: &NotifyJob) -> Result<(), AppError> {
-    let payload = serde_json::to_string(job).map_err(AppError::internal)?;
-    redis
-        .lpush::<_, _, ()>(QUEUE, payload)
-        .await
-        .map_err(AppError::internal)
+pub async fn connect(url: &str) -> lapin::Result<Connection> {
+    Connection::connect(url, ConnectionProperties::default()).await
 }
 
-/// Worker jalan selamanya; bila koneksi Redis putus, coba lagi setelah jeda.
-pub async fn run_worker(repo: NotificationRepo, redis_url: String) {
+/// Deklarasi topologi (idempotent); dipanggil di setiap channel yang membutuhkannya.
+async fn declare_topology(ch: &Channel) -> lapin::Result<()> {
+    let durable = ExchangeDeclareOptions { durable: true, ..Default::default() };
+    ch.exchange_declare(EXCHANGE.into(), ExchangeKind::Topic, durable, FieldTable::default())
+        .await?;
+    let durable = QueueDeclareOptions { durable: true, ..Default::default() };
+    ch.queue_declare(JOB_QUEUE.into(), durable, FieldTable::default()).await?;
+    Ok(())
+}
+
+/// Dorong job ke antrean durable (pesan persisten).
+pub async fn enqueue(conn: &Connection, job: &NotifyJob) -> Result<(), AppError> {
+    let ch = conn.create_channel().await.map_err(AppError::internal)?;
+    declare_topology(&ch).await.map_err(AppError::internal)?;
+    let payload = serde_json::to_vec(job).map_err(AppError::internal)?;
+    let props = BasicProperties::default().with_delivery_mode(2);
+    ch.basic_publish("".into(), JOB_QUEUE.into(), BasicPublishOptions::default(), &payload, props)
+        .await
+        .map_err(AppError::internal)?;
+    Ok(())
+}
+
+/// Membuat subscription untuk satu user. Channel dikembalikan agar pemanggil menutupnya saat selesai.
+pub async fn subscribe(conn: &Connection, user_id: &ObjectId) -> Result<(Channel, Consumer), AppError> {
+    let ch = conn.create_channel().await.map_err(AppError::internal)?;
+    declare_topology(&ch).await.map_err(AppError::internal)?;
+    let exclusive = QueueDeclareOptions { exclusive: true, auto_delete: true, ..Default::default() };
+    let queue = ch
+        .queue_declare("".into(), exclusive, FieldTable::default())
+        .await
+        .map_err(AppError::internal)?;
+    let name = queue.name().clone();
+    ch.queue_bind(name.clone(), EXCHANGE.into(), routing_key(user_id).into(), QueueBindOptions::default(), FieldTable::default())
+        .await
+        .map_err(AppError::internal)?;
+    let no_ack = BasicConsumeOptions { no_ack: true, ..Default::default() };
+    let consumer = ch
+        .basic_consume(name, "".into(), no_ack, FieldTable::default())
+        .await
+        .map_err(AppError::internal)?;
+    Ok((ch, consumer))
+}
+
+/// Worker jalan selamanya; bila koneksi putus, coba lagi setelah jeda.
+pub async fn run_worker(repo: NotificationRepo, amqp_url: String) {
     loop {
-        if let Err(err) = worker_loop(&repo, &redis_url).await {
+        if let Err(err) = worker_loop(&repo, &amqp_url).await {
             tracing::warn!(error = %err, "worker notifikasi terputus, mencoba lagi");
         }
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
 }
 
-async fn worker_loop(repo: &NotificationRepo, redis_url: &str) -> redis::RedisResult<()> {
-    let client = redis::Client::open(redis_url)?;
-    // Koneksi khusus untuk BRPOP yang memblokir (tanpa response timeout), terpisah dari publisher.
-    let config = redis::AsyncConnectionConfig::new().set_response_timeout(None);
-    let mut consumer = client.get_multiplexed_async_connection_with_config(&config).await?;
-    let mut publisher = ConnectionManager::new(client).await?;
-    loop {
-        // shortcut: job hilang bila worker crash setelah BRPOP, pakai Redis Streams bila perlu reliable.
-        let popped: Option<[String; 2]> = consumer.brpop(QUEUE, 5.0).await?;
-        if let Some([_, raw]) = popped {
-            if let Err(err) = handle_job(repo, &mut publisher, &raw).await {
-                tracing::warn!(error = %err, "job notifikasi dibuang");
+async fn worker_loop(repo: &NotificationRepo, amqp_url: &str) -> lapin::Result<()> {
+    let conn = connect(amqp_url).await?;
+    let ch = conn.create_channel().await?;
+    declare_topology(&ch).await?;
+    ch.basic_qos(10, BasicQosOptions::default()).await?;
+    let mut consumer = ch
+        .basic_consume(JOB_QUEUE.into(), "notif-worker".into(), BasicConsumeOptions::default(), FieldTable::default())
+        .await?;
+    while let Some(delivery) = consumer.next().await {
+        let delivery = delivery?;
+        match handle_job(repo, &ch, &delivery.data).await {
+            Ok(()) => {
+                delivery.ack(BasicAckOptions::default()).await?;
+            }
+            // Job rusak tidak akan pernah berhasil: buang, jangan diulang terus.
+            Err(JobError::Invalid(err)) => {
+                tracing::warn!(error = %err, "job notifikasi tidak valid, dibuang");
+                delivery.nack(BasicNackOptions { requeue: false, ..Default::default() }).await?;
+            }
+            // Gagal simpan (mis. Mongo down): kembalikan ke antrean dan beri jeda.
+            Err(JobError::Retry(err)) => {
+                tracing::warn!(error = %err, "gagal menyimpan notifikasi, dicoba ulang");
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                delivery.nack(BasicNackOptions { requeue: true, ..Default::default() }).await?;
             }
         }
     }
+    Ok(())
 }
 
-async fn handle_job(
-    repo: &NotificationRepo,
-    publisher: &mut ConnectionManager,
-    raw: &str,
-) -> Result<(), String> {
-    let job: NotifyJob = serde_json::from_str(raw).map_err(|e| e.to_string())?;
-    let user_id = ObjectId::parse_str(&job.user_id).map_err(|e| e.to_string())?;
+enum JobError {
+    Invalid(String),
+    Retry(String),
+}
+
+async fn handle_job(repo: &NotificationRepo, ch: &Channel, raw: &[u8]) -> Result<(), JobError> {
+    let job: NotifyJob = serde_json::from_slice(raw).map_err(|e| JobError::Invalid(e.to_string()))?;
+    let user_id = ObjectId::parse_str(&job.user_id).map_err(|e| JobError::Invalid(e.to_string()))?;
     let mut doc = NotificationDoc {
         id: None,
         user_id,
@@ -97,12 +161,17 @@ async fn handle_job(
         read: false,
         created_at: DateTime::now(),
     };
-    doc.id = Some(repo.insert(doc.clone()).await.map_err(|e| e.to_string())?);
-    let payload = serde_json::to_string(&NotificationView::from_doc(&doc)).map_err(|e| e.to_string())?;
-    publisher
-        .publish::<_, _, ()>(channel_for(&user_id), payload)
+    doc.id = Some(repo.insert(doc.clone()).await.map_err(|e| JobError::Retry(e.to_string()))?);
+    let payload = serde_json::to_vec(&NotificationView::from_doc(&doc))
+        .map_err(|e| JobError::Invalid(e.to_string()))?;
+    // Notifikasi sudah tersimpan; gagal push live hanya dicatat (daftar tetap memuatnya).
+    if let Err(err) = ch
+        .basic_publish(EXCHANGE.into(), routing_key(&user_id).into(), BasicPublishOptions::default(), &payload, BasicProperties::default())
         .await
-        .map_err(|e| e.to_string())
+    {
+        tracing::warn!(error = %err, "publish live notifikasi gagal");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -110,9 +179,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn channel_is_scoped_per_user() {
+    fn routing_key_is_scoped_per_user() {
         let id = ObjectId::parse_str("65a1b2c3d4e5f60718293a4b").unwrap();
-        assert_eq!(channel_for(&id), "notif:user:65a1b2c3d4e5f60718293a4b");
+        assert_eq!(routing_key(&id), "user.65a1b2c3d4e5f60718293a4b");
     }
 
     #[test]
@@ -122,7 +191,7 @@ mod tests {
             title: "Judul".into(),
             body: "Isi".into(),
         };
-        let back: NotifyJob = serde_json::from_str(&serde_json::to_string(&job).unwrap()).unwrap();
+        let back: NotifyJob = serde_json::from_slice(&serde_json::to_vec(&job).unwrap()).unwrap();
         assert_eq!(back.user_id, job.user_id);
         assert_eq!(back.title, "Judul");
     }

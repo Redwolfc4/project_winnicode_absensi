@@ -301,7 +301,8 @@
     "userUpdated": "User diperbarui",
     "userDeleted": "User dihapus",
     "startPlaceholder": "Mulai Kerja",
-    "endPlaceholder": "Akhir Kerja"
+    "endPlaceholder": "Akhir Kerja",
+    "faceNotEnrolled": "Wajah belum didaftarkan — daftarkan dulu di Profil agar bisa absen terverifikasi."
   },
   "attendance": {
     "title": "Riwayat Kehadiran",
@@ -352,7 +353,12 @@
     "phone": "No. HP",
     "school": "Asal Sekolah / Univ",
     "address": "Alamat",
-    "save": "Simpan Perubahan"
+    "save": "Simpan Perubahan",
+    "faceTitle": "Verifikasi Wajah",
+    "faceRegistered": "Wajah sudah terdaftar dan akan diverifikasi setiap absen.",
+    "faceNotRegistered": "Wajah belum didaftarkan.",
+    "enrollFace": "Daftarkan Wajah",
+    "reenrollFace": "Perbarui Wajah"
   },
   "changePassword": {
     "title": "Ubah Password",
@@ -397,5 +403,16 @@
     "motionLabel": "Matikan animasi",
     "motionDesc": "Hentikan transisi, gerakan kartu, dan geser halus.",
     "reset": "Atur ulang"
+  },
+  "attendanceCapture": {
+    "camera": "Kamera",
+    "faceDetected": "Wajah terdeteksi",
+    "faceNotDetected": "Wajah belum terdeteksi — posisikan wajah di tengah bingkai",
+    "locating": "Memuat lokasi…",
+    "geoDenied": "Lokasi tidak tersedia atau ditolak — absen tetap bisa dicoba",
+    "geoAccuracyPrefix": "Lokasi didapat, akurasi ±",
+    "grantCamera": "Izinkan akses kamera untuk melanjutkan",
+    "loadingModel": "Memuat model wajah…",
+    "consent": "Saya menyetujui wajah saya direkam sebagai template verifikasi absensi"
   }
 }

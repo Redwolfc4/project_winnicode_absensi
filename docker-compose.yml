@@ -60,6 +60,7 @@ services:
         RUST_API_URL: http://backend:8080
         NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-${BASE_URL:-http://localhost:3000}}
         NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-${APP_ENV:-production}}
+        NEXT_PUBLIC_FACE_REQUIRED: ${NEXT_PUBLIC_FACE_REQUIRED:-${FACE_REQUIRED:-true}}
     restart: unless-stopped
     environment:
       RUST_API_URL: http://backend:8080

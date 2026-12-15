@@ -1,5 +1,6 @@
-import { FeatureArt, RoleArt, StatusArt } from "./LandingArt";
+import Image from "next/image";
 import { CarouselItem, HorizontalScrollSection, SectionHeading } from "./HorizontalScrollSection";
+import { FEATURE_PHOTOS, landingAsset, ROLE_PHOTOS, STATUS_PHOTOS } from "./landingPhotos";
 import type { LandingSectionProps } from "../../types/components/landing/LandingSections";
 
 const CARD =
@@ -27,8 +28,14 @@ export function FeatureGrid({ landing }: LandingSectionProps) {
       {landing.features.map((f, i) => (
         <CarouselItem key={f.title}>
           <article className={CARD}>
-            <div className="mb-5">
-              <FeatureArt index={i} label={f.title} />
+            <div className="mb-5 overflow-hidden rounded-xl">
+              <Image
+                src={landingAsset(FEATURE_PHOTOS[i] ?? FEATURE_PHOTOS[0])}
+                alt={f.title}
+                width={1200}
+                height={800}
+                className="h-44 w-full object-cover"
+              />
             </div>
             <h3 className="font-bold text-base mb-2">{f.title}</h3>
             <p className={BODY}>{f.desc}</p>
@@ -63,8 +70,14 @@ export function RolesSection({ landing }: LandingSectionProps) {
       {landing.roles.map((r, i) => (
         <CarouselItem key={r.name}>
           <article className={CARD}>
-            <div className="mb-5">
-              <RoleArt index={i} label={r.name} />
+            <div className="mb-5 overflow-hidden rounded-xl">
+              <Image
+                src={landingAsset(ROLE_PHOTOS[i] ?? ROLE_PHOTOS[0])}
+                alt={r.name}
+                width={1200}
+                height={800}
+                className="h-48 w-full object-cover"
+              />
             </div>
             <h3 className="font-bold text-lg leading-tight">{r.name}</h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{r.desc}</p>
@@ -90,8 +103,14 @@ export function StatusSection({ landing }: LandingSectionProps) {
         <CarouselItem key={s.name}>
           <article className={`${CARD} relative overflow-hidden pt-6`}>
             <div className={`absolute inset-x-0 top-0 h-1.5 ${STATUS_BARS[i]}`} />
-            <div className="mb-5">
-              <StatusArt index={i} label={s.name} />
+            <div className="mb-5 overflow-hidden rounded-xl">
+              <Image
+                src={landingAsset(STATUS_PHOTOS[i] ?? STATUS_PHOTOS[0])}
+                alt={s.name}
+                width={1200}
+                height={800}
+                className="h-40 w-full object-cover"
+              />
             </div>
             <h3 className="font-bold text-base mb-2">{s.name}</h3>
             <p className={BODY}>{s.desc}</p>

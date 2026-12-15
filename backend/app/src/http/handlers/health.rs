@@ -1,12 +1,11 @@
 use crate::absensi_core::now_jakarta;
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
-use bson::doc;
 use serde_json::json;
 
 use crate::AppState;
 
 pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
-    let db_ok = state.db.run_command(doc! { "ping": 1 }).await.is_ok();
+    let db_ok = sqlx::query("SELECT 1").execute(&state.db).await.is_ok();
     let status = if db_ok {
         StatusCode::OK
     } else {

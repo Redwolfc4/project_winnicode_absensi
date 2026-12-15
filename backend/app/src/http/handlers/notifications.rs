@@ -14,7 +14,7 @@ use crate::{
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
     services::{
-        notifications::{channel_for, enqueue, NotificationView, NotifyJob},
+        notifications::{enqueue, subscribe, NotificationView, NotifyJob},
         rbac::require_permission,
     },
     AppState,
@@ -80,34 +80,47 @@ pub async fn publish(
         return Err(AppError::bad_request("Isi maksimal 1000 karakter"));
     }
 
-    let mut redis = state
-        .redis
-        .clone()
-        .ok_or_else(|| AppError::internal("Publish notifikasi membutuhkan REDIS_URL"))?;
+    let conn = state
+        .amqp
+        .as_ref()
+        .ok_or_else(|| AppError::internal("Publish notifikasi membutuhkan AMQP_URL"))?;
     let job = NotifyJob {
         user_id: target.to_hex(),
         title: title.to_string(),
         body: body.body,
     };
-    enqueue(&mut redis, &job).await?;
+    enqueue(conn, &job).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "result": "success", "msg": "Notifikasi masuk antrean" }))))
 }
 
-/// Subscriber: user mendaftar ke channel miliknya, lalu menerima setiap notifikasi yang dipublish.
+/// Subscriber: user mendaftar ke routing key miliknya, lalu menerima setiap notifikasi yang dipublish.
 pub async fn stream(State(state): State<AppState>, AuthUser(claims): AuthUser) -> Result<impl IntoResponse, AppError> {
     let user_id = parse_object_id(&claims.user_id, "User")?;
-    if state.redis.is_none() {
-        return Err(AppError::internal("Stream notifikasi membutuhkan REDIS_URL"));
-    }
-    let client = redis::Client::open(state.config.redis_url.as_str()).map_err(AppError::internal)?;
-    let mut pubsub = client.get_async_pubsub().await.map_err(AppError::internal)?;
-    pubsub
-        .subscribe(channel_for(&user_id))
-        .await
-        .map_err(AppError::internal)?;
-    let events = pubsub.into_on_message().filter_map(|msg| async move {
-        let data = msg.get_payload::<String>().ok()?;
-        Some(Ok::<_, Infallible>(Event::default().event("notification").data(data)))
+    let conn = state
+        .amqp
+        .as_ref()
+        .ok_or_else(|| AppError::internal("Stream notifikasi membutuhkan AMQP_URL"))?;
+    let (channel, consumer) = subscribe(conn, &user_id).await?;
+    // Channel ikut dipegang stream; saat klien memutus koneksi stream di-drop dan channel ditutup.
+    let guard = ChannelGuard(channel);
+    let events = consumer.filter_map(move |delivery| {
+        let _keep = &guard;
+        async move {
+            let delivery = delivery.ok()?;
+            let data = String::from_utf8_lossy(&delivery.data).into_owned();
+            Some(Ok::<_, Infallible>(Event::default().event("notification").data(data)))
+        }
     });
     Ok(Sse::new(events).keep_alive(KeepAlive::default()))
+}
+
+struct ChannelGuard(lapin::Channel);
+
+impl Drop for ChannelGuard {
+    fn drop(&mut self) {
+        let ch = self.0.clone();
+        tokio::spawn(async move {
+            let _ = ch.close(200, "stream selesai".into()).await;
+        });
+    }
 }

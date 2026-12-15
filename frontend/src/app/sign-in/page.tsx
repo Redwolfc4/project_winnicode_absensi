@@ -70,7 +70,7 @@ export default function SignInPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4 sm:p-6 lg:grid lg:grid-cols-2 lg:items-stretch lg:p-0">
-      <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-7 lg:self-center lg:justify-self-center">
+      <div className="w-full max-w-xl p-8 sm:p-10 lg:self-center lg:justify-self-center">
         <div className="mb-6 flex justify-center">
           <Link href="/" aria-label={BRAND.name} className="inline-flex">
             <Image
@@ -79,12 +79,12 @@ export default function SignInPage() {
               width={1586}
               height={446}
               loading="eager"
-              className="h-10 w-auto sm:h-11"
+              className="h-12 w-auto sm:h-14"
             />
           </Link>
         </div>
 
-        <form onSubmit={handleSignIn} className="space-y-4">
+        <form onSubmit={handleSignIn} className="space-y-5">
           <FormField label={dict.common.email} htmlFor="signin-email" required error={fieldErrors.email}>
             <input
               id="signin-email"
@@ -95,7 +95,7 @@ export default function SignInPage() {
               value={email}
               onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
               placeholder={t.emailPlaceholder}
-              className={fieldInputClass(!!fieldErrors.email)}
+              className={fieldInputClass(!!fieldErrors.email, "", "lg")}
             />
           </FormField>
           <FormField label={dict.common.password} htmlFor="signin-password" required error={fieldErrors.password}>
@@ -108,7 +108,7 @@ export default function SignInPage() {
               value={password}
               onChange={(e) => { setPassword(e.target.value); clearFieldError("password"); }}
               placeholder={t.passwordPlaceholder}
-              className={fieldInputClass(!!fieldErrors.password)}
+              className={fieldInputClass(!!fieldErrors.password, "", "lg")}
             />
           </FormField>
           <FormField label={t.roleLabel} htmlFor="signin-jobs" required error={fieldErrors.jobs}>
@@ -118,7 +118,7 @@ export default function SignInPage() {
               aria-describedby={fieldErrors.jobs ? "signin-jobs-helper" : undefined}
               value={jobs}
               onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
-              className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900")}
+              className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900", "lg")}
             >
               {JOB_ROLES.map((r) => (
                 <option key={r} value={r}>{r}</option>
@@ -128,14 +128,14 @@ export default function SignInPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] disabled:opacity-60 text-white py-2.5 text-sm font-semibold shadow-sm transition"
+            className="w-full rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] disabled:opacity-60 text-white py-3.5 text-base font-semibold shadow-sm transition"
           >
             {busy ? t.submittingSignIn : t.submitSignIn}
           </button>
           <div className="text-right">
             <Link
               href="/sign-in/forget"
-              className="text-xs font-medium text-[#fa1fa6] hover:underline"
+              className="text-sm font-medium text-[#fa1fa6] hover:underline"
             >
               {t.forgotPassword}
             </Link>

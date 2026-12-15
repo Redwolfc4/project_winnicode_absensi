@@ -1,93 +1,97 @@
-//! Akses MongoDB untuk RBAC: departments, roles, permissions, dan pivot-nya.
+//! Akses PostgreSQL untuk RBAC: departments, roles, permissions, dan pivot-nya.
+//! Setiap penulisan menaikkan versi cache grup `rbac` agar izin efektif yang di-cache ikut segar.
 
-use bson::{doc, oid::ObjectId, Bson};
-use futures_util::TryStreamExt;
-use mongodb::{options::IndexOptions, Database, IndexModel};
+use bson::oid::ObjectId;
+use sqlx::{postgres::PgRow, PgPool, Row};
 
 use crate::{
     domain::models::{
         DepartmentDoc, PermissionDoc, RoleDoc, RolePermissionDoc, UserDoc, UserPermissionDoc,
     },
     error::AppError,
+    repositories::postgres::{opt_id, parse_id, user_from_row, USER_SELECT_BY_ID, USER_SELECT_NO_RBAC},
+    services::cache::Cache,
 };
 
 #[derive(Clone)]
 pub struct RbacRepo {
-    db: Database,
+    pool: PgPool,
+    cache: Cache,
 }
 
-fn unique(keys: bson::Document) -> IndexModel {
-    IndexModel::builder()
-        .keys(keys)
-        .options(IndexOptions::builder().unique(true).build())
-        .build()
+fn department_from_row(r: &PgRow) -> Result<DepartmentDoc, AppError> {
+    Ok(DepartmentDoc {
+        id: Some(parse_id(&r.try_get::<String, _>("id")?)?),
+        name: r.try_get("name")?,
+    })
+}
+
+fn role_from_row(r: &PgRow) -> Result<RoleDoc, AppError> {
+    Ok(RoleDoc {
+        id: Some(parse_id(&r.try_get::<String, _>("id")?)?),
+        name: r.try_get("name")?,
+        department_id: parse_id(&r.try_get::<String, _>("department_id")?)?,
+    })
+}
+
+fn permission_from_row(r: &PgRow) -> Result<PermissionDoc, AppError> {
+    Ok(PermissionDoc {
+        id: Some(parse_id(&r.try_get::<String, _>("id")?)?),
+        key: r.try_get("key")?,
+        module: r.try_get("module")?,
+        department_id: opt_id(r.try_get("department_id")?)?,
+        admin_only: r.try_get("admin_only")?,
+    })
 }
 
 impl RbacRepo {
-    pub fn new(db: Database) -> Self {
-        Self { db }
+    pub fn new(pool: PgPool, cache: Cache) -> Self {
+        Self { pool, cache }
     }
 
-    fn departments(&self) -> mongodb::Collection<DepartmentDoc> {
-        self.db.collection("departments")
-    }
-    fn roles(&self) -> mongodb::Collection<RoleDoc> {
-        self.db.collection("roles")
-    }
-    fn permissions(&self) -> mongodb::Collection<PermissionDoc> {
-        self.db.collection("permissions")
-    }
-    fn role_permissions(&self) -> mongodb::Collection<RolePermissionDoc> {
-        self.db.collection("role_permissions")
-    }
-    fn user_permissions(&self) -> mongodb::Collection<UserPermissionDoc> {
-        self.db.collection("user_permissions")
-    }
-    fn users(&self) -> mongodb::Collection<UserDoc> {
-        self.db.collection("users")
-    }
-
-    /// Indeks unik untuk menjaga konsistensi pivot dan nama department/role.
-    pub async fn ensure_indexes(&self) -> Result<(), mongodb::error::Error> {
-        self.departments().create_index(unique(doc! { "name": 1 })).await?;
-        self.roles()
-            .create_index(unique(doc! { "department_id": 1, "name": 1 }))
-            .await?;
-        self.permissions().create_index(unique(doc! { "key": 1 })).await?;
-        self.role_permissions()
-            .create_index(unique(doc! { "role_id": 1, "permission_id": 1 }))
-            .await?;
-        self.user_permissions()
-            .create_index(unique(doc! { "user_id": 1, "permission_id": 1 }))
-            .await?;
-        Ok(())
+    pub fn cache(&self) -> &Cache {
+        &self.cache
     }
 
     pub async fn departments_all(&self) -> Result<Vec<DepartmentDoc>, AppError> {
-        Ok(self.departments().find(doc! {}).await?.try_collect().await?)
+        let rows = sqlx::query("SELECT id, name FROM departments ORDER BY id")
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(department_from_row).collect()
     }
 
     pub async fn find_department_by_name(&self, name: &str) -> Result<Option<DepartmentDoc>, AppError> {
-        Ok(self.departments().find_one(doc! { "name": name }).await?)
+        let row = sqlx::query("SELECT id, name FROM departments WHERE name = $1")
+            .bind(name)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(department_from_row).transpose()
     }
 
     pub async fn insert_department(&self, name: &str) -> Result<ObjectId, AppError> {
-        let res = self
-            .db
-            .collection::<DepartmentDoc>("departments")
-            .insert_one(DepartmentDoc { id: None, name: name.to_string() })
+        let id = ObjectId::new();
+        sqlx::query("INSERT INTO departments (id, name) VALUES ($1, $2)")
+            .bind(id.to_hex())
+            .bind(name)
+            .execute(&self.pool)
             .await?;
-        res.inserted_id
-            .as_object_id()
-            .ok_or_else(|| AppError::internal("insert department tanpa _id"))
+        self.cache.bump("rbac").await;
+        Ok(id)
     }
 
     pub async fn roles_all(&self) -> Result<Vec<RoleDoc>, AppError> {
-        Ok(self.roles().find(doc! {}).await?.try_collect().await?)
+        let rows = sqlx::query("SELECT id, name, department_id FROM roles ORDER BY id")
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(role_from_row).collect()
     }
 
     pub async fn find_role(&self, id: ObjectId) -> Result<Option<RoleDoc>, AppError> {
-        Ok(self.roles().find_one(doc! { "_id": id }).await?)
+        let row = sqlx::query("SELECT id, name, department_id FROM roles WHERE id = $1")
+            .bind(id.to_hex())
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(role_from_row).transpose()
     }
 
     pub async fn find_role_by_name(
@@ -95,102 +99,166 @@ impl RbacRepo {
         department_id: ObjectId,
         name: &str,
     ) -> Result<Option<RoleDoc>, AppError> {
-        Ok(self
-            .roles()
-            .find_one(doc! { "department_id": department_id, "name": name })
-            .await?)
+        let row = sqlx::query("SELECT id, name, department_id FROM roles WHERE department_id = $1 AND name = $2")
+            .bind(department_id.to_hex())
+            .bind(name)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(role_from_row).transpose()
     }
 
     pub async fn insert_role(&self, name: &str, department_id: ObjectId) -> Result<ObjectId, AppError> {
-        let res = self
-            .roles()
-            .insert_one(RoleDoc {
-                id: None,
-                name: name.to_string(),
-                department_id,
-            })
+        let id = ObjectId::new();
+        sqlx::query("INSERT INTO roles (id, name, department_id) VALUES ($1, $2, $3)")
+            .bind(id.to_hex())
+            .bind(name)
+            .bind(department_id.to_hex())
+            .execute(&self.pool)
             .await?;
-        res.inserted_id
-            .as_object_id()
-            .ok_or_else(|| AppError::internal("insert role tanpa _id"))
+        self.cache.bump("rbac").await;
+        Ok(id)
     }
 
     pub async fn permissions_all(&self) -> Result<Vec<PermissionDoc>, AppError> {
-        Ok(self.permissions().find(doc! {}).await?.try_collect().await?)
+        let rows = sqlx::query("SELECT id, key, module, department_id, admin_only FROM permissions ORDER BY id")
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(permission_from_row).collect()
     }
 
     pub async fn find_permission_by_key(&self, key: &str) -> Result<Option<PermissionDoc>, AppError> {
-        Ok(self.permissions().find_one(doc! { "key": key }).await?)
+        let row = sqlx::query("SELECT id, key, module, department_id, admin_only FROM permissions WHERE key = $1")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(permission_from_row).transpose()
     }
 
     pub async fn insert_permission(&self, perm: PermissionDoc) -> Result<ObjectId, AppError> {
-        let res = self.permissions().insert_one(perm).await?;
-        res.inserted_id
-            .as_object_id()
-            .ok_or_else(|| AppError::internal("insert permission tanpa _id"))
+        let id = perm.id.unwrap_or_else(ObjectId::new);
+        sqlx::query(
+            "INSERT INTO permissions (id, key, module, department_id, admin_only) VALUES ($1,$2,$3,$4,$5)",
+        )
+        .bind(id.to_hex())
+        .bind(&perm.key)
+        .bind(&perm.module)
+        .bind(perm.department_id.map(|v| v.to_hex()))
+        .bind(perm.admin_only)
+        .execute(&self.pool)
+        .await?;
+        self.cache.bump("rbac").await;
+        Ok(id)
     }
 
     pub async fn role_permission_ids(&self, role_id: ObjectId) -> Result<Vec<ObjectId>, AppError> {
-        let rows: Vec<RolePermissionDoc> = self
-            .role_permissions()
-            .find(doc! { "role_id": role_id })
-            .await?
-            .try_collect()
-            .await?;
-        Ok(rows.into_iter().map(|r| r.permission_id).collect())
+        let rows: Vec<String> =
+            sqlx::query_scalar("SELECT permission_id FROM role_permissions WHERE role_id = $1 ORDER BY permission_id")
+                .bind(role_id.to_hex())
+                .fetch_all(&self.pool)
+                .await?;
+        rows.iter().map(|id| parse_id(id)).collect()
     }
 
-    /// Mengganti seluruh permission sebuah role. Efeknya langsung terlihat pada semua user role itu.
+    /// Mengganti seluruh permission sebuah role (dalam satu transaksi). Efeknya langsung terlihat pada semua user role itu.
     pub async fn replace_role_permissions(
         &self,
         role_id: ObjectId,
         permission_ids: Vec<ObjectId>,
     ) -> Result<(), AppError> {
-        self.role_permissions()
-            .delete_many(doc! { "role_id": role_id })
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM role_permissions WHERE role_id = $1")
+            .bind(role_id.to_hex())
+            .execute(&mut *tx)
             .await?;
-        if !permission_ids.is_empty() {
-            let rows = permission_ids
-                .into_iter()
-                .map(|permission_id| RolePermissionDoc { role_id, permission_id })
-                .collect::<Vec<_>>();
-            self.role_permissions().insert_many(rows).await?;
+        for permission_id in permission_ids {
+            sqlx::query("INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2)")
+                .bind(role_id.to_hex())
+                .bind(permission_id.to_hex())
+                .execute(&mut *tx)
+                .await?;
         }
+        tx.commit().await?;
+        self.cache.bump("rbac").await;
         Ok(())
     }
 
-    pub async fn user_overrides(&self, user_id: ObjectId) -> Result<Vec<UserPermissionDoc>, AppError> {
-        Ok(self
-            .user_permissions()
-            .find(doc! { "user_id": user_id })
-            .await?
-            .try_collect()
-            .await?)
+    /// Menambah relasi role-permission tanpa menghapus yang ada; yang sudah ada dilewati.
+    pub async fn add_role_permissions(
+        &self,
+        role_id: ObjectId,
+        permission_ids: &[ObjectId],
+    ) -> Result<(), AppError> {
+        for permission_id in permission_ids {
+            sqlx::query(
+                "INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+            )
+            .bind(role_id.to_hex())
+            .bind(permission_id.to_hex())
+            .execute(&self.pool)
+            .await?;
+        }
+        self.cache.bump("rbac").await;
+        Ok(())
     }
 
-    /// Mengganti seluruh override personal satu akun. Tidak memengaruhi akun lain.
+    pub async fn role_permission_rows(&self) -> Result<Vec<RolePermissionDoc>, AppError> {
+        let rows = sqlx::query("SELECT role_id, permission_id FROM role_permissions")
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|r| {
+                Ok(RolePermissionDoc {
+                    role_id: parse_id(&r.try_get::<String, _>("role_id")?)?,
+                    permission_id: parse_id(&r.try_get::<String, _>("permission_id")?)?,
+                })
+            })
+            .collect()
+    }
+
+    pub async fn user_overrides(&self, user_id: ObjectId) -> Result<Vec<UserPermissionDoc>, AppError> {
+        let rows = sqlx::query("SELECT user_id, permission_id, effect FROM user_permissions WHERE user_id = $1")
+            .bind(user_id.to_hex())
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|r| {
+                Ok(UserPermissionDoc {
+                    user_id: parse_id(&r.try_get::<String, _>("user_id")?)?,
+                    permission_id: parse_id(&r.try_get::<String, _>("permission_id")?)?,
+                    effect: r.try_get("effect")?,
+                })
+            })
+            .collect()
+    }
+
+    /// Mengganti seluruh override personal satu akun (satu transaksi). Tidak memengaruhi akun lain.
     pub async fn replace_user_overrides(
         &self,
         user_id: ObjectId,
         rows: Vec<UserPermissionDoc>,
     ) -> Result<(), AppError> {
-        self.user_permissions()
-            .delete_many(doc! { "user_id": user_id })
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM user_permissions WHERE user_id = $1")
+            .bind(user_id.to_hex())
+            .execute(&mut *tx)
             .await?;
-        if !rows.is_empty() {
-            self.user_permissions().insert_many(rows).await?;
+        for row in rows {
+            sqlx::query("INSERT INTO user_permissions (user_id, permission_id, effect) VALUES ($1,$2,$3)")
+                .bind(row.user_id.to_hex())
+                .bind(row.permission_id.to_hex())
+                .bind(&row.effect)
+                .execute(&mut *tx)
+                .await?;
         }
+        tx.commit().await?;
+        self.cache.bump("rbac").await;
         Ok(())
     }
 
     /// Akun lama yang belum punya role RBAC (untuk backfill seeder).
     pub async fn users_without_rbac(&self) -> Result<Vec<UserDoc>, AppError> {
-        Ok(self
-            .users()
-            .find(doc! { "role_id": { "$exists": false } })
-            .await?
-            .try_collect()
-            .await?)
+        let rows = sqlx::query(USER_SELECT_NO_RBAC).fetch_all(&self.pool).await?;
+        rows.iter().map(user_from_row).collect()
     }
 
     pub async fn set_user_rbac(
@@ -199,26 +267,30 @@ impl RbacRepo {
         role_id: ObjectId,
         department_id: ObjectId,
     ) -> Result<(), AppError> {
-        self.users()
-            .update_one(
-                doc! { "_id": user_id },
-                doc! { "$set": { "role_id": role_id, "department_id": department_id } },
-            )
+        sqlx::query("UPDATE users SET role_id = $1, department_id = $2 WHERE id = $3")
+            .bind(role_id.to_hex())
+            .bind(department_id.to_hex())
+            .bind(user_id.to_hex())
+            .execute(&self.pool)
             .await?;
+        self.cache.bump("rbac").await;
         Ok(())
     }
 
     /// Nama department yang sudah dipakai user (sumber data awal untuk seeder).
     pub async fn distinct_user_departments(&self) -> Result<Vec<String>, AppError> {
-        let values: Vec<Bson> = self.users().distinct("departement", doc! {}).await?;
-        Ok(values
-            .into_iter()
-            .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
-            .filter(|s| !s.is_empty())
-            .collect())
+        let values: Vec<String> =
+            sqlx::query_scalar("SELECT DISTINCT btrim(departement) FROM users WHERE btrim(departement) <> ''")
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(values)
     }
 
     pub async fn find_user(&self, id: ObjectId) -> Result<Option<UserDoc>, AppError> {
-        Ok(self.users().find_one(doc! { "_id": id }).await?)
+        let row = sqlx::query(USER_SELECT_BY_ID)
+            .bind(id.to_hex())
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(user_from_row).transpose()
     }
 }

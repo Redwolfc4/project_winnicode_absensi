@@ -53,6 +53,12 @@ pub struct UserDoc {
     /// Department RBAC (koleksi `departments`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub department_id: Option<ObjectId>,
+    /// Template wajah (embedding face-api.js). Tidak pernah diekspos API;
+    /// hanya flag `face_enrolled` di UserPublic. Kosong = belum enroll.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub face_embedding: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_enrolled_at: Option<String>,
 }
 
 /// Department (koleksi `departments`).
@@ -118,6 +124,8 @@ pub struct UserPublic {
     pub waktu_awal_kerja: String,
     pub waktu_akhir_kerja: String,
     pub absen: AbsenCounts,
+    #[serde(default)]
+    pub face_enrolled: bool,
 }
 
 impl From<UserDoc> for UserPublic {
@@ -139,6 +147,7 @@ impl From<UserDoc> for UserPublic {
             waktu_awal_kerja: u.waktu_awal_kerja,
             waktu_akhir_kerja: u.waktu_akhir_kerja,
             absen: u.absen,
+            face_enrolled: !u.face_embedding.is_empty(),
         }
     }
 }
@@ -157,6 +166,24 @@ pub struct AbsenDoc {
     pub ket_keluar: bson::Bson,
     #[serde(default)]
     pub tanggal_hadir: String,
+    /// Bukti check-in terverifikasi (diisi hanya pada alur absen baru).
+    #[serde(default)]
+    pub photo_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_score: Option<f64>,
+    #[serde(default)]
+    pub face_verified: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latitude: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub longitude: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accuracy_m: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_m: Option<f64>,
+    /// "kantor" | "di_luar" | "tanpa_lokasi" | "" (data lama).
+    #[serde(default)]
+    pub location_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

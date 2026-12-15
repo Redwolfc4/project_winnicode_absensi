@@ -96,6 +96,8 @@ impl AppServices {
                     absen: AbsenCounts::default(),
                     role_id: None,
                     department_id: None,
+                    face_embedding: Vec::new(),
+                    face_enrolled_at: None,
                 })
                 .await?;
         }

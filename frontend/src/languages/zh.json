@@ -301,7 +301,8 @@
     "userUpdated": "用户已更新",
     "userDeleted": "用户已删除",
     "startPlaceholder": "开始工作",
-    "endPlaceholder": "结束工作"
+    "endPlaceholder": "结束工作",
+    "faceNotEnrolled": "尚未登记面部 — 请先在个人资料中登记以便验证考勤。"
   },
   "attendance": {
     "title": "考勤记录",
@@ -352,7 +353,12 @@
     "phone": "电话号码",
     "school": "学校 / 大学",
     "address": "地址",
-    "save": "保存更改"
+    "save": "保存更改",
+    "faceTitle": "面部验证",
+    "faceRegistered": "面部已登记，每次考勤都将验证。",
+    "faceNotRegistered": "面部尚未登记。",
+    "enrollFace": "登记面部",
+    "reenrollFace": "更新面部"
   },
   "changePassword": {
     "title": "修改密码",
@@ -397,5 +403,16 @@
     "motionLabel": "关闭动画",
     "motionDesc": "停止过渡效果、卡片移动和平滑滚动。",
     "reset": "重置"
+  },
+  "attendanceCapture": {
+    "camera": "相机",
+    "faceDetected": "已检测到人脸",
+    "faceNotDetected": "尚未检测到人脸 — 请将面部置于取景框中央",
+    "locating": "正在定位…",
+    "geoDenied": "无法获取定位或已被拒绝 — 仍可尝试考勤",
+    "geoAccuracyPrefix": "已获取定位，精度 ±",
+    "grantCamera": "请允许访问相机以继续",
+    "loadingModel": "正在加载人脸模型…",
+    "consent": "我同意将我的面部录入为考勤验证模板"
   }
 }

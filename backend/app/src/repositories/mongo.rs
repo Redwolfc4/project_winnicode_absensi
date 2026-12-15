@@ -212,11 +212,14 @@ impl AttendanceRepository for MongoAttendanceRepo {
         user_id: ObjectId,
         waktu_keluar: &str,
         ket_keluar: Bson,
+        extra: Document,
     ) -> Result<(), AppError> {
+        let mut set = doc! { "waktu_keluar": waktu_keluar, "ket_keluar": ket_keluar };
+        set.extend(extra);
         self.col()
             .update_one(
                 doc! { "_id": id, "user_id": user_id },
-                doc! { "$set": { "waktu_keluar": waktu_keluar, "ket_keluar": ket_keluar } },
+                doc! { "$set": set },
             )
             .await?;
         Ok(())

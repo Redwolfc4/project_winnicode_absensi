@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
+import AttendanceCapture from "../../components/attendance/AttendanceCapture";
 import { getDictionary } from "../../languages";
 import { apiFetch, useProfileQuery } from "../../lib/api";
 import { blockNonDigitKey, digitsOnly } from "../../lib/digits";
@@ -30,6 +31,7 @@ export default function MyProfilesPage() {
   const [nik, setNik] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [showEnroll, setShowEnroll] = useState(false);
 
   useEffect(() => {
     if (isError) router.push("/sign-in");
@@ -80,6 +82,22 @@ export default function MyProfilesPage() {
       ),
     onSuccess: (res) => {
       setMsg(res.message ?? null);
+      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+    },
+    onError: (err: Error) => setMsg(err.message),
+  });
+
+  const enrollMutation = useMutation({
+    mutationFn: async (descriptor: number[]) =>
+      fromApiMessage(
+        await apiFetch("/api/profiles/face", {
+          method: "POST",
+          body: JSON.stringify({ descriptor, consent: true }),
+        }, ApiMessageDtoSchema),
+      ),
+    onSuccess: (res) => {
+      setMsg(res.message ?? null);
+      setShowEnroll(false);
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
     onError: (err: Error) => setMsg(err.message),
@@ -172,7 +190,45 @@ export default function MyProfilesPage() {
             {t.save}
           </button>
         </form>
+        <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
+          <h3 className="mb-1 text-sm font-bold">{t.faceTitle}</h3>
+          <p className="mb-3 text-sm text-slate-500">
+            {user?.faceEnrolled ? t.faceRegistered : t.faceNotRegistered}
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowEnroll(true)}
+            className="rounded-xl bg-[#ff66c4] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#fa1fa6]"
+          >
+            {user?.faceEnrolled ? t.reenrollFace : t.enrollFace}
+          </button>
+        </div>
       </div>
+      {showEnroll && (
+        <AttendanceCapture
+          title={t.faceTitle}
+          submitLabel={user?.faceEnrolled ? t.reenrollFace : t.enrollFace}
+          faceRequired
+          withPhoto={false}
+          withGeo={false}
+          consentLabel={dict.attendanceCapture.consent}
+          labels={{
+            camera: dict.attendanceCapture.camera,
+            faceDetected: dict.attendanceCapture.faceDetected,
+            faceNotDetected: dict.attendanceCapture.faceNotDetected,
+            locating: dict.attendanceCapture.locating,
+            geoDenied: dict.attendanceCapture.geoDenied,
+            geoAccuracyPrefix: dict.attendanceCapture.geoAccuracyPrefix,
+            grantCamera: dict.attendanceCapture.grantCamera,
+            loadingModel: dict.attendanceCapture.loadingModel,
+          }}
+          cancelLabel={dict.common.cancel}
+          onClose={() => setShowEnroll(false)}
+          onCapture={(result) => {
+            if (result.descriptor) enrollMutation.mutate(result.descriptor);
+          }}
+        />
+      )}
     </AppShell>
   );
 }

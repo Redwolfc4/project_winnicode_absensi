@@ -301,7 +301,8 @@
     "userUpdated": "User updated",
     "userDeleted": "User deleted",
     "startPlaceholder": "Start Work",
-    "endPlaceholder": "End Work"
+    "endPlaceholder": "End Work",
+    "faceNotEnrolled": "Face not enrolled yet — register it in Profile first to check in with verification."
   },
   "attendance": {
     "title": "Attendance History",
@@ -352,7 +353,12 @@
     "phone": "Phone No.",
     "school": "School / Univ Origin",
     "address": "Address",
-    "save": "Save Changes"
+    "save": "Save Changes",
+    "faceTitle": "Face Verification",
+    "faceRegistered": "Your face is enrolled and will be verified on every check-in.",
+    "faceNotRegistered": "Your face is not enrolled yet.",
+    "enrollFace": "Enroll Face",
+    "reenrollFace": "Update Face"
   },
   "changePassword": {
     "title": "Change Password",
@@ -397,5 +403,16 @@
     "motionLabel": "Turn off animations",
     "motionDesc": "Stops transitions, card movement, and smooth scrolling.",
     "reset": "Reset"
+  },
+  "attendanceCapture": {
+    "camera": "Camera",
+    "faceDetected": "Face detected",
+    "faceNotDetected": "No face detected yet — center your face in the frame",
+    "locating": "Loading location…",
+    "geoDenied": "Location unavailable or denied — attendance can still be attempted",
+    "geoAccuracyPrefix": "Location acquired, accuracy ±",
+    "grantCamera": "Allow camera access to continue",
+    "loadingModel": "Loading face model…",
+    "consent": "I consent to my face being recorded as an attendance verification template"
   }
 }

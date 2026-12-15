@@ -12,6 +12,14 @@ export const AttendanceItemDtoSchema = z.object({
   waktu_keluar: z.string(),
   ket_keluar: z.union([z.number(), z.string()]),
   tanggal_hadir: z.string(),
+  photo_url: z.string().nullable().optional(),
+  face_verified: z.boolean().optional(),
+  face_score: z.number().nullable().optional(),
+  latitude: z.number().nullable().optional(),
+  longitude: z.number().nullable().optional(),
+  accuracy_m: z.number().nullable().optional(),
+  distance_m: z.number().nullable().optional(),
+  location_status: z.string().optional(),
 });
 export type AttendanceItemDto = z.infer<typeof AttendanceItemDtoSchema>;
 
@@ -31,6 +39,14 @@ export const fromAttendanceItemDto = (dto: AttendanceItemDto): AttendanceRecord 
   checkOutTime: dto.waktu_keluar,
   checkOutNote: dto.ket_keluar,
   date: dto.tanggal_hadir,
+  photoUrl: dto.photo_url,
+  faceVerified: dto.face_verified,
+  faceScore: dto.face_score,
+  latitude: dto.latitude,
+  longitude: dto.longitude,
+  accuracyM: dto.accuracy_m,
+  distanceM: dto.distance_m,
+  locationStatus: dto.location_status,
 });
 
 export const fromAttendanceListResponse = (

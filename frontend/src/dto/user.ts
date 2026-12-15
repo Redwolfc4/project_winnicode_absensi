@@ -26,6 +26,7 @@ export const UserDtoSchema = z.object({
   waktu_awal_kerja: z.string(),
   waktu_akhir_kerja: z.string(),
   absen: AttendanceCountsDtoSchema,
+  face_enrolled: z.boolean().optional().default(false),
 });
 export type UserDto = z.infer<typeof UserDtoSchema>;
 
@@ -53,4 +54,5 @@ export const fromUserDto = (dto: UserDto): User => ({
   workStartTime: dto.waktu_awal_kerja,
   workEndTime: dto.waktu_akhir_kerja,
   attendance: fromAttendanceCountsDto(dto.absen),
+  faceEnrolled: dto.face_enrolled,
 });

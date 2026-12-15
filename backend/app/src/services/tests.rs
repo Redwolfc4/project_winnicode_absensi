@@ -39,6 +39,8 @@ fn admin_doc() -> UserDoc {
         absen: AbsenCounts::default(),
         role_id: None,
         department_id: None,
+        face_embedding: Vec::new(),
+        face_enrolled_at: None,
     }
 }
 
@@ -77,7 +79,7 @@ impl AttendanceRepository for MockAttendanceRepo {
     async fn list_by_user(&self, _: ObjectId) -> Result<Vec<AbsenDoc>, AppError> { Ok(vec![]) }
     async fn list_all(&self) -> Result<Vec<AbsenDoc>, AppError> { Ok(vec![]) }
     async fn insert(&self, _: AbsenDoc) -> Result<(), AppError> { Ok(()) }
-    async fn update_checkout(&self, _: ObjectId, _: ObjectId, _: &str, _: Bson) -> Result<(), AppError> { Ok(()) }
+    async fn update_checkout(&self, _: ObjectId, _: ObjectId, _: &str, _: Bson, _: Document) -> Result<(), AppError> { Ok(()) }
     async fn update_status(&self, _: ObjectId, _: i32) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }
 }

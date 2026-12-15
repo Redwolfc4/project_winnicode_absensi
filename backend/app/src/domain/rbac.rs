@@ -36,7 +36,7 @@ pub const CATALOG: &[PermissionDef] = &[
 ];
 
 /// Hasil resolusi: permission role, override grant, override revoke, dan hasil akhirnya.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Resolved {
     pub role: BTreeSet<String>,
     pub grants: BTreeSet<String>,

@@ -43,6 +43,7 @@ pub trait AttendanceRepository: Send + Sync {
         user_id: ObjectId,
         waktu_keluar: &str,
         ket_keluar: Bson,
+        extra: Document,
     ) -> Result<(), AppError>;
     async fn update_status(&self, id: ObjectId, status_hadir: i32) -> Result<(), AppError>;
     async fn delete_by_id(&self, id: ObjectId) -> Result<(), AppError>;

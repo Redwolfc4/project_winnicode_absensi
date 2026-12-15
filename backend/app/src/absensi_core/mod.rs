@@ -315,6 +315,30 @@ pub fn pick_delta(diff_minutes: i64) -> Option<i64> {
     bp_ke.filter(|&v| v != 0)
 }
 
+/// Jarak lingkaran besar (Haversine) dalam meter antara dua titik WGS84.
+pub fn haversine_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    const EARTH_RADIUS_M: f64 = 6_371_000.0;
+    let (phi1, phi2) = (lat1.to_radians(), lat2.to_radians());
+    let dphi = (lat2 - lat1).to_radians();
+    let dlambda = (lon2 - lon1).to_radians();
+    let a = (dphi / 2.0).sin().powi(2)
+        + phi1.cos() * phi2.cos() * (dlambda / 2.0).sin().powi(2);
+    2.0 * EARTH_RADIUS_M * a.clamp(0.0, 1.0).sqrt().asin()
+}
+
+/// Jarak Euclidean antar dua descriptor wajah. Panjang berbeda / kosong
+/// menghasilkan `INFINITY` sehingga selalu gagal terhadap ambang mana pun.
+pub fn face_distance(a: &[f64], b: &[f64]) -> f64 {
+    if a.is_empty() || a.len() != b.len() {
+        return f64::INFINITY;
+    }
+    a.iter()
+        .zip(b.iter())
+        .map(|(x, y)| (x - y).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -439,5 +463,20 @@ mod tests {
         assert!(!is_valid_email("nodomain@com"));
         assert!(!is_valid_email("spasi @mail.com"));
         assert!(!is_valid_email("@mail.com"));
+    }
+
+    #[test]
+    fn haversine_and_face_distance() {
+        assert_eq!(haversine_m(-6.233, 107.089, -6.233, 107.089), 0.0);
+        let one_degree_lat = haversine_m(0.0, 0.0, 1.0, 0.0);
+        assert!(
+            (111_000.0..111_400.0).contains(&one_degree_lat),
+            "1 derajat lintang ≈ 111,2 km, dapat {one_degree_lat}"
+        );
+
+        assert_eq!(face_distance(&[1.0, 2.0], &[1.0, 2.0]), 0.0);
+        assert!((face_distance(&[1.0, 0.0], &[0.0, 1.0]) - std::f64::consts::SQRT_2).abs() < 1e-9);
+        assert_eq!(face_distance(&[1.0], &[1.0, 2.0]), f64::INFINITY);
+        assert_eq!(face_distance(&[], &[]), f64::INFINITY);
     }
 }

@@ -1,4 +1,5 @@
 pub mod attendance;
+pub mod cache;
 pub mod auth;
 pub mod language;
 pub mod mail;

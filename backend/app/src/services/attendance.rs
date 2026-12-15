@@ -1,4 +1,6 @@
-use crate::absensi_core::{cek_tanggal_kerja_at, now_jakarta, parse_tanggal_indo_en};
+use crate::absensi_core::{
+    cek_tanggal_kerja_at, face_distance, haversine_m, now_jakarta, parse_tanggal_indo_en,
+};
 use bson::{oid::ObjectId, Bson};
 use chrono::NaiveTime;
 use serde_json::{json, Value};
@@ -8,8 +10,19 @@ use crate::{domain::models::AbsenDoc, error::AppError};
 
 use super::{
     language::{canonical_attendance_action, canonical_attendance_status},
+    storage::{attendance_key, sniff_image, MAX_PHOTO_BYTES},
     AppServices,
 };
+
+/// Bukti opsional yang menyertai check-in/out: descriptor wajah, foto, dan titik GPS.
+#[derive(Default)]
+pub struct AbsenEvidence {
+    pub descriptor: Option<Vec<f64>>,
+    pub photo_bytes: Option<Vec<u8>>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub accuracy_m: Option<f64>,
+}
 
 impl AppServices {
     pub async fn record_absen(
@@ -17,6 +30,7 @@ impl AppServices {
         oid: ObjectId,
         status_hadir: &Value,
         action: &str,
+        evidence: AbsenEvidence,
     ) -> Result<Value, AppError> {
         let now = now_jakarta();
         let today = now.date();
@@ -41,6 +55,79 @@ impl AppServices {
                     }));
                 }
             }
+        }
+
+        // --- Bukti check-in: verifikasi wajah + geofence ---
+        let mut face_score: Option<f64> = None;
+        let mut face_verified = false;
+        if self.config.face_required || evidence.descriptor.is_some() {
+            let usr = self
+                .users
+                .find_by_id(oid)
+                .await?
+                .ok_or_else(|| AppError::unauthorized("User tidak ditemukan"))?;
+            if usr.face_embedding.is_empty() {
+                if self.config.face_required {
+                    return Err(AppError::bad_request(
+                        "Wajah belum didaftarkan. Daftarkan dulu di halaman Profil.",
+                    ));
+                }
+            } else if let Some(desc) = &evidence.descriptor {
+                let score = face_distance(desc, &usr.face_embedding);
+                face_score = Some(score);
+                if score <= self.config.face_match_threshold {
+                    face_verified = true;
+                } else if self.config.face_required {
+                    return Err(AppError::forbidden(
+                        "Verifikasi wajah gagal, coba lagi di cahaya yang cukup",
+                    ));
+                }
+            } else if self.config.face_required {
+                return Err(AppError::bad_request(
+                    "Verifikasi wajah diperlukan untuk absen",
+                ));
+            }
+        }
+
+        let mut distance_m: Option<f64> = None;
+        let mut location_status = String::new();
+        if let (Some(lat), Some(lng)) = (evidence.latitude, evidence.longitude) {
+            if self.config.office_configured() {
+                let d = haversine_m(
+                    lat,
+                    lng,
+                    self.config.office_latitude,
+                    self.config.office_longitude,
+                );
+                distance_m = Some(d);
+                location_status = if d <= self.config.office_radius_m {
+                    "kantor".to_string()
+                } else {
+                    "di_luar".to_string()
+                };
+            }
+        } else {
+            location_status = "tanpa_lokasi".to_string();
+            if self.config.require_geofence && self.config.office_configured() {
+                return Err(AppError::bad_request(
+                    "Lokasi wajib dibagikan untuk absen",
+                ));
+            }
+        }
+
+        let mut photo_key = String::new();
+        if let Some(bytes) = &evidence.photo_bytes {
+            if bytes.len() > MAX_PHOTO_BYTES {
+                return Err(AppError::bad_request("Foto melebihi batas 2 MB"));
+            }
+            let (content_type, ext) = sniff_image(bytes)
+                .ok_or_else(|| AppError::bad_request("File foto tidak valid"))?;
+            let key = attendance_key(&oid.to_hex(), ext);
+            self.storage
+                .put(&key, bytes, content_type)
+                .await
+                .map_err(AppError::internal)?;
+            photo_key = key;
         }
 
         let waktu_str = now.format("%H.%M").to_string().to_lowercase();
@@ -76,6 +163,14 @@ impl AppServices {
                     waktu_keluar: String::new(),
                     ket_keluar: Bson::String(String::new()),
                     tanggal_hadir: tanggal_str,
+                    photo_key: photo_key.clone(),
+                    face_score,
+                    face_verified,
+                    latitude: evidence.latitude,
+                    longitude: evidence.longitude,
+                    accuracy_m: evidence.accuracy_m,
+                    distance_m,
+                    location_status: location_status.clone(),
                 })
                 .await?;
             self.users.inc_absen(oid, inc_field).await?;
@@ -94,8 +189,33 @@ impl AppServices {
             let rec_id = rec
                 .id
                 .ok_or_else(|| AppError::bad_request("ID riwayat absen tidak ditemukan"))?;
+            let mut extra = bson::Document::new();
+            if !photo_key.is_empty() {
+                extra.insert("photo_key", photo_key.clone());
+            }
+            if let Some(score) = face_score {
+                extra.insert("face_score", score);
+            }
+            if face_verified {
+                extra.insert("face_verified", true);
+            }
+            if let Some(v) = evidence.latitude {
+                extra.insert("latitude", v);
+            }
+            if let Some(v) = evidence.longitude {
+                extra.insert("longitude", v);
+            }
+            if let Some(v) = evidence.accuracy_m {
+                extra.insert("accuracy_m", v);
+            }
+            if let Some(v) = distance_m {
+                extra.insert("distance_m", v);
+            }
+            if !location_status.is_empty() {
+                extra.insert("location_status", location_status.clone());
+            }
             self.attendance
-                .update_checkout(rec_id, oid, &waktu_str, status_bson)
+                .update_checkout(rec_id, oid, &waktu_str, status_bson, extra)
                 .await?;
         }
 
@@ -120,28 +240,40 @@ impl AppServices {
             }
         }
 
-        Ok(records
-            .into_iter()
-            .map(|r| {
-                let uid = r.user_id.to_hex();
-                let (nama, jobs, dept) = user_map
-                    .get(&uid)
-                    .cloned()
-                    .unwrap_or_else(|| ("-".into(), "-".into(), "-".into()));
-                json!({
-                    "id": r.id.map(|o| o.to_hex()),
-                    "user_id": uid,
-                    "nama": nama,
-                    "jobs": jobs,
-                    "departement": dept,
-                    "status_hadir": r.status_hadir,
-                    "waktu_hadir": r.waktu_hadir,
-                    "waktu_keluar": r.waktu_keluar,
-                    "ket_keluar": r.ket_keluar,
-                    "tanggal_hadir": r.tanggal_hadir,
-                })
-            })
-            .collect())
+        let mut items = Vec::with_capacity(records.len());
+        for r in records {
+            let uid = r.user_id.to_hex();
+            let (nama, jobs, dept) = user_map
+                .get(&uid)
+                .cloned()
+                .unwrap_or_else(|| ("-".into(), "-".into(), "-".into()));
+            let photo_url = if r.photo_key.is_empty() {
+                Value::Null
+            } else {
+                Value::String(self.storage.photo_url(&r.photo_key).await)
+            };
+            items.push(json!({
+                "id": r.id.map(|o| o.to_hex()),
+                "user_id": uid,
+                "nama": nama,
+                "jobs": jobs,
+                "departement": dept,
+                "status_hadir": r.status_hadir,
+                "waktu_hadir": r.waktu_hadir,
+                "waktu_keluar": r.waktu_keluar,
+                "ket_keluar": r.ket_keluar,
+                "tanggal_hadir": r.tanggal_hadir,
+                "photo_url": photo_url,
+                "face_verified": r.face_verified,
+                "face_score": r.face_score,
+                "latitude": r.latitude,
+                "longitude": r.longitude,
+                "accuracy_m": r.accuracy_m,
+                "distance_m": r.distance_m,
+                "location_status": r.location_status,
+            }));
+        }
+        Ok(items)
     }
 
     pub async fn run_cron_absent(&self) -> Result<usize, AppError> {
@@ -184,6 +316,14 @@ impl AppServices {
                     waktu_keluar: String::new(),
                     ket_keluar: Bson::String(String::new()),
                     tanggal_hadir: now.format("%d %B %Y").to_string().to_lowercase(),
+                    photo_key: String::new(),
+                    face_score: None,
+                    face_verified: false,
+                    latitude: None,
+                    longitude: None,
+                    accuracy_m: None,
+                    distance_m: None,
+                    location_status: String::new(),
                 };
                 if self.attendance.insert(doc).await.is_ok() {
                     let _ = self.users.inc_absen(uid, "absen.tidak_hadir").await;

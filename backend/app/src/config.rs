@@ -53,9 +53,14 @@ fn parse_app_env(raw: Option<String>) -> AppEnv {
 
 #[derive(Clone, Debug)]
 pub struct AppConfig {
+    /// PostgreSQL: database utama aplikasi. Wajib diisi.
+    pub database_url: String,
+    /// MongoDB hanya dibaca oleh `app migrate-mongo` (sumber data lama).
     pub mongodb_url: String,
     /// URL Redis untuk rate limiter & sesi backoffice. Kosong = in-memory.
     pub redis_url: String,
+    /// URL RabbitMQ untuk notifikasi (antrean job + pub/sub). Kosong = notifikasi nonaktif.
+    pub amqp_url: String,
     pub db_name: String,
     pub secret_key: String,
     /// MinIO (S3-compatible) untuk foto profil. Kosong = upload foto nonaktif.
@@ -92,6 +97,16 @@ pub struct AppConfig {
     /// Percaya header `X-Forwarded-For` untuk IP klien (hanya bila reverse proxy menimpanya).
     /// Default false: IP diambil dari koneksi langsung agar header palsu tidak bisa melewati limiter.
     pub trust_proxy: bool,
+    /// Titik kantor untuk geofence check-in. (0,0) = belum dikonfigurasi.
+    pub office_latitude: f64,
+    pub office_longitude: f64,
+    pub office_radius_m: f64,
+    /// Wajah wajib cocok saat absen (default: staging+production).
+    pub face_required: bool,
+    /// Koordinat wajib dikirim saat absen (default: staging+production).
+    pub require_geofence: bool,
+    /// Ambang jarak embedding wajah (semakin kecil semakin ketat).
+    pub face_match_threshold: f64,
     /// Mengaktifkan Swagger UI dan OpenAPI JSON. Default aktif di semua env;
     /// handler docs di production wajib sesi superuser.
     pub enable_api_docs: bool,
@@ -142,14 +157,42 @@ impl AppConfig {
             .ok()
             .map(|v| v.trim().eq_ignore_ascii_case("true"))
             .unwrap_or(true);
+        let strict_env = matches!(app_env, AppEnv::Staging | AppEnv::Production);
+        let env_flag = |name: &str| {
+            env::var(name)
+                .ok()
+                .map(|v| v.trim().eq_ignore_ascii_case("true"))
+        };
         Self {
             enable_api_docs,
             trust_proxy: env::var("TRUST_PROXY")
                 .map(|v| v.trim().eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
+            office_latitude: env::var("OFFICE_LATITUDE")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0.0),
+            office_longitude: env::var("OFFICE_LONGITUDE")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0.0),
+            office_radius_m: env::var("OFFICE_RADIUS_M")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .filter(|v: &f64| *v > 0.0)
+                .unwrap_or(100.0),
+            face_required: env_flag("FACE_REQUIRED").unwrap_or(strict_env),
+            require_geofence: env_flag("REQUIRE_GEOFENCE").unwrap_or(strict_env),
+            face_match_threshold: env::var("FACE_MATCH_THRESHOLD")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .filter(|v: &f64| *v > 0.0)
+                .unwrap_or(0.6),
+            database_url: env::var("DATABASE_URL").unwrap_or_default(),
             mongodb_url: env::var("MONGODB_URL")
                 .unwrap_or_else(|_| "mongodb://127.0.0.1:27017".to_string()),
             redis_url: env::var("REDIS_URL").unwrap_or_default(),
+            amqp_url: env::var("AMQP_URL").unwrap_or_default(),
             db_name: env::var("MONGODB_DB").unwrap_or_else(|_| "absen".to_string()),
             secret_key,
             minio_endpoint: env::var("MINIO_ENDPOINT")
@@ -200,6 +243,11 @@ impl AppConfig {
     /// True when the public origin uses HTTPS, so cookies must carry `Secure`.
     pub fn is_https(&self) -> bool {
         self.base_url.starts_with("https://") || self.cors_origin.starts_with("https://")
+    }
+
+    /// Geofence aktif bila koordinat kantor terisi (bukan sentinel 0,0).
+    pub fn office_configured(&self) -> bool {
+        self.office_latitude != 0.0 || self.office_longitude != 0.0
     }
 }
 

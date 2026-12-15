@@ -1,6 +1,8 @@
-//! Handler data untuk backoffice: database, koleksi, dokumen, schema, relasi, dan export.
-
-use std::collections::{BTreeMap, BTreeSet};
+//! Handler data untuk backoffice: database, tabel, baris, schema, relasi, dan export (PostgreSQL).
+//!
+//! Bentuk respons sengaja sama dengan versi MongoDB agar UI tidak berubah ("koleksi" = tabel,
+//! "dokumen" = baris, `_id` = primary key). Keamanan: nama tabel/kolom SELALU divalidasi terhadap
+//! katalog database lalu di-quote; nilai dari klien hanya lewat bind parameter.
 
 use axum::{
     extract::{Path, Query, State},
@@ -9,160 +11,248 @@ use axum::{
     Json,
 };
 use axum_extra::extract::cookie::CookieJar;
-use futures_util::TryStreamExt;
-use mongodb::{
-    bson::{doc, oid::ObjectId, Bson, Document},
-    IndexModel,
-};
+use bson::oid::ObjectId;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use sqlx::{PgPool, Postgres, QueryBuilder};
 
 use super::{require_session, require_write_header};
-use crate::{error::AppError, AppState};
+use crate::{error::AppError, services::cache::group_for_table, AppState};
 
 /// Batas baris yang dikirim saat export agar memori server tidak habis.
 const EXPORT_MAX_ROWS: i64 = 100_000;
-/// Jumlah dokumen yang dipindai untuk menyimpulkan schema.
-const SCHEMA_SAMPLE: i64 = 500;
+/// Tabel internal sqlx yang tidak ditampilkan.
+const HIDDEN_TABLES: &[&str] = &["_sqlx_migrations"];
+const SCHEMA_MANAGED_MSG: &str =
+    "Skema dikelola lewat migrasi SQL (backend/app/migrations), bukan dari backoffice";
 
 fn internal<E: std::fmt::Display>(err: E) -> AppError {
     AppError::Internal(err.to_string())
 }
 
-fn check_collection_name(name: &str) -> Result<(), AppError> {
-    let bad = name.trim().is_empty()
-        || name.len() > 120
-        || name.contains('$')
-        || name.starts_with("system.");
-    if bad {
-        Err(AppError::bad_request("Nama koleksi tidak valid"))
-    } else {
-        Ok(())
-    }
-}
-
-/// JSON (termasuk extended JSON seperti {"$oid": ...}) -> BSON document.
-fn to_document(value: Value) -> Result<Document, AppError> {
-    match Bson::try_from(value) {
-        Ok(Bson::Document(doc)) => Ok(doc),
-        Ok(_) => Err(AppError::bad_request("Isi harus berupa objek JSON")),
-        Err(err) => Err(AppError::bad_request(format!("JSON tidak valid: {err}"))),
-    }
-}
-
-fn parse_filter(raw: Option<String>) -> Result<Document, AppError> {
-    match raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
-        None => Ok(doc! {}),
-        Some(text) => {
-            let value: Value = serde_json::from_str(&text)
-                .map_err(|e| AppError::bad_request(format!("Filter bukan JSON valid: {e}")))?;
-            to_document(value)
+/// Pelanggaran constraint (kelas SQLSTATE 23xxx) adalah kesalahan input, bukan error server.
+fn write_error(err: sqlx::Error) -> AppError {
+    if let sqlx::Error::Database(db) = &err {
+        if db.code().is_some_and(|c| c.starts_with("23")) {
+            return AppError::bad_request(format!("Data ditolak database: {}", db.message()));
         }
     }
+    internal(err)
 }
 
-fn relaxed(doc: Document) -> Value {
-    Bson::Document(doc).into_relaxed_extjson()
+fn quote_ident(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-fn id_filter(id: &str) -> Document {
-    match ObjectId::parse_str(id) {
-        Ok(oid) => doc! { "_id": oid },
-        Err(_) => doc! { "_id": id },
+/// Jumlah baris sebuah tabel. `name` HARUS sudah divalidasi terhadap katalog.
+async fn count_table(pool: &PgPool, name: &str) -> Result<i64, AppError> {
+    QueryBuilder::<Postgres>::new(format!("SELECT count(*) FROM {}", quote_ident(name)))
+        .build_query_scalar()
+        .fetch_one(pool)
+        .await
+        .map_err(internal)
+}
+
+struct Column {
+    name: String,
+    data_type: String,
+}
+
+struct TableInfo {
+    name: String,
+    columns: Vec<Column>,
+    /// Kolom primary key, hanya bila tunggal.
+    pk: Option<String>,
+}
+
+impl TableInfo {
+    fn has_column(&self, name: &str) -> bool {
+        self.columns.iter().any(|c| c.name == name)
     }
 }
 
-fn bson_type(value: &Bson) -> &'static str {
-    match value {
-        Bson::Double(_) => "double",
-        Bson::String(_) => "string",
-        Bson::Array(_) => "array",
-        Bson::Document(_) => "object",
-        Bson::Boolean(_) => "bool",
-        Bson::Null => "null",
-        Bson::Int32(_) => "int",
-        Bson::Int64(_) => "long",
-        Bson::Decimal128(_) => "decimal",
-        Bson::ObjectId(_) => "objectId",
-        Bson::DateTime(_) => "date",
-        Bson::Binary(_) => "binary",
-        Bson::Timestamp(_) => "timestamp",
-        Bson::RegularExpression(_) => "regex",
+async fn table_names(pool: &PgPool) -> Result<Vec<String>, AppError> {
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name::text FROM information_schema.tables \
+         WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(internal)?;
+    Ok(names.into_iter().filter(|n| !HIDDEN_TABLES.contains(&n.as_str())).collect())
+}
+
+/// Memuat info tabel; gagal bila nama tidak ada di katalog (inilah yang mencegah SQL injection).
+async fn table_info(pool: &PgPool, name: &str) -> Result<TableInfo, AppError> {
+    if !table_names(pool).await?.iter().any(|n| n == name) {
+        return Err(AppError::bad_request("Tabel tidak ditemukan"));
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT column_name::text, data_type::text FROM information_schema.columns \
+         WHERE table_schema = current_schema() AND table_name = $1 ORDER BY ordinal_position",
+    )
+    .bind(name)
+    .fetch_all(pool)
+    .await
+    .map_err(internal)?;
+    let pks: Vec<String> = sqlx::query_scalar(
+        "SELECT a.attname::text FROM pg_index i \
+         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey) \
+         WHERE i.indisprimary AND i.indrelid = ($1)::regclass",
+    )
+    .bind(quote_ident(name))
+    .fetch_all(pool)
+    .await
+    .map_err(internal)?;
+    Ok(TableInfo {
+        name: name.to_string(),
+        columns: rows
+            .into_iter()
+            .map(|(name, data_type)| Column { name, data_type })
+            .collect(),
+        pk: if pks.len() == 1 { pks.into_iter().next() } else { None },
+    })
+}
+
+/// Nama tipe yang ditampilkan UI (kosakata dibuat mirip versi sebelumnya).
+fn friendly_type(data_type: &str) -> &'static str {
+    match data_type {
+        "text" | "character varying" | "character" => "string",
+        "integer" | "smallint" => "int",
+        "bigint" => "long",
+        "boolean" => "bool",
+        "double precision" | "real" | "numeric" => "double",
+        "jsonb" | "json" => "json",
+        "ARRAY" => "array",
+        t if t.starts_with("timestamp") || t == "date" => "date",
         _ => "other",
     }
 }
 
-/// Potong nilai string panjang agar contoh di UI tetap ringkas.
-fn short(value: Value) -> Value {
+/// Nilai id dari JSON: string biasa atau extended JSON `{"$oid": "..."}`.
+fn id_text(value: &Value) -> Option<String> {
     match value {
-        Value::String(s) if s.chars().count() > 120 => {
-            Value::String(s.chars().take(120).collect::<String>() + "…")
-        }
-        other => other,
-    }
-}
-
-#[derive(Default)]
-struct FieldStat {
-    present: u64,
-    types: BTreeSet<&'static str>,
-    example: Option<Value>,
-}
-
-/// Memindai sampel dokumen dan merangkum setiap field top-level.
-async fn sample_fields(
-    coll: &mongodb::Collection<Document>,
-) -> Result<(u64, BTreeMap<String, FieldStat>), AppError> {
-    let docs: Vec<Document> = coll
-        .find(doc! {})
-        .limit(SCHEMA_SAMPLE)
-        .await
-        .map_err(internal)?
-        .try_collect()
-        .await
-        .map_err(internal)?;
-    let mut stats: BTreeMap<String, FieldStat> = BTreeMap::new();
-    for document in &docs {
-        for (key, value) in document.iter() {
-            let stat = stats.entry(key.clone()).or_default();
-            stat.present += 1;
-            stat.types.insert(bson_type(value));
-            if stat.example.is_none() && !matches!(value, Bson::Null) {
-                stat.example = Some(short(value.clone().into_relaxed_extjson()));
-            }
-        }
-    }
-    Ok((docs.len() as u64, stats))
-}
-
-/// Skema koleksi internal yang diketahui dari model Rust-nya, sebagai fallback
-/// saat koleksi masih kosong sehingga tidak ada dokumen untuk di-sample.
-/// Tipe memakai kosakata yang sama dengan `bson_type`.
-fn known_schema_fields(name: &str) -> Option<Vec<(&'static str, &'static str)>> {
-    match name {
-        "password_resets" => Some(vec![
-            ("_id", "objectId"),
-            ("jti", "string"),
-            ("email", "string"),
-            ("otp_digest", "string"),
-            ("attempts", "int"),
-            ("used", "bool"),
-            ("expires_at", "date"),
-        ]),
-        "sessions" => Some(vec![
-            ("_id", "objectId"),
-            ("token_hash", "string"),
-            ("family_id", "string"),
-            ("user_id", "objectId"),
-            ("session_expires_at", "date"),
-            ("used", "bool"),
-            ("used_at", "date"),
-        ]),
+        Value::String(s) => Some(s.clone()),
+        Value::Object(o) => o.get("$oid").and_then(Value::as_str).map(str::to_string),
+        Value::Number(n) => Some(n.to_string()),
         _ => None,
     }
 }
 
-// ---------- Database & koleksi ----------
+fn parse_filter(raw: Option<String>) -> Result<Map<String, Value>, AppError> {
+    let Some(text) = raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
+        return Ok(Map::new());
+    };
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|e| AppError::bad_request(format!("Filter bukan JSON valid: {e}")))?;
+    let Value::Object(map) = value else {
+        return Err(AppError::bad_request("Filter harus berupa objek JSON"));
+    };
+    for (key, v) in &map {
+        if matches!(v, Value::Object(_) | Value::Array(_)) {
+            return Err(AppError::bad_request(format!(
+                "Filter '{key}' hanya mendukung nilai biasa: {{\"kolom\": \"nilai\"}}"
+            )));
+        }
+    }
+    Ok(map)
+}
+
+/// Menambahkan `WHERE kolom::text = $n AND ...`. Perbandingan sebagai teks agar berlaku untuk semua tipe kolom.
+fn push_filter(
+    qb: &mut QueryBuilder<Postgres>,
+    table: &TableInfo,
+    filter: Map<String, Value>,
+) -> Result<(), AppError> {
+    let mut first = true;
+    for (key, value) in filter {
+        let column = if key == "_id" {
+            table.pk.clone().ok_or_else(|| AppError::bad_request("Tabel ini tidak punya kunci tunggal"))?
+        } else if table.has_column(&key) {
+            key
+        } else {
+            return Err(AppError::bad_request(format!("Kolom tidak dikenal: {key}")));
+        };
+        qb.push(if first { " WHERE " } else { " AND " });
+        first = false;
+        match value {
+            Value::Null => {
+                qb.push(quote_ident(&column)).push(" IS NULL");
+            }
+            other => {
+                let text = match other {
+                    Value::String(s) => s,
+                    v => v.to_string(),
+                };
+                qb.push(quote_ident(&column)).push("::text = ").push_bind(text);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Menyusun objek baris untuk UI: `_id` (nilai PK) di depan, lalu kolom sesuai urutan tabel.
+fn with_id(row: Value, pk: Option<&str>) -> Value {
+    let Value::Object(map) = row else { return row };
+    let Some(pk) = pk else { return Value::Object(map) };
+    let mut out = Map::new();
+    if let Some(id) = map.get(pk) {
+        out.insert("_id".into(), id.clone());
+    }
+    out.extend(map);
+    Value::Object(out)
+}
+
+async fn fetch_rows(
+    pool: &PgPool,
+    table: &TableInfo,
+    filter: Map<String, Value>,
+    skip: i64,
+    limit: i64,
+) -> Result<Vec<Value>, AppError> {
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "SELECT row_to_json(t) FROM {} t",
+        quote_ident(&table.name)
+    ));
+    push_filter(&mut qb, table, filter)?;
+    match &table.pk {
+        Some(pk) => qb.push(" ORDER BY t.").push(quote_ident(pk)),
+        None => qb.push(" ORDER BY t.ctid"),
+    };
+    qb.push(" OFFSET ").push_bind(skip).push(" LIMIT ").push_bind(limit);
+    let rows: Vec<Value> = qb
+        .build_query_scalar()
+        .fetch_all(pool)
+        .await
+        .map_err(internal)?;
+    Ok(rows.into_iter().map(|r| with_id(r, table.pk.as_deref())).collect())
+}
+
+async fn count_rows(pool: &PgPool, table: &TableInfo, filter: Map<String, Value>) -> Result<i64, AppError> {
+    let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT count(*) FROM {}", quote_ident(&table.name)));
+    push_filter(&mut qb, table, filter)?;
+    qb.build_query_scalar().fetch_one(pool).await.map_err(internal)
+}
+
+/// Objek JSON dari klien -> pasangan (kolom, nilai) yang sudah divalidasi. `_id` dipetakan ke PK
+/// dan diabaikan bila sama dengan kolom PK sendiri.
+fn body_columns(table: &TableInfo, body: Value) -> Result<(Map<String, Value>, Option<String>), AppError> {
+    let Value::Object(mut map) = body else {
+        return Err(AppError::bad_request("Isi harus berupa objek JSON"));
+    };
+    let mut id = map.remove("_id").as_ref().and_then(id_text);
+    if let Some(pk) = &table.pk {
+        if let Some(v) = map.remove(pk) {
+            id = id.or_else(|| id_text(&v));
+        }
+    }
+    if let Some(unknown) = map.keys().find(|k| !table.has_column(k)) {
+        return Err(AppError::bad_request(format!("Kolom tidak dikenal: {unknown}")));
+    }
+    Ok((map, id))
+}
+
+// ---------- Database & tabel ----------
 
 #[tracing::instrument(skip_all)]
 pub async fn database_info(
@@ -170,14 +260,19 @@ pub async fn database_info(
     jar: CookieJar,
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
-    let stats = state
-        .db
-        .run_command(doc! { "dbStats": 1 })
-        .await
-        .map_err(internal)?;
+    let tables = table_names(&state.db).await?;
+    let mut objects = 0i64;
+    for name in &tables {
+        objects += count_table(&state.db, name).await?;
+    }
+    let (name, size): (String, i64) =
+        sqlx::query_as("SELECT current_database()::text, pg_database_size(current_database())")
+            .fetch_one(&state.db)
+            .await
+            .map_err(internal)?;
     Ok(Json(json!({
-        "name": state.config.db_name,
-        "stats": relaxed(stats),
+        "name": name,
+        "stats": { "collections": tables.len(), "objects": objects, "dataSize": size },
     })))
 }
 
@@ -187,16 +282,9 @@ pub async fn list_collections(
     jar: CookieJar,
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
-    let mut names = state.db.list_collection_names().await.map_err(internal)?;
-    names.sort();
-    let mut items = Vec::with_capacity(names.len());
-    for name in names {
-        let count = state
-            .db
-            .collection::<Document>(&name)
-            .estimated_document_count()
-            .await
-            .map_err(internal)?;
+    let mut items = Vec::new();
+    for name in table_names(&state.db).await? {
+        let count = count_table(&state.db, &name).await?;
         items.push(json!({ "name": name, "count": count }));
     }
     Ok(Json(json!({ "items": items })))
@@ -212,20 +300,15 @@ pub async fn create_collection(
     State(state): State<AppState>,
     jar: CookieJar,
     headers: HeaderMap,
-    Json(body): Json<CreateCollectionReq>,
+    Json(_body): Json<CreateCollectionReq>,
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
     require_write_header(&headers)?;
-    let name = body.name.trim().to_string();
-    check_collection_name(&name)?;
-    state.db.create_collection(&name).await.map_err(internal)?;
-    tracing::info!(collection = %name, "koleksi dibuat via backoffice");
-    Ok(Json(json!({ "result": "success", "msg": "Koleksi dibuat" })))
+    Err(AppError::bad_request(SCHEMA_MANAGED_MSG))
 }
 
 #[derive(Deserialize)]
 pub struct ConfirmQuery {
-    /// Harus sama persis dengan nama koleksi; mencegah hapus tidak sengaja.
     #[serde(default)]
     pub confirm: String,
 }
@@ -235,25 +318,12 @@ pub async fn drop_collection(
     State(state): State<AppState>,
     jar: CookieJar,
     headers: HeaderMap,
-    Path(name): Path<String>,
-    Query(q): Query<ConfirmQuery>,
+    Path(_name): Path<String>,
+    Query(_q): Query<ConfirmQuery>,
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
     require_write_header(&headers)?;
-    check_collection_name(&name)?;
-    if q.confirm != name {
-        return Err(AppError::bad_request(
-            "Ketik nama koleksi di kolom konfirmasi untuk menghapus",
-        ));
-    }
-    state
-        .db
-        .collection::<Document>(&name)
-        .drop()
-        .await
-        .map_err(internal)?;
-    tracing::warn!(collection = %name, "koleksi dihapus via backoffice");
-    Ok(Json(json!({ "result": "success", "msg": "Koleksi dihapus" })))
+    Err(AppError::bad_request(SCHEMA_MANAGED_MSG))
 }
 
 // ---------- Schema ----------
@@ -265,73 +335,62 @@ pub async fn schema(
     Path(name): Path<String>,
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
-    check_collection_name(&name)?;
-    let coll = state.db.collection::<Document>(&name);
-    let count = coll.estimated_document_count().await.map_err(internal)?;
-    let (sample, stats) = sample_fields(&coll).await?;
+    let table = table_info(&state.db, &name).await?;
+    let total = count_rows(&state.db, &table, Map::new()).await?;
 
-    let mut fields: Vec<Value> = stats
-        .iter()
-        .map(|(field, stat)| {
-            let percent = if sample == 0 { 0 } else { stat.present * 100 / sample };
-            json!({
-                "name": field,
-                "types": stat.types.iter().collect::<Vec<_>>(),
-                "present": stat.present,
-                "percent": percent,
-                "example": stat.example,
-            })
-        })
-        .collect();
-
-    // Koleksi kosong yang skemanya diketahui (mis. password_resets/sessions)
-    // tetap ditampilkan dari model Rust-nya.
-    if fields.is_empty() {
-        if let Some(known) = known_schema_fields(&name) {
-            fields = known
-                .iter()
-                .map(|(field, ty)| {
-                    json!({
-                        "name": field,
-                        "types": [ty],
-                        "present": 0,
-                        "percent": 0,
-                        "example": Value::Null,
-                    })
-                })
-                .collect();
-        }
-    }
-
-    let indexes: Vec<IndexModel> = coll
-        .list_indexes()
-        .await
-        .map_err(internal)?
-        .try_collect()
+    let mut fields = Vec::with_capacity(table.columns.len());
+    for column in &table.columns {
+        let ident = quote_ident(&column.name);
+        let tbl = quote_ident(&table.name);
+        let (present, example): (i64, Option<String>) = QueryBuilder::<Postgres>::new(format!(
+            "SELECT count({ident}), (SELECT left({ident}::text, 120) FROM {tbl} WHERE {ident} IS NOT NULL LIMIT 1) FROM {tbl}"
+        ))
+        .build_query_as()
+        .fetch_one(&state.db)
         .await
         .map_err(internal)?;
-    let indexes: Vec<Value> = indexes
-        .iter()
-        .map(|model| {
-            let options = model.options.as_ref();
-            json!({
-                "name": options.and_then(|o| o.name.clone()).unwrap_or_default(),
-                "keys": relaxed(model.keys.clone()),
-                "unique": options.and_then(|o| o.unique).unwrap_or(false),
-            })
+        fields.push(json!({
+            "name": column.name,
+            "types": [friendly_type(&column.data_type)],
+            "present": present,
+            "percent": if total == 0 { 0 } else { present * 100 / total },
+            "example": example,
+        }));
+    }
+
+    let index_rows: Vec<(String, bool, Vec<String>)> = sqlx::query_as(
+        "SELECT i.relname::text, ix.indisunique, \
+                array_agg(a.attname::text ORDER BY k.ord) \
+         FROM pg_class t \
+         JOIN pg_index ix ON ix.indrelid = t.oid \
+         JOIN pg_class i ON i.oid = ix.indexrelid \
+         CROSS JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) \
+         JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum \
+         WHERE t.relname = $1 AND t.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema()) \
+         GROUP BY i.relname, ix.indisunique ORDER BY i.relname",
+    )
+    .bind(&table.name)
+    .fetch_all(&state.db)
+    .await
+    .map_err(internal)?;
+    let indexes: Vec<Value> = index_rows
+        .into_iter()
+        .map(|(name, unique, cols)| {
+            let keys: Map<String, Value> = cols.into_iter().map(|c| (c, json!(1))).collect();
+            json!({ "name": name, "keys": keys, "unique": unique })
         })
         .collect();
 
     Ok(Json(json!({
-        "name": name,
-        "count": count,
-        "sample": sample,
+        "name": table.name,
+        "count": total,
+        "sample": total,
         "fields": fields,
         "indexes": indexes,
     })))
 }
 
-// ---------- Dokumen (CRUD) ----------
+// ---------- Baris (CRUD) ----------
 
 #[derive(Deserialize)]
 pub struct ListQuery {
@@ -354,29 +413,13 @@ pub async fn list_documents(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
-    check_collection_name(&name)?;
+    let table = table_info(&state.db, &name).await?;
     let filter = parse_filter(q.filter)?;
     let limit = q.limit.clamp(1, 200);
-    let coll = state.db.collection::<Document>(&name);
-    let total = coll
-        .count_documents(filter.clone())
-        .await
-        .map_err(internal)?;
-    let docs: Vec<Document> = coll
-        .find(filter)
-        .skip(q.skip)
-        .limit(limit)
-        .await
-        .map_err(internal)?
-        .try_collect()
-        .await
-        .map_err(internal)?;
-    Ok(Json(json!({
-        "total": total,
-        "skip": q.skip,
-        "limit": limit,
-        "items": docs.into_iter().map(relaxed).collect::<Vec<_>>(),
-    })))
+    let skip = i64::try_from(q.skip).unwrap_or(i64::MAX);
+    let total = count_rows(&state.db, &table, filter.clone()).await?;
+    let items = fetch_rows(&state.db, &table, filter, skip, limit).await?;
+    Ok(Json(json!({ "total": total, "skip": q.skip, "limit": limit, "items": items })))
 }
 
 #[tracing::instrument(skip_all)]
@@ -389,19 +432,39 @@ pub async fn insert_document(
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
     require_write_header(&headers)?;
-    check_collection_name(&name)?;
-    let document = to_document(body)?;
-    let result = state
-        .db
-        .collection::<Document>(&name)
-        .insert_one(document)
-        .await
-        .map_err(internal)?;
-    Ok(Json(json!({
-        "result": "success",
-        "msg": "Dokumen ditambahkan",
-        "id": result.inserted_id.into_relaxed_extjson(),
-    })))
+    let table = table_info(&state.db, &name).await?;
+    let (mut map, id) = body_columns(&table, body)?;
+
+    // PK teks bernama `id` (format ObjectId) dibuat otomatis bila tidak dikirim.
+    if let Some(pk) = &table.pk {
+        let generated = match id {
+            Some(v) => v,
+            None if pk == "id" => ObjectId::new().to_hex(),
+            None => return Err(AppError::bad_request(format!("Kolom {pk} wajib diisi"))),
+        };
+        map.insert(pk.clone(), Value::String(generated));
+    }
+    if map.is_empty() {
+        return Err(AppError::bad_request("Isi tidak boleh kosong"));
+    }
+
+    let cols = map.keys().map(|c| quote_ident(c)).collect::<Vec<_>>().join(", ");
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "INSERT INTO {tbl} ({cols}) SELECT {cols} FROM jsonb_populate_record(NULL::{tbl}, ",
+        tbl = quote_ident(&table.name)
+    ));
+    qb.push_bind(Value::Object(map)).push("::jsonb)");
+    if let Some(pk) = &table.pk {
+        qb.push(" RETURNING ").push(quote_ident(pk)).push("::text");
+    }
+    let id: Option<String> = if table.pk.is_some() {
+        Some(qb.build_query_scalar().fetch_one(&state.db).await.map_err(write_error)?)
+    } else {
+        qb.build().execute(&state.db).await.map_err(write_error)?;
+        None
+    };
+    state.cache.bump(group_for_table(&table.name)).await;
+    Ok(Json(json!({ "result": "success", "msg": "Baris ditambahkan", "id": id })))
 }
 
 #[tracing::instrument(skip_all)]
@@ -414,18 +477,34 @@ pub async fn replace_document(
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
     require_write_header(&headers)?;
-    check_collection_name(&name)?;
-    let document = to_document(body)?;
-    let result = state
-        .db
-        .collection::<Document>(&name)
-        .replace_one(id_filter(&id), document)
-        .await
-        .map_err(internal)?;
-    if result.matched_count == 0 {
-        return Err(AppError::bad_request("Dokumen tidak ditemukan"));
+    let table = table_info(&state.db, &name).await?;
+    let pk = table
+        .pk
+        .clone()
+        .ok_or_else(|| AppError::bad_request("Tabel ini tidak punya kunci tunggal"))?;
+    let (map, _) = body_columns(&table, body)?;
+    if map.is_empty() {
+        return Err(AppError::bad_request("Tidak ada kolom untuk diubah"));
     }
-    Ok(Json(json!({ "result": "success", "msg": "Dokumen disimpan" })))
+    let assignments = map
+        .keys()
+        .map(|c| format!("{col} = r.{col}", col = quote_ident(c)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let tbl = quote_ident(&table.name);
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "UPDATE {tbl} SET {assignments} FROM jsonb_populate_record(NULL::{tbl}, "
+    ));
+    qb.push_bind(Value::Object(map))
+        .push("::jsonb) r WHERE ")
+        .push(format!("{tbl}.{} = ", quote_ident(&pk)))
+        .push_bind(id);
+    let result = qb.build().execute(&state.db).await.map_err(write_error)?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::bad_request("Baris tidak ditemukan"));
+    }
+    state.cache.bump(group_for_table(&table.name)).await;
+    Ok(Json(json!({ "result": "success", "msg": "Baris disimpan" })))
 }
 
 #[tracing::instrument(skip_all)]
@@ -437,17 +516,23 @@ pub async fn delete_document(
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
     require_write_header(&headers)?;
-    check_collection_name(&name)?;
-    let result = state
-        .db
-        .collection::<Document>(&name)
-        .delete_one(id_filter(&id))
-        .await
-        .map_err(internal)?;
-    if result.deleted_count == 0 {
-        return Err(AppError::bad_request("Dokumen tidak ditemukan"));
+    let table = table_info(&state.db, &name).await?;
+    let pk = table
+        .pk
+        .clone()
+        .ok_or_else(|| AppError::bad_request("Tabel ini tidak punya kunci tunggal"))?;
+    let mut qb = QueryBuilder::<Postgres>::new(format!(
+        "DELETE FROM {} WHERE {} = ",
+        quote_ident(&table.name),
+        quote_ident(&pk)
+    ));
+    qb.push_bind(id);
+    let result = qb.build().execute(&state.db).await.map_err(write_error)?;
+    if result.rows_affected() == 0 {
+        return Err(AppError::bad_request("Baris tidak ditemukan"));
     }
-    Ok(Json(json!({ "result": "success", "msg": "Dokumen dihapus" })))
+    state.cache.bump(group_for_table(&table.name)).await;
+    Ok(Json(json!({ "result": "success", "msg": "Baris dihapus" })))
 }
 
 // ---------- Export ----------
@@ -486,19 +571,9 @@ pub async fn export(
     Query(q): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
     require_session(&state, &jar).await?;
-    check_collection_name(&name)?;
+    let table = table_info(&state.db, &name).await?;
     let filter = parse_filter(q.filter)?;
-    let docs: Vec<Document> = state
-        .db
-        .collection::<Document>(&name)
-        .find(filter)
-        .limit(EXPORT_MAX_ROWS)
-        .await
-        .map_err(internal)?
-        .try_collect()
-        .await
-        .map_err(internal)?;
-    let values: Vec<Value> = docs.into_iter().map(relaxed).collect();
+    let values = fetch_rows(&state.db, &table, filter, 0, EXPORT_MAX_ROWS).await?;
 
     let (content_type, extension, body) = match q.format.as_str() {
         "json" => (
@@ -509,11 +584,7 @@ pub async fn export(
         "ndjson" => (
             "application/x-ndjson; charset=utf-8",
             "ndjson",
-            values
-                .iter()
-                .map(|v| v.to_string())
-                .collect::<Vec<_>>()
-                .join("\n"),
+            values.iter().map(|v| v.to_string()).collect::<Vec<_>>().join("\n"),
         ),
         "csv" => {
             // Kolom = gabungan field top-level, urutan kemunculan pertama.
@@ -533,16 +604,13 @@ pub async fn export(
                 .collect::<Vec<_>>()
                 .join(",")];
             for value in &values {
-                let row = columns
-                    .iter()
-                    .map(|c| {
-                        let cell = value.get(c).unwrap_or(&Value::Null);
-                        // Objek/array ditulis sebagai JSON di dalam satu sel.
-                        csv_cell(cell)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(",");
-                lines.push(row);
+                lines.push(
+                    columns
+                        .iter()
+                        .map(|c| csv_cell(value.get(c).unwrap_or(&Value::Null)))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                );
             }
             ("text/csv; charset=utf-8", "csv", lines.join("\n"))
         }
@@ -554,7 +622,7 @@ pub async fn export(
             (header::CONTENT_TYPE, content_type.to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{name}.{extension}\""),
+                format!("attachment; filename=\"{}.{extension}\"", table.name),
             ),
         ],
         body,
@@ -570,38 +638,42 @@ pub async fn relations(
     jar: CookieJar,
 ) -> Result<Json<Value>, AppError> {
     require_session(&state, &jar).await?;
-    let mut names = state.db.list_collection_names().await.map_err(internal)?;
-    names.sort();
+    let names = table_names(&state.db).await?;
 
     let mut nodes = Vec::with_capacity(names.len());
-    let mut fields_by_collection: Vec<(String, Vec<String>)> = Vec::new();
+    let mut columns_by_table: Vec<(String, Vec<String>)> = Vec::new();
     for name in &names {
-        let coll = state.db.collection::<Document>(name);
-        let (_, stats) = sample_fields(&coll).await?;
-        let mut fields: Vec<String> = stats.keys().cloned().collect();
-        let mut field_info: Vec<Value> = stats
-            .iter()
-            .map(|(f, s)| json!({ "name": f, "types": s.types.iter().collect::<Vec<_>>() }))
-            .collect();
-        if fields.is_empty() {
-            if let Some(known) = known_schema_fields(name) {
-                fields = known.iter().map(|(f, _)| f.to_string()).collect();
-                field_info = known
-                    .iter()
-                    .map(|(f, ty)| json!({ "name": f, "types": [ty] }))
-                    .collect();
-            }
-        }
-        nodes.push(json!({ "name": name, "fields": field_info }));
-        fields_by_collection.push((name.clone(), fields));
+        let table = table_info(&state.db, name).await?;
+        nodes.push(json!({
+            "name": name,
+            "fields": table.columns.iter()
+                .map(|c| json!({ "name": c.name, "types": [friendly_type(&c.data_type)] }))
+                .collect::<Vec<_>>(),
+        }));
+        columns_by_table.push((name.clone(), table.columns.into_iter().map(|c| c.name).collect()));
     }
 
-    // Relasi ditebak dari nama field: `<nama>_id` -> koleksi `<nama>` atau bentuk jamak-nya.
-    let mut edges = Vec::new();
-    for (from, fields) in &fields_by_collection {
-        for field in fields {
-            let Some(base) = field.strip_suffix("_id") else { continue };
-            if base.is_empty() {
+    // Relasi nyata dari foreign key.
+    let fk_rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT c.conrelid::regclass::text, a.attname::text, c.confrelid::regclass::text \
+         FROM pg_constraint c \
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey) \
+         WHERE c.contype = 'f' \
+           AND c.connamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())",
+    )
+    .fetch_all(&state.db)
+    .await
+    .map_err(internal)?;
+    let mut edges: Vec<Value> = fk_rows
+        .iter()
+        .map(|(from, field, to)| json!({ "from": from, "field": field, "to": to, "guessed": false }))
+        .collect();
+
+    // Kolom `<nama>_id` tanpa FK (sengaja, mis. absen_magang.user_id) ditebak dari namanya.
+    for (from, columns) in &columns_by_table {
+        for field in columns {
+            let Some(base) = field.strip_suffix("_id").filter(|b| !b.is_empty()) else { continue };
+            if fk_rows.iter().any(|(f, c, _)| f == from && c == field) {
                 continue;
             }
             let target = names.iter().find(|candidate| {
@@ -623,6 +695,17 @@ pub async fn relations(
 mod tests {
     use super::*;
 
+    fn users_table() -> TableInfo {
+        TableInfo {
+            name: "users".into(),
+            columns: ["id", "nama", "email"]
+                .iter()
+                .map(|n| Column { name: n.to_string(), data_type: "text".into() })
+                .collect(),
+            pk: Some("id".into()),
+        }
+    }
+
     #[test]
     fn csv_cell_quotes_when_needed() {
         assert_eq!(csv_cell(&json!("biasa")), "biasa");
@@ -633,61 +716,73 @@ mod tests {
     }
 
     #[test]
-    fn collection_names_are_validated() {
-        assert!(check_collection_name("users").is_ok());
-        assert!(check_collection_name("").is_err());
-        assert!(check_collection_name("  ").is_err());
-        assert!(check_collection_name("a$b").is_err());
-        assert!(check_collection_name("system.users").is_err());
+    fn identifiers_are_quoted_and_escaped() {
+        assert_eq!(quote_ident("users"), "\"users\"");
+        assert_eq!(quote_ident("a\"b; DROP TABLE users;--"), "\"a\"\"b; DROP TABLE users;--\"");
     }
 
     #[test]
-    fn filter_must_be_json_object() {
-        assert_eq!(parse_filter(None).unwrap(), doc! {});
-        assert_eq!(parse_filter(Some("  ".into())).unwrap(), doc! {});
-        assert!(parse_filter(Some("{\"jobs\":\"Magang\"}".into())).is_ok());
+    fn filter_must_be_flat_json_object() {
+        assert!(parse_filter(None).unwrap().is_empty());
+        assert!(parse_filter(Some("  ".into())).unwrap().is_empty());
+        assert_eq!(parse_filter(Some("{\"jobs\":\"Magang\"}".into())).unwrap().len(), 1);
         assert!(parse_filter(Some("{broken".into())).is_err());
         assert!(parse_filter(Some("[1,2]".into())).is_err());
+        // Operator gaya Mongo tidak didukung dan harus ditolak jelas, bukan diabaikan diam-diam.
+        assert!(parse_filter(Some("{\"role\":{\"$gt\":1}}".into())).is_err());
     }
 
     #[test]
-    fn extended_json_oid_becomes_object_id() {
+    fn filter_only_accepts_known_columns() {
+        let table = users_table();
+        let mut qb = QueryBuilder::<Postgres>::new("SELECT 1 FROM users");
+        let mut ok = Map::new();
+        ok.insert("nama".into(), json!("Rina"));
+        ok.insert("_id".into(), json!("65f36aeb0a1b2c3d4e5f6a7b"));
+        push_filter(&mut qb, &table, ok).unwrap();
+        assert_eq!(
+            qb.sql().as_str(),
+            "SELECT 1 FROM users WHERE \"nama\"::text = $1 AND \"id\"::text = $2"
+        );
+
+        let mut qb = QueryBuilder::<Postgres>::new("SELECT 1");
+        let mut bad = Map::new();
+        bad.insert("nama\"; DROP TABLE users;--".into(), json!("x"));
+        assert!(push_filter(&mut qb, &table, bad).is_err());
+    }
+
+    #[test]
+    fn id_accepts_plain_string_or_extended_json() {
         let oid = "65f36aeb0a1b2c3d4e5f6a7b";
-        let document = to_document(json!({ "_id": { "$oid": oid }, "nama": "Rina" })).unwrap();
-        match document.get("_id") {
-            Some(Bson::ObjectId(parsed)) => assert_eq!(parsed.to_hex(), oid),
-            other => panic!("_id bukan ObjectId: {other:?}"),
-        }
-        assert!(to_document(json!([1, 2])).is_err());
+        assert_eq!(id_text(&json!(oid)).as_deref(), Some(oid));
+        assert_eq!(id_text(&json!({ "$oid": oid })).as_deref(), Some(oid));
+        assert_eq!(id_text(&json!(null)), None);
     }
 
     #[test]
-    fn id_filter_accepts_oid_or_plain_string() {
-        let oid = "65f36aeb0a1b2c3d4e5f6a7b";
-        assert!(matches!(id_filter(oid).get("_id"), Some(Bson::ObjectId(_))));
-        assert!(matches!(id_filter("custom-id").get("_id"), Some(Bson::String(_))));
+    fn body_columns_maps_id_and_rejects_unknown_columns() {
+        let table = users_table();
+        let (map, id) = body_columns(&table, json!({ "_id": "abc", "nama": "Rina" })).unwrap();
+        assert_eq!(id.as_deref(), Some("abc"));
+        assert_eq!(map.len(), 1);
+        assert!(body_columns(&table, json!({ "tidak_ada": 1 })).is_err());
+        assert!(body_columns(&table, json!([1])).is_err());
     }
 
     #[test]
-    fn known_schema_fields_cover_empty_internal_collections() {
-        let resets = known_schema_fields("password_resets").expect("password_resets dikenal");
-        assert!(resets.iter().any(|(f, ty)| *f == "jti" && *ty == "string"));
-        assert!(resets.iter().any(|(f, ty)| *f == "expires_at" && *ty == "date"));
-
-        let sessions = known_schema_fields("sessions").expect("sessions dikenal");
-        assert!(sessions.iter().any(|(f, ty)| *f == "user_id" && *ty == "objectId"));
-
-        assert!(known_schema_fields("users").is_none());
-        assert!(known_schema_fields("koleksi-asing").is_none());
+    fn rows_get_the_primary_key_as_underscore_id() {
+        let row = with_id(json!({ "id": "abc", "nama": "Rina" }), Some("id"));
+        assert_eq!(row["_id"], "abc");
+        assert_eq!(row["nama"], "Rina");
+        let no_pk = with_id(json!({ "a": 1 }), None);
+        assert!(no_pk.get("_id").is_none());
     }
 
     #[test]
-    fn long_strings_are_shortened_for_schema_examples() {
-        let long = "x".repeat(300);
-        match short(json!(long)) {
-            Value::String(s) => assert_eq!(s.chars().count(), 121),
-            other => panic!("bukan string: {other:?}"),
-        }
-        assert_eq!(short(json!(5)), json!(5));
+    fn postgres_types_get_friendly_names() {
+        assert_eq!(friendly_type("text"), "string");
+        assert_eq!(friendly_type("timestamp with time zone"), "date");
+        assert_eq!(friendly_type("jsonb"), "json");
+        assert_eq!(friendly_type("ARRAY"), "array");
     }
 }

@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" },
         ],
       },
     ];
@@ -37,6 +37,21 @@ const nextConfig: NextConfig = {
         hostname: "images.unsplash.com",
         pathname: "/photo-1551288049-bebda4e38f71",
         search: "?auto=format&fit=crop&w=1600&q=80",
+      },
+      // Foto landing dari bucket MinIO (NEXT_PUBLIC_LANDING_ASSET_BASE),
+      // mis. http://localhost:9000/absensiku/landing — lihat
+      // scripts/upload-landing-assets.sh.
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "9000",
+        pathname: "/absensiku/landing/**",
+      },
+      {
+        protocol: "https",
+        hostname: "localhost",
+        port: "9000",
+        pathname: "/absensiku/landing/**",
       },
     ],
   },

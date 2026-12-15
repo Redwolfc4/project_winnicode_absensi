@@ -58,6 +58,52 @@ pub async fn update_profile(
     ))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct EnrollFaceReq {
+    pub descriptor: Vec<f64>,
+    pub consent: bool,
+}
+
+/// Daftarkan template wajah (embedding 128 dimensi dari browser) untuk verifikasi absen.
+pub async fn enroll_face(
+    State(state): State<AppState>,
+    AuthUser(claims): AuthUser,
+    Json(body): Json<EnrollFaceReq>,
+) -> Result<impl IntoResponse, AppError> {
+    if !body.consent {
+        return Err(AppError::bad_request(
+            "Persetujuan perekaman wajah diperlukan",
+        ));
+    }
+    if body.descriptor.len() != 128 || body.descriptor.iter().any(|v| !v.is_finite()) {
+        return Err(AppError::bad_request("Data wajah tidak valid"));
+    }
+    let oid = parse_object_id(&claims.user_id, "User ID")?;
+    state
+        .services
+        .users
+        .update_fields(
+            oid,
+            doc! {
+                "face_embedding": bson::Bson::Array(
+                    body.descriptor.iter().map(|v| bson::Bson::Double(*v)).collect()
+                ),
+                "face_enrolled_at": crate::absensi_core::now_jakarta()
+                    .format("%Y-%m-%d %H:%M:%S")
+                    .to_string(),
+            },
+        )
+        .await?;
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "result": "success",
+            "msg": "Wajah berhasil didaftarkan",
+            "face_enrolled": true,
+        })),
+    ))
+}
+
 pub async fn upload_photo(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,

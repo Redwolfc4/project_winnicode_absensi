@@ -45,9 +45,12 @@ async fn permission_keys(repo: &RbacRepo, ids: &[ObjectId]) -> Result<BTreeSet<S
 }
 
 /// Menambahkan katalog ke tabel `permissions`. Yang sudah ada dibiarkan.
-pub async fn seed_catalog(repo: &RbacRepo) -> Result<(), AppError> {
+/// Mengembalikan key permission yang baru dibuat pada pemanggilan ini.
+pub async fn seed_catalog(repo: &RbacRepo) -> Result<Vec<&'static str>, AppError> {
+    let mut created = Vec::new();
     for def in CATALOG {
         if repo.find_permission_by_key(def.key).await?.is_none() {
+            created.push(def.key);
             repo.insert_permission(crate::domain::models::PermissionDoc {
                 id: None,
                 key: def.key.to_string(),
@@ -58,7 +61,7 @@ pub async fn seed_catalog(repo: &RbacRepo) -> Result<(), AppError> {
             .await?;
         }
     }
-    Ok(())
+    Ok(created)
 }
 
 /// Role Superuser: selalu berisi seluruh katalog (ditambah bila katalog bertambah).
@@ -120,13 +123,31 @@ pub async fn assign_new_user(repo: &RbacRepo, user: &mut UserDoc) -> Result<(), 
 /// - Meng-backfill user lama (belum punya `role_id`). Sub Admin lama mendapat override grant
 ///   untuk permission admin agar tidak kehilangan akses.
 pub async fn seed_defaults(repo: &RbacRepo) -> Result<(), AppError> {
-    seed_catalog(repo).await?;
+    let created = seed_catalog(repo).await?;
     ensure_superuser(repo).await?;
+
+    // Permission yang baru dibuat (mis. katalog bertambah atau baris terhapus) tidak mungkin sengaja
+    // dicabut admin, jadi aman ditambahkan ke role Default menurut aturan default. Isi role yang
+    // sudah diatur admin tidak ditimpa: hanya relasi baru ini yang disisipkan.
+    let wanted: Vec<&str> = default_role_keys().into_iter().filter(|k| created.contains(k)).collect();
+    if !created.is_empty() {
+        tracing::info!(permissions = ?created, "seed: permission baru dibuat");
+    }
 
     let mut names: BTreeSet<String> = repo.distinct_user_departments().await?.into_iter().collect();
     names.insert(DEFAULT_DEPARTMENT.to_string());
     for name in &names {
         ensure_department(repo, name).await?;
+    }
+
+    if !wanted.is_empty() {
+        let ids = permission_ids(repo, &wanted).await?;
+        for role in repo.roles_all().await?.into_iter().filter(|r| r.name == DEFAULT_ROLE) {
+            if let Some(role_id) = role.id {
+                repo.add_role_permissions(role_id, &ids).await?;
+                tracing::info!(role = %role.name, permissions = ?wanted, "seed: permission baru ditambahkan ke role default");
+            }
+        }
     }
 
     for user in repo.users_without_rbac().await? {
@@ -155,7 +176,18 @@ pub async fn seed_defaults(repo: &RbacRepo) -> Result<(), AppError> {
 }
 
 /// Hak akses efektif satu akun: permission role, override grant/revoke, dan hasil gabungannya.
+/// Di-cache di Redis; cache naik versi pada setiap perubahan RBAC (lihat `RbacRepo`).
 pub async fn effective_for(repo: &RbacRepo, user: &UserDoc) -> Result<Resolved, AppError> {
+    let Some(user_id) = user.id else {
+        return compute_effective(repo, user).await;
+    };
+    let role = user.role_id.map(|r| r.to_hex()).unwrap_or_default();
+    repo.cache()
+        .cached("rbac", &format!("eff:{}:{role}", user_id.to_hex()), || compute_effective(repo, user))
+        .await
+}
+
+async fn compute_effective(repo: &RbacRepo, user: &UserDoc) -> Result<Resolved, AppError> {
     let role_keys = match user.role_id {
         Some(role_id) => {
             let ids = repo.role_permission_ids(role_id).await?;

@@ -100,6 +100,7 @@ pub fn build_routes(state: AppState) -> Router {
             get(profiles::get_profile).post(profiles::update_profile),
         )
         .route("/api/profiles/upload", post(profiles::upload_photo))
+        .route("/api/profiles/face", post(profiles::enroll_face))
         // Support / FAQ
         .route("/api/ask", post(support::ask))
         .route("/api/riwayat-bantuan", get(support::list_support_tickets))
