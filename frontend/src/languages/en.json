@@ -32,7 +32,9 @@
     "profile": "My Profile",
     "changePassword": "Change Password",
     "manageAdmins": "Manage Admins",
-    "supportHistory": "Support History"
+    "supportHistory": "Support History",
+    "settings": "Settings",
+    "manageUsers": "Manage Users"
   },
   "landing": {
     "headerCta": "Sign In / Register",
@@ -302,7 +304,22 @@
     "userDeleted": "User deleted",
     "startPlaceholder": "Start Work",
     "endPlaceholder": "End Work",
-    "faceNotEnrolled": "Face not enrolled yet — register it in Profile first to check in with verification."
+    "faceNotEnrolled": "Face not enrolled yet — register it in Profile first to check in with verification.",
+    "charts": {
+      "statsTitle": "Attendance Statistics",
+      "trendTitle": "Last 14 days trend",
+      "compositionTitle": "Period composition",
+      "live": "Live",
+      "reconnecting": "Reconnecting…",
+      "staffTotal": "Total participants",
+      "noData": "No attendance data yet",
+      "hidden": "Show/hide",
+      "hadir": "Present",
+      "telat": "Late",
+      "tidak_hadir": "Absent",
+      "libur": "Leave",
+      "today": "Latest"
+    }
   },
   "attendance": {
     "title": "Attendance History",
@@ -358,7 +375,11 @@
     "faceRegistered": "Your face is enrolled and will be verified on every check-in.",
     "faceNotRegistered": "Your face is not enrolled yet.",
     "enrollFace": "Enroll Face",
-    "reenrollFace": "Update Face"
+    "reenrollFace": "Update Face",
+    "cropTitle": "Adjust Profile Photo",
+    "cropHint": "Drag to pan, use the slider or scroll to zoom. The result follows the round profile frame.",
+    "cropZoom": "Zoom",
+    "cropApply": "Use This Photo"
   },
   "changePassword": {
     "title": "Change Password",
@@ -414,5 +435,34 @@
     "grantCamera": "Allow camera access to continue",
     "loadingModel": "Loading face model…",
     "consent": "I consent to my face being recorded as an attendance verification template"
+  },
+  "table": {
+    "searchPlaceholder": "Search...",
+    "searchLabel": "Search data",
+    "filterAll": "All",
+    "filterSearchPlaceholder": "Search options...",
+    "noOptions": "No options",
+    "loading": "Loading data...",
+    "empty": "No data",
+    "loadFailed": "Failed to load data",
+    "showing": "Showing {from}-{to} of {total} entries",
+    "entriesPerPage": "Entries per page",
+    "first": "First page",
+    "prev": "Previous",
+    "next": "Next",
+    "last": "Last page",
+    "page": "Page {page}",
+    "actions": "Actions",
+    "openActions": "Open actions menu",
+    "sortBy": "Sort by {column}",
+    "confirmDeleteTitle": "Delete this entry?",
+    "confirmDeleteBody": "This action cannot be undone.",
+    "status": "Status",
+    "ticket": "Ticket",
+    "message": "Message",
+    "date": "Date",
+    "add": "Add",
+    "filterRole": "Role",
+    "filterDepartment": "Department"
   }
 }

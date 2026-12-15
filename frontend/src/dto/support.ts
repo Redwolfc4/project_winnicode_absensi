@@ -30,7 +30,7 @@ export const FaqItemDtoSchema = z.object({
 });
 export type FaqItemDto = z.infer<typeof FaqItemDtoSchema>;
 
-export const SupportListResponseDtoSchema = z.object({ items: z.array(FaqItemDtoSchema) });
+export const SupportListResponseDtoSchema = z.object({ items: z.array(FaqItemDtoSchema), total: z.number().default(0) });
 export type SupportListResponseDto = z.infer<typeof SupportListResponseDtoSchema>;
 
 export const fromFaqItemDto = (dto: FaqItemDto): SupportTicket => ({

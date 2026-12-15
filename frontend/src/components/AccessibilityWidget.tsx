@@ -11,7 +11,7 @@ import type { Prefs, SizePref, ThemePref } from "../types/components/Accessibili
 export const A11Y_STORAGE_KEY = "absensiku-a11y";
 const DEFAULT_PREFS: Prefs = { theme: "system", size: "normal", motion: false };
 
-function readPrefs(): Prefs {
+export function readPrefs(): Prefs {
   try {
     const raw = window.localStorage.getItem(A11Y_STORAGE_KEY);
     return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
@@ -21,7 +21,7 @@ function readPrefs(): Prefs {
 }
 
 /** Menerapkan preferensi ke <html>. Dipanggil juga oleh script pra-render di layout. */
-function applyPrefs(prefs: Prefs) {
+export function applyPrefs(prefs: Prefs) {
   const root = document.documentElement;
   const dark =
     prefs.theme === "dark" ||
@@ -31,6 +31,16 @@ function applyPrefs(prefs: Prefs) {
   root.classList.toggle("a11y-xlarge", prefs.size === "xlarge");
   root.classList.toggle("a11y-no-motion", prefs.motion);
   notifyMotionChange();
+}
+
+/** Menerapkan dan menyimpan preferensi (dipakai widget landing dan pemilih tema di app). */
+export function savePrefs(prefs: Prefs) {
+  applyPrefs(prefs);
+  try {
+    window.localStorage.setItem(A11Y_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // penyimpanan tidak tersedia: pengaturan tetap berlaku untuk sesi ini
+  }
 }
 
 function AccessibilityIcon() {
@@ -86,12 +96,7 @@ export default function AccessibilityWidget() {
   const update = (next: Partial<Prefs>) => {
     const merged = { ...prefs, ...next };
     setPrefs(merged);
-    applyPrefs(merged);
-    try {
-      window.localStorage.setItem(A11Y_STORAGE_KEY, JSON.stringify(merged));
-    } catch {
-      // penyimpanan tidak tersedia: pengaturan tetap berlaku untuk sesi ini
-    }
+    savePrefs(merged);
   };
 
 

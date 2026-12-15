@@ -1,7 +1,7 @@
-use std::net::SocketAddr;
+use std::{collections::HashMap, net::SocketAddr};
 
 use axum::{
-    extract::{ConnectInfo, State},
+    extract::{ConnectInfo, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     Json,
@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
+    domain::paging::PageQuery,
     error::AppError,
     http::{
         auth::{parse_object_id, AuthUser},
@@ -62,10 +63,13 @@ pub async fn ask(
 pub async fn list_support_tickets(
     State(state): State<AppState>,
     auth: AuthUser,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
-    let list = state.services.support.list_all().await?;
-    let items: Vec<_> = list
+    let query = PageQuery::from_params(&params, &["status"]);
+    let page = state.services.support.search(&query).await?;
+    let items: Vec<_> = page
+        .items
         .into_iter()
         .map(|f| {
             json!({
@@ -81,7 +85,10 @@ pub async fn list_support_tickets(
         .collect();
     Ok((
         StatusCode::OK,
-        Json(json!({ "result": "success", "items": items })),
+        Json(json!({
+            "result": "success", "items": items,
+            "total": page.total, "page": query.page, "per_page": query.per_page
+        })),
     ))
 }
 

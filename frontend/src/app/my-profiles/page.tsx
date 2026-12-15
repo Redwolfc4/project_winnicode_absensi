@@ -2,19 +2,23 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import AttendanceCapture from "../../components/attendance/AttendanceCapture";
+import PhotoCropModal from "../../components/profile/PhotoCropModal";
 import { getDictionary } from "../../languages";
 import { apiFetch, useProfileQuery } from "../../lib/api";
 import { blockNonDigitKey, digitsOnly } from "../../lib/digits";
 import { useLanguage } from "../../lib/useLanguage";
+import { toFieldErrors } from "../../lib/validation";
 import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 import {
-  fromUploadPhotoResponse,
-  toUpdateProfileRequest,
-  UploadPhotoResponseDtoSchema,
+  PROFILE_LIMITS,
+  ProfileFormSchema,
+  ProfilePhotoSchema,
+  toUpdateProfileFormData,
 } from "../../dto/profile";
+import type { FieldErrors } from "../../types/lib/schemas";
 
 export default function MyProfilesPage() {
   const router = useRouter();
@@ -29,7 +33,11 @@ export default function MyProfilesPage() {
   const [alamat, setAlamat] = useState<string | null>(null);
   const [asalSekolah, setAsalSekolah] = useState<string | null>(null);
   const [nik, setNik] = useState<string | null>(null);
-  const [photo, setPhoto] = useState<string | null>(null);
+  // Foto baru hanya dipratinjau di browser; baru dikirim ke server bersama "Simpan Perubahan".
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [showEnroll, setShowEnroll] = useState(false);
 
@@ -43,45 +51,31 @@ export default function MyProfilesPage() {
   const valAlamat = alamat ?? user?.address ?? "";
   const valAsal = asalSekolah ?? user?.school ?? "";
   const valNik = nik ?? user?.nik ?? "";
-  const valPhoto = photo ?? user?.photoUrl ?? "";
+  const valPhoto = photoPreview ?? user?.photoUrl ?? "";
 
-  const uploadMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const formData = new FormData();
-      formData.append("image", file);
-      const json = await apiFetch("/api/profiles/upload", {
-        method: "POST",
-        body: formData,
-      });
-      return fromUploadPhotoResponse(UploadPhotoResponseDtoSchema.parse(json));
-    },
-    onSuccess: (res) => {
-      setPhoto(res.url);
-      setMsg(res.message);
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
-    },
-    onError: (err: Error) => setMsg(err.message),
-  });
+  // Lepas object URL pratinjau saat diganti atau saat meninggalkan halaman (foto yang tak disimpan hilang).
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  const clearPhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview(null);
+  };
 
   const saveMutation = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (payload: { form: ReturnType<typeof ProfileFormSchema.parse>; photo: File | null }) =>
       fromApiMessage(
         await apiFetch("/api/profiles", {
           method: "POST",
-          body: JSON.stringify(
-            toUpdateProfileRequest({
-              name: valNama,
-              phone: valNoHp,
-              address: valAlamat,
-              school: valAsal,
-              nik: valNik,
-              photoUrl: valPhoto,
-            }),
-          ),
+          body: toUpdateProfileFormData(payload.form, payload.photo),
         }, ApiMessageDtoSchema),
       ),
     onSuccess: (res) => {
       setMsg(res.message ?? null);
+      clearPhoto();
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
     onError: (err: Error) => setMsg(err.message),
@@ -103,15 +97,57 @@ export default function MyProfilesPage() {
     onError: (err: Error) => setMsg(err.message),
   });
 
-  const handleUpload = (e: ChangeEvent<HTMLInputElement>) => {
+  const handlePickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) uploadMutation.mutate(file);
+    e.target.value = "";
+    if (file) setCropFile(file);
+  };
+
+  const handleCropApplied = (cropped: File) => {
+    const check = ProfilePhotoSchema.safeParse(cropped);
+    setCropFile(null);
+    if (!check.success) {
+      setErrors((prev) => ({ ...prev, photo: check.error.issues[0].message }));
+      return;
+    }
+    setErrors((prev) => {
+      const { photo: _photo, ...rest } = prev;
+      void _photo;
+      return rest;
+    });
+    setPhotoFile(cropped);
+    setPhotoPreview(URL.createObjectURL(cropped));
   };
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
-    saveMutation.mutate();
+    const parsed = ProfileFormSchema.safeParse({
+      name: valNama,
+      nik: valNik,
+      phone: valNoHp,
+      school: valAsal,
+      address: valAlamat,
+    });
+    if (!parsed.success) {
+      setErrors(toFieldErrors(parsed.error));
+      setMsg(null);
+      return;
+    }
+    setErrors({});
+    saveMutation.mutate({ form: parsed.data, photo: photoFile });
   };
+
+  const fieldProps = (key: string, id: string) => ({
+    id,
+    "aria-invalid": errors[key] ? true : undefined,
+    "aria-describedby": errors[key] ? `${id}-error` : undefined,
+  });
+  const fieldError = (key: string, id: string) =>
+    errors[key] ? (
+      <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-rose-600">
+        {errors[key]}
+      </p>
+    ) : null;
 
   return (
     <AppShell user={user} title={t.title}>
@@ -128,33 +164,42 @@ export default function MyProfilesPage() {
             className="h-16 w-16 rounded-full object-cover border border-pink-200"
           />
           <label className="inline-block cursor-pointer rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
-            {uploadMutation.isPending ? t.uploading : t.changePhoto}
-            <input type="file" accept="image/*" onChange={handleUpload} className="hidden" />
+            {t.changePhoto}
+            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handlePickPhoto} className="hidden" />
           </label>
         </div>
+        {fieldError("photo", "prof-photo")}
         <form onSubmit={handleSave} className="space-y-4">
           <div>
             <label htmlFor="prof-nama" className="block text-xs font-semibold mb-1">{t.name}</label>
             <input
-              id="prof-nama"
+              {...fieldProps("name", "prof-nama")}
+              maxLength={PROFILE_LIMITS.nameMax}
+              autoComplete="name"
               value={valNama}
               onChange={(e) => setNama(e.target.value)}
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
             />
+            {fieldError("name", "prof-nama")}
           </div>
           <div>
             <label htmlFor="prof-nik" className="block text-xs font-semibold mb-1">{t.nik}</label>
             <input
-              id="prof-nik"
+              {...fieldProps("nik", "prof-nik")}
+              inputMode="numeric"
+              maxLength={PROFILE_LIMITS.nikLength}
               value={valNik}
-              onChange={(e) => setNik(e.target.value)}
+              onKeyDown={blockNonDigitKey}
+              onChange={(e) => setNik(digitsOnly(e.target.value))}
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
             />
+            {fieldError("nik", "prof-nik")}
           </div>
           <div>
             <label htmlFor="prof-hp" className="block text-xs font-semibold mb-1">{t.phone}</label>
             <input
-              id="prof-hp"
+              {...fieldProps("phone", "prof-hp")}
+              maxLength={PROFILE_LIMITS.phoneMax}
               type="tel"
               inputMode="numeric"
               value={valNoHp}
@@ -162,25 +207,30 @@ export default function MyProfilesPage() {
               onChange={(e) => setNoHp(digitsOnly(e.target.value))}
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
             />
+            {fieldError("phone", "prof-hp")}
           </div>
           <div>
             <label htmlFor="prof-asal" className="block text-xs font-semibold mb-1">{t.school}</label>
             <input
-              id="prof-asal"
+              {...fieldProps("school", "prof-asal")}
+              maxLength={PROFILE_LIMITS.schoolMax}
               value={valAsal}
               onChange={(e) => setAsalSekolah(e.target.value)}
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
             />
+            {fieldError("school", "prof-asal")}
           </div>
           <div>
             <label htmlFor="prof-alamat" className="block text-xs font-semibold mb-1">{t.address}</label>
             <textarea
-              id="prof-alamat"
+              {...fieldProps("address", "prof-alamat")}
+              maxLength={PROFILE_LIMITS.addressMax}
               rows={3}
               value={valAlamat}
               onChange={(e) => setAlamat(e.target.value)}
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
             />
+            {fieldError("address", "prof-alamat")}
           </div>
           <button
             type="submit"
@@ -204,6 +254,18 @@ export default function MyProfilesPage() {
           </button>
         </div>
       </div>
+      {cropFile && (
+        <PhotoCropModal
+          file={cropFile}
+          title={t.cropTitle}
+          hint={t.cropHint}
+          zoomLabel={t.cropZoom}
+          cancelLabel={dict.common.cancel}
+          applyLabel={t.cropApply}
+          onClose={() => setCropFile(null)}
+          onApply={handleCropApplied}
+        />
+      )}
       {showEnroll && (
         <AttendanceCapture
           title={t.faceTitle}

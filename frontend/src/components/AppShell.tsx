@@ -6,24 +6,23 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import NotificationBell from "./notifications/NotificationBell";
-import { DEFAULT_AVATAR_URL, NAV_ITEMS, SIDEBAR_BRAND } from "../data";
+import ThemeSelect from "./ThemeSelect";
+import NavIcon from "./ui/NavIcon";
+import LanguageSelect from "./ui/LanguageSelect";
+import { DEFAULT_AVATAR_URL, NAV_ITEMS, SETTINGS_LINKS, SETTINGS_NAV_ITEM, SIDEBAR_BRAND } from "../data";
 import { getDictionary, LANGUAGES, type Language } from "../languages";
 import { apiFetch } from "../lib/api";
 import { useLanguage } from "../lib/useLanguage";
 import { useAppStore } from "../store/useAppStore";
 import type { AppShellProps } from "../types/components/AppShell";
 
-export default function AppShell({ children, user, title }: AppShellProps) {
+export default function AppShell({ children, user, title, actions }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { theme, toggleTheme, setLanguage } = useAppStore();
+  const { setLanguage } = useAppStore();
   const language = useLanguage();
   const dict = getDictionary(language);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, [theme]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -43,24 +42,22 @@ export default function AppShell({ children, user, title }: AppShellProps) {
     (item) => !item.allowedRoles || (user && item.allowedRoles.includes(user.role))
   );
 
+  const activeItem = [...NAV_ITEMS, SETTINGS_NAV_ITEM].find((item) => item.href === pathname);
+  const settingsActive =
+    pathname === SETTINGS_NAV_ITEM.href || SETTINGS_LINKS.some((item) => item.href === pathname);
+
   const languageSelect = (
-    <select
+    <LanguageSelect
       value={language}
-      onChange={(e) => setLanguage(e.target.value as Language)}
-      aria-label={dict.shell.language}
-      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs"
-    >
-      {LANGUAGES.map((l) => (
-        <option key={l.code} value={l.code}>
-          {l.label}
-        </option>
-      ))}
-    </select>
+      options={LANGUAGES}
+      onChange={(code) => setLanguage(code as Language)}
+      label={dict.shell.language}
+    />
   );
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-950">
-      <aside className="w-full md:w-64 shrink-0 bg-white dark:bg-slate-900 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between">
+      <aside className="w-full md:w-64 shrink-0 bg-white dark:bg-slate-900 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between md:sticky md:top-0 md:h-screen md:overflow-y-auto">
         <div>
           <Link href="/dashboard" className="flex items-center gap-2.5 mb-6">
             <Image
@@ -85,11 +82,12 @@ export default function AppShell({ children, user, title }: AppShellProps) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${active
+                  className={`whitespace-nowrap flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${active
                       ? "bg-[#ff66c4] text-white shadow-sm"
                       : "text-slate-600 hover:bg-pink-50 hover:text-[#fa1fa6] dark:text-slate-300 dark:hover:bg-slate-800"
                     }`}
                 >
+                  <NavIcon name={item.icon} className="h-[18px] w-[18px] shrink-0" />
                   {dict.nav[item.labelKey]}
                 </Link>
               );
@@ -98,6 +96,16 @@ export default function AppShell({ children, user, title }: AppShellProps) {
         </div>
 
         <div className="hidden md:flex flex-col gap-3 pt-6 border-t border-slate-200 dark:border-slate-800">
+          <Link
+            href={SETTINGS_NAV_ITEM.href}
+            className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${settingsActive
+                ? "bg-[#ff66c4] text-white shadow-sm"
+                : "text-slate-600 hover:bg-pink-50 hover:text-[#fa1fa6] dark:text-slate-300 dark:hover:bg-slate-800"
+              }`}
+          >
+            <NavIcon name={SETTINGS_NAV_ITEM.icon} className="h-[18px] w-[18px] shrink-0" />
+            {dict.nav[SETTINGS_NAV_ITEM.labelKey]}
+          </Link>
           {user && (
             <div className="flex items-center gap-3">
               <img
@@ -113,16 +121,11 @@ export default function AppShell({ children, user, title }: AppShellProps) {
               </div>
             </div>
           )}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleTheme}
-              type="button"
-              aria-label={dict.shell.toggleTheme}
-              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-            >
-              {theme === "dark" ? dict.common.light : dict.common.dark}
-            </button>
-            {languageSelect}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <ThemeSelect />
+              {languageSelect}
+            </div>
             <button
               onClick={handleLogout}
               type="button"
@@ -136,18 +139,22 @@ export default function AppShell({ children, user, title }: AppShellProps) {
 
       <main className="flex-1 min-w-0 mx-2 p-5 md:p-8">
         <header className="flex items-center justify-between gap-4 mb-6">
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+            {activeItem && <NavIcon name={activeItem.icon} className="h-6 w-6 shrink-0 text-[#fa1fa6]" />}
+            {title}
+          </h1>
           <div className="flex items-center gap-2">
+            {actions}
             <NotificationBell />
           <div className="flex md:hidden items-center gap-2">
-            <button
-              onClick={toggleTheme}
-              type="button"
-              aria-label={dict.shell.toggleTheme}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs"
+            <Link
+              href={SETTINGS_NAV_ITEM.href}
+              aria-label={dict.nav.settings}
+              className={`rounded-lg p-2 transition ${settingsActive ? "bg-[#ff66c4] text-white" : "text-slate-600 dark:text-slate-300"}`}
             >
-              {theme === "dark" ? dict.common.light : dict.common.dark}
-            </button>
+              <NavIcon name={SETTINGS_NAV_ITEM.icon} className="h-5 w-5" />
+            </Link>
+            <ThemeSelect />
             {languageSelect}
             <button
               onClick={handleLogout}

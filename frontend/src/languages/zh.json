@@ -32,7 +32,9 @@
     "profile": "我的资料",
     "changePassword": "修改密码",
     "manageAdmins": "管理员管理",
-    "supportHistory": "帮助记录"
+    "supportHistory": "帮助记录",
+    "settings": "设置",
+    "manageUsers": "用户管理"
   },
   "landing": {
     "headerCta": "登录 / 注册",
@@ -302,7 +304,22 @@
     "userDeleted": "用户已删除",
     "startPlaceholder": "开始工作",
     "endPlaceholder": "结束工作",
-    "faceNotEnrolled": "尚未登记面部 — 请先在个人资料中登记以便验证考勤。"
+    "faceNotEnrolled": "尚未登记面部 — 请先在个人资料中登记以便验证考勤。",
+    "charts": {
+      "statsTitle": "考勤统计",
+      "trendTitle": "最近14天趋势",
+      "compositionTitle": "期间构成",
+      "live": "实时",
+      "reconnecting": "正在重新连接…",
+      "staffTotal": "参与者总数",
+      "noData": "暂无考勤数据",
+      "hidden": "显示/隐藏",
+      "hadir": "出勤",
+      "telat": "迟到",
+      "tidak_hadir": "缺勤",
+      "libur": "休假",
+      "today": "最新"
+    }
   },
   "attendance": {
     "title": "考勤记录",
@@ -358,7 +375,11 @@
     "faceRegistered": "面部已登记，每次考勤都将验证。",
     "faceNotRegistered": "面部尚未登记。",
     "enrollFace": "登记面部",
-    "reenrollFace": "更新面部"
+    "reenrollFace": "更新面部",
+    "cropTitle": "调整头像",
+    "cropHint": "拖拽平移，使用滑杆或滚动缩放。结果将按圆形头像框裁剪。",
+    "cropZoom": "缩放",
+    "cropApply": "使用这张照片"
   },
   "changePassword": {
     "title": "修改密码",
@@ -414,5 +435,34 @@
     "grantCamera": "请允许访问相机以继续",
     "loadingModel": "正在加载人脸模型…",
     "consent": "我同意将我的面部录入为考勤验证模板"
+  },
+  "table": {
+    "searchPlaceholder": "搜索...",
+    "searchLabel": "搜索数据",
+    "filterAll": "全部",
+    "filterSearchPlaceholder": "搜索选项...",
+    "noOptions": "没有选项",
+    "loading": "正在加载数据...",
+    "empty": "暂无数据",
+    "loadFailed": "加载数据失败",
+    "showing": "显示第 {from}-{to} 条，共 {total} 条",
+    "entriesPerPage": "每页条数",
+    "first": "第一页",
+    "prev": "上一页",
+    "next": "下一页",
+    "last": "最后一页",
+    "page": "第 {page} 页",
+    "actions": "操作",
+    "openActions": "打开操作菜单",
+    "sortBy": "按{column}排序",
+    "confirmDeleteTitle": "删除此条目？",
+    "confirmDeleteBody": "此操作无法撤销。",
+    "status": "状态",
+    "ticket": "工单",
+    "message": "消息",
+    "date": "日期",
+    "add": "添加",
+    "filterRole": "角色",
+    "filterDepartment": "部门"
   }
 }

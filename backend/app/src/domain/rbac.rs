@@ -33,6 +33,7 @@ pub const CATALOG: &[PermissionDef] = &[
     PermissionDef { key: "admin.manage", module: "admin", admin_only: true },
     PermissionDef { key: "export.csv", module: "export", admin_only: true },
     PermissionDef { key: RBAC_MANAGE, module: "rbac", admin_only: true },
+    PermissionDef { key: "pengaturan.view", module: "pengaturan", admin_only: false },
 ];
 
 /// Hasil resolusi: permission role, override grant, override revoke, dan hasil akhirnya.

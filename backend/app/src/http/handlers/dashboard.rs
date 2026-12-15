@@ -1,16 +1,23 @@
 use crate::absensi_core::{hash_password, validate_password_policy};
 use axum::{
-    extract::{Multipart, Path, State},
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        Multipart, Path, Query, State,
+    },
     http::{header, StatusCode},
     response::IntoResponse,
     Json,
 };
 use serde::Deserialize;
 use serde_json::json;
+use std::collections::HashMap;
 
 use crate::{
     data::constants::{DEFAULT_AVATAR_URL, DEFAULT_WORK_END, DEFAULT_WORK_START},
-    domain::models::{AbsenCounts, UserDoc},
+    domain::{
+        models::{AbsenCounts, UserDoc},
+        paging::PageQuery,
+    },
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
     services::{language::canonical_job, rbac as svc},
@@ -66,12 +73,75 @@ pub struct AdminEditUserReq {
     pub waktu_akhir_kerja: Option<String>,
 }
 
+pub async fn get_departments(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_admin()?;
+    let items = state.services.users.list_departments().await?;
+    Ok((StatusCode::OK, Json(json!({ "result": "success", "items": items }))))
+}
+
+pub async fn get_stats(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_admin()?;
+    Ok((StatusCode::OK, Json(state.services.dashboard_stats().await?)))
+}
+
+/// WebSocket statistik dashboard. Tanpa pub/sub: tiap koneksi mengecek database berkala dan hanya
+/// mengirim bila hasilnya berubah; klien juga bisa mengirim "refresh" untuk meminta saat itu juga.
+pub async fn stats_socket(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    ws: WebSocketUpgrade,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_admin()?;
+    Ok(ws.on_upgrade(move |socket| push_stats(socket, state)))
+}
+
+const STATS_POLL: std::time::Duration = std::time::Duration::from_secs(5);
+/// Token akses bisa kedaluwarsa/dicabut; koneksi ditutup berkala supaya klien tersambung ulang
+/// dan diautentikasi lagi.
+const STATS_MAX_LIFETIME: std::time::Duration = std::time::Duration::from_secs(600);
+
+async fn push_stats(mut socket: WebSocket, state: AppState) {
+    let deadline = tokio::time::Instant::now() + STATS_MAX_LIFETIME;
+    let mut tick = tokio::time::interval(STATS_POLL);
+    let mut last = String::new();
+    let mut force = true;
+    loop {
+        tokio::select! {
+            _ = tokio::time::sleep_until(deadline) => break,
+            _ = tick.tick() => {}
+            msg = socket.recv() => match msg {
+                Some(Ok(Message::Text(t))) if t.as_str() == "refresh" => force = true,
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                _ => continue,
+            },
+        }
+        let Ok(stats) = state.services.dashboard_stats().await else { continue };
+        let payload = stats.to_string();
+        if force || payload != last {
+            if socket.send(Message::Text(payload.clone().into())).await.is_err() {
+                break;
+            }
+            last = payload;
+            force = false;
+        }
+    }
+}
+
 pub async fn get_dashboard(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
     let oid = parse_object_id(&claims.user_id, "User ID")?;
-    let payload = state.services.get_dashboard(oid).await?;
+    let query = PageQuery::from_params(&params, &["jobs", "department"]);
+    let include_admins = params.get("scope").is_some_and(|s| s == "all");
+    let payload = state.services.get_dashboard(oid, &query, include_admins).await?;
     Ok((StatusCode::OK, Json(payload)))
 }
 
@@ -182,7 +252,7 @@ pub async fn admin_add_user(
         .map_err(|e| AppError::bad_request(e.to_string()))?;
     let jobs = canonical_job(&body.jobs).to_string();
     let role = role_for_jobs(&jobs);
-    if role < auth.0.role {
+    if role < auth.0.role || (role < 3 && auth.0.role != 1) {
         return Err(AppError::forbidden(
             "Anda tidak bisa membuat akun dengan role lebih tinggi dari role Anda",
         ));
@@ -246,7 +316,7 @@ pub async fn admin_edit_user(
         Some(j) => role_for_jobs(canonical_job(j)),
         None => target.role,
     };
-    if new_role < auth.0.role {
+    if new_role < auth.0.role || (new_role < 3 && auth.0.role != 1) {
         return Err(AppError::forbidden(
             "Anda tidak bisa menaikkan akun ke role lebih tinggi",
         ));

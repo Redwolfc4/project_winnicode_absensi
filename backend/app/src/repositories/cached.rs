@@ -12,6 +12,7 @@ use bson::{oid::ObjectId, Document};
 use crate::{
     domain::{
         models::{FaqDoc, TaskDoc},
+        paging::{Page, PageQuery},
         repositories::{SupportRepository, TaskRepository},
     },
     error::AppError,
@@ -40,20 +41,17 @@ impl TaskRepository for CachedTaskRepo {
             .await
     }
 
-    async fn list_by_user_or_email(
+    async fn search(
         &self,
-        user_id: ObjectId,
-        email: &str,
-    ) -> Result<Vec<TaskDoc>, AppError> {
+        query: &PageQuery,
+        only_for: Option<(ObjectId, String)>,
+    ) -> Result<Page<TaskDoc>, AppError> {
+        let scope = only_for.as_ref().map_or(String::new(), |(id, email)| format!("{}:{email}", id.to_hex()));
         self.cache
-            .cached(TASKS, &format!("user:{}:{email}", user_id.to_hex()), || {
-                self.inner.list_by_user_or_email(user_id, email)
+            .cached(TASKS, &format!("search:{scope}:{}", query.cache_key()), || {
+                self.inner.search(query, only_for.clone())
             })
             .await
-    }
-
-    async fn list_all(&self) -> Result<Vec<TaskDoc>, AppError> {
-        self.cache.cached(TASKS, "all", || self.inner.list_all()).await
     }
 
     async fn insert(&self, task: TaskDoc) -> Result<(), AppError> {
@@ -105,8 +103,10 @@ impl SupportRepository for CachedSupportRepo {
         Ok(())
     }
 
-    async fn list_all(&self) -> Result<Vec<FaqDoc>, AppError> {
-        self.cache.cached(FAQ, "all", || self.inner.list_all()).await
+    async fn search(&self, query: &PageQuery) -> Result<Page<FaqDoc>, AppError> {
+        self.cache
+            .cached(FAQ, &format!("search:{}", query.cache_key()), || self.inner.search(query))
+            .await
     }
 
     async fn update_status(&self, id: ObjectId, status: &str) -> Result<(), AppError> {

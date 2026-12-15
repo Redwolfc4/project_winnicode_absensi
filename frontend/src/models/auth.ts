@@ -17,8 +17,3 @@ export interface AskResult {
   ticketNo?: string;
   message?: string;
 }
-
-export interface UploadResult {
-  url: string;
-  message: string;
-}

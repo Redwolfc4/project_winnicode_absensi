@@ -4,7 +4,10 @@ use serde_json::{json, Value};
 
 use crate::{
     data::constants::CSV_EXPORT_HEADER,
-    domain::models::{UserDoc, UserPublic},
+    domain::{
+        models::{UserDoc, UserPublic},
+        paging::PageQuery,
+    },
     error::AppError,
 };
 
@@ -45,7 +48,12 @@ impl AppServices {
         Ok(())
     }
 
-    pub async fn get_dashboard(&self, user_id: ObjectId) -> Result<Value, AppError> {
+    pub async fn get_dashboard(
+        &self,
+        user_id: ObjectId,
+        query: &PageQuery,
+        include_admins: bool,
+    ) -> Result<Value, AppError> {
         let current = self
             .users
             .find_by_id(user_id)
@@ -83,9 +91,14 @@ impl AppServices {
             }))
         } else {
             let mask = current.role == 2;
-            let docs = self.users.list_karyawan_magang().await?;
-            let mut list = Vec::with_capacity(docs.len());
-            for doc in docs {
+            // Akun Admin/Sub Admin hanya terlihat oleh Superuser.
+            let page = if include_admins && current.role == 1 {
+                self.users.search_all(query).await?
+            } else {
+                self.users.search_staff(query).await?
+            };
+            let mut list = Vec::with_capacity(page.items.len());
+            for doc in page.items {
                 let mut u = self.to_public_user(doc).await;
                 // Sub Admin melihat data pribadi peserta dalam bentuk tersamar.
                 if mask {
@@ -95,13 +108,14 @@ impl AppServices {
                 }
                 list.push(u);
             }
-            let total = list.len();
             let public_user = self.to_public_user(current).await;
             Ok(json!({
                 "result": "success",
                 "user": public_user,
                 "karyawan_magang": list,
-                "total": total,
+                "total": page.total,
+                "page": query.page,
+                "per_page": query.per_page,
             }))
         }
     }

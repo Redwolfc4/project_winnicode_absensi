@@ -1,25 +1,35 @@
 use bson::{oid::ObjectId, Document};
 use serde_json::{json, Value};
 
-use crate::{domain::models::TaskDoc, error::AppError};
+use crate::{
+    domain::{models::TaskDoc, paging::PageQuery},
+    error::AppError,
+};
 
 use super::AppServices;
 
 impl AppServices {
-    pub async fn list_tasks(&self, role: i32, user_id: ObjectId) -> Result<Vec<Value>, AppError> {
-        let tasks = if role == 3 {
+    pub async fn list_tasks(
+        &self,
+        role: i32,
+        user_id: ObjectId,
+        query: &PageQuery,
+    ) -> Result<(Vec<Value>, i64), AppError> {
+        let only_for = if role == 3 {
             let email = self
                 .users
                 .find_by_id(user_id)
                 .await?
                 .map(|u| u.email)
                 .unwrap_or_default();
-            self.tasks.list_by_user_or_email(user_id, &email).await?
+            Some((user_id, email))
         } else {
-            self.tasks.list_all().await?
+            None
         };
+        let page = self.tasks.search(query, only_for).await?;
 
-        Ok(tasks
+        let items = page
+            .items
             .into_iter()
             .map(|t| {
                 json!({
@@ -36,7 +46,8 @@ impl AppServices {
                     "progress_note": t.progress_note,
                 })
             })
-            .collect())
+            .collect();
+        Ok((items, page.total))
     }
 
     pub async fn add_task(&self, mut task: TaskDoc) -> Result<(), AppError> {

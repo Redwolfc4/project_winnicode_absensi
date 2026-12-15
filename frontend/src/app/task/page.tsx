@@ -4,8 +4,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
+import ActionMenu from "../../components/ui/ActionMenu";
+import BaseModal from "../../components/ui/BaseModal";
+import ConfirmModal from "../../components/ui/ConfirmModal";
+import DataTable from "../../components/ui/DataTable";
+import Pagination from "../../components/ui/Pagination";
+import TableFilterBar from "../../components/ui/TableFilterBar";
 import { getDictionary } from "../../languages";
-import { apiFetch, useMeQuery, useTasksQuery } from "../../lib/api";
+import { apiFetch, fetchTasks, useMeQuery } from "../../lib/api";
+import { useServerTable } from "../../lib/useServerTable";
+import type { Task } from "../../models";
+import type { DataTableColumn } from "../../types/components/ui/table";
 import { useLanguage } from "../../lib/useLanguage";
 import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 import {
@@ -21,7 +30,11 @@ export default function TaskPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const meQuery = useMeQuery();
-  const tasksQuery = useTasksQuery();
+  const table = useServerTable({
+    key: "tasks",
+    fetcher: fetchTasks,
+    total: (r) => r.total,
+  });
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.tasks;
@@ -32,11 +45,14 @@ export default function TaskPage() {
   const [sendToUser, setSendToUser] = useState("");
   const [deadline, setDeadline] = useState("");
   const [linkInput, setLinkInput] = useState("");
-  const [progressLinks, setProgressLinks] = useState<Record<string, string>>({});
+  const [showAdd, setShowAdd] = useState(false);
+  const [deleting, setDeleting] = useState<Task | null>(null);
+  const [progressTask, setProgressTask] = useState<Task | null>(null);
+  const [progressLink, setProgressLink] = useState("");
 
   useEffect(() => {
-    if (meQuery.isError || tasksQuery.isError) router.push("/sign-in");
-  }, [meQuery.isError, tasksQuery.isError, router]);
+    if (meQuery.isError || table.query.isError) router.push("/sign-in");
+  }, [meQuery.isError, table.query.isError, router]);
 
   const invalidateTasks = () => queryClient.invalidateQueries({ queryKey: ["tasks"] });
 
@@ -53,6 +69,7 @@ export default function TaskPage() {
       setTaskName("");
       setDescriptionTask("");
       setSendToUser("");
+      setShowAdd(false);
       void invalidateTasks();
     },
     onError: (err: Error) => setMsg(err.message),
@@ -73,7 +90,10 @@ export default function TaskPage() {
         method: "POST",
         body: JSON.stringify(payload),
       }, ApiMessageDtoSchema),
-    onSuccess: () => invalidateTasks(),
+    onSuccess: () => {
+      setDeleting(null);
+      void invalidateTasks();
+    },
   });
 
   const submitProgressMutation = useMutation({
@@ -86,8 +106,10 @@ export default function TaskPage() {
       ),
     onSuccess: (res) => {
       setMsg(res.message ?? null);
+      setProgressTask(null);
       void invalidateTasks();
     },
+    onError: (err: Error) => setMsg(err.message),
   });
 
   const handleAddTask = (e: FormEvent) => {
@@ -105,10 +127,78 @@ export default function TaskPage() {
   };
 
   const user = meQuery.data || null;
-  const tasks = tasksQuery.data || [];
+  const isIntern = user?.role === 3;
+  const INPUT = "rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm";
+
+  const columns: DataTableColumn<Task>[] = [
+    {
+      key: "name",
+      label: t.taskNamePlaceholder,
+      sortable: true,
+      render: (k) => (
+        <div>
+          <p className="font-medium">{k.name}</p>
+          <p className="line-clamp-1 max-w-xs text-xs text-slate-500">{k.description}</p>
+        </div>
+      ),
+    },
+    { key: "email", label: t.forLabel, sortable: true, render: (k) => k.email },
+    { key: "deadline", label: t.deadlineLabel, sortable: true, render: (k) => k.deadline },
+    {
+      key: "status",
+      label: dict.table.status,
+      sortable: true,
+      render: (k) => (
+        <span className="rounded-full bg-pink-100 px-2.5 py-0.5 text-xs font-semibold text-[#fa1fa6] dark:bg-pink-950/60 dark:text-pink-300">
+          {k.status}
+        </span>
+      ),
+    },
+    {
+      key: "progress",
+      label: t.progressLabel,
+      render: (k) => <span className="break-all text-xs text-emerald-600">{k.progressLink || "-"}</span>,
+    },
+    {
+      key: "action",
+      label: dict.table.actions,
+      render: (k) => (
+        <ActionMenu
+          label={dict.table.openActions}
+          items={
+            isIntern
+              ? [
+                  {
+                    label: t.submit,
+                    onClick: () => {
+                      setProgressLink(k.progressLink ?? "");
+                      setProgressTask(k);
+                    },
+                  },
+                ]
+              : [
+                  { label: t.accept, onClick: () => editMutation.mutate({ id: k.id, status: "Diterima" }) },
+                  { label: t.delete, variant: "danger", onClick: () => setDeleting(k) },
+                ]
+          }
+        />
+      ),
+    },
+  ];
+
+  const addButton =
+    user && !isIntern ? (
+      <button
+        type="button"
+        onClick={() => setShowAdd(true)}
+        className="rounded-xl bg-[#ff66c4] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#fa1fa6]"
+      >
+        {t.add}
+      </button>
+    ) : null;
 
   return (
-    <AppShell user={user} title={t.title}>
+    <AppShell user={user} title={t.title} actions={addButton}>
       {msg && (
         <div
           role="status"
@@ -118,134 +208,99 @@ export default function TaskPage() {
         </div>
       )}
 
-      {user && user.role !== 3 && (
-        <form
-          onSubmit={handleAddTask}
-          className="mb-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 grid grid-cols-1 md:grid-cols-2 gap-3"
-        >
-          <input
-            required
-            value={taskName}
-            onChange={(e) => setTaskName(e.target.value)}
-            placeholder={t.taskNamePlaceholder}
-            className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-          />
-          <input
-            required
-            type="email"
-            value={sendToUser}
-            onChange={(e) => setSendToUser(e.target.value)}
-            placeholder={t.recipientPlaceholder}
-            className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-          />
-          <input
-            required
-            type="datetime-local"
-            value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-          />
-          <input
-            value={linkInput}
-            onChange={(e) => setLinkInput(e.target.value)}
-            placeholder={t.linkPlaceholder}
-            className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-          />
-          <textarea
-            required
-            value={descriptionTask}
-            onChange={(e) => setDescriptionTask(e.target.value)}
-            placeholder={t.descriptionPlaceholder}
-            className="md:col-span-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={addMutation.isPending}
-            className="md:col-span-2 rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] text-white py-2 text-sm font-semibold"
-          >
-            {t.add}
-          </button>
+      <TableFilterBar
+        search={table.search}
+        onSearchChange={table.setSearch}
+        filters={[
+          {
+            key: "status",
+            icon: "status",
+            label: dict.table.status,
+            value: table.filters.status ?? "",
+            options: ["Pending", "Diterima", "Selesai"].map((v) => ({ value: v, label: v })),
+          },
+        ]}
+        onFilterChange={table.setFilter}
+      />
+      <DataTable
+        columns={columns}
+        data={table.data?.items ?? []}
+        rowKey={(k) => k.id}
+        loading={table.query.isFetching}
+        sortBy={table.sortBy}
+        sortDirection={table.sortDirection}
+        onSort={table.toggleSort}
+        emptyText={t.empty}
+        loadingText={dict.table.loading}
+      />
+      <Pagination
+        page={table.page}
+        perPage={table.perPage}
+        total={table.totalRows}
+        onPageChange={table.setPage}
+        onPerPageChange={table.setPerPage}
+      />
+
+      <BaseModal
+        id="add-task-modal"
+        overlay
+        open={showAdd}
+        onClose={() => setShowAdd(false)}
+        title={t.add}
+        closeLabel={dict.common.close}
+        actions={[
+          { label: dict.common.cancel, variant: "secondary", onClick: () => setShowAdd(false) },
+          { label: dict.common.save, form: "add-task-form", loading: addMutation.isPending },
+        ]}
+      >
+        <form id="add-task-form" onSubmit={handleAddTask} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <input required value={taskName} onChange={(e) => setTaskName(e.target.value)} placeholder={t.taskNamePlaceholder} className={INPUT} />
+          <input required type="email" value={sendToUser} onChange={(e) => setSendToUser(e.target.value)} placeholder={t.recipientPlaceholder} className={INPUT} />
+          <input required type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className={INPUT} />
+          <input value={linkInput} onChange={(e) => setLinkInput(e.target.value)} placeholder={t.linkPlaceholder} className={INPUT} />
+          <textarea required value={descriptionTask} onChange={(e) => setDescriptionTask(e.target.value)} placeholder={t.descriptionPlaceholder} className={`sm:col-span-2 ${INPUT}`} />
         </form>
-      )}
+      </BaseModal>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {tasks.map((task) => (
-          <div
-            key={task.id}
-            className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4"
-          >
-            <div>
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <h2 className="font-bold text-base">{task.name}</h2>
-                <span className="rounded-full bg-pink-100 text-[#fa1fa6] dark:bg-pink-950/60 dark:text-pink-300 px-2.5 py-0.5 text-xs font-semibold">
-                  {task.status}
-                </span>
-              </div>
-              <p className="text-sm text-slate-600 dark:text-slate-300 mb-2">
-                {task.description}
-              </p>
-              <p className="text-xs text-slate-500">
-                {t.forLabel}: {task.email} · {t.deadlineLabel}: {task.deadline}
-              </p>
-              {task.progressLink && (
-                <p className="text-xs text-emerald-600 mt-1 break-all">
-                  {t.progressLabel}: {task.progressLink}
-                </p>
-              )}
-            </div>
+      <BaseModal
+        id="progress-task-modal"
+        overlay
+        open={!!progressTask}
+        onClose={() => setProgressTask(null)}
+        title={progressTask?.name ?? t.progressLabel}
+        closeLabel={dict.common.close}
+        actions={[
+          { label: dict.common.cancel, variant: "secondary", onClick: () => setProgressTask(null) },
+          {
+            label: t.submit,
+            loading: submitProgressMutation.isPending,
+            onClick: () =>
+              progressTask &&
+              submitProgressMutation.mutate(
+                toSubmitTaskRequest({
+                  id: progressTask.id,
+                  progressLink,
+                  progressNote: t.progressNote,
+                }),
+              ),
+          },
+        ]}
+      >
+        <input
+          value={progressLink}
+          onChange={(e) => setProgressLink(e.target.value)}
+          placeholder={t.progressInputPlaceholder}
+          className={`w-full ${INPUT}`}
+        />
+      </BaseModal>
 
-            {user?.role === 3 ? (
-              <div className="flex gap-2">
-                <input
-                  value={progressLinks[task.id] ?? task.progressLink ?? ""}
-                  onChange={(e) =>
-                    setProgressLinks({ ...progressLinks, [task.id]: e.target.value })
-                  }
-                  placeholder={t.progressInputPlaceholder}
-                  className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-1.5 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    submitProgressMutation.mutate(
-                      toSubmitTaskRequest({
-                        id: task.id,
-                        progressLink: progressLinks[task.id] || "",
-                        progressNote: t.progressNote,
-                      }),
-                    )
-                  }
-                  className="rounded-xl bg-[#ff66c4] text-white px-3.5 py-1.5 text-xs font-semibold"
-                >
-                  {t.submit}
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => editMutation.mutate({ id: task.id, status: "Diterima" })}
-                  className="rounded-xl bg-emerald-50 text-emerald-700 px-3 py-1.5 text-xs font-semibold"
-                >
-                  {t.accept}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (confirm(t.confirmDelete)) deleteMutation.mutate({ id: task.id });
-                  }}
-                  className="rounded-xl bg-rose-50 text-rose-600 px-3 py-1.5 text-xs font-semibold"
-                >
-                  {t.delete}
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-        {tasks.length === 0 && (
-          <p className="text-sm text-slate-500">{t.empty}</p>
-        )}
-      </div>
+      <ConfirmModal
+        open={!!deleting}
+        message={t.confirmDelete}
+        loading={deleteMutation.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && deleteMutation.mutate({ id: deleting.id })}
+      />
     </AppShell>
   );
 }

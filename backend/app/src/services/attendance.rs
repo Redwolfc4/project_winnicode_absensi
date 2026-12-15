@@ -4,9 +4,11 @@ use crate::absensi_core::{
 use bson::{oid::ObjectId, Bson};
 use chrono::NaiveTime;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 
-use crate::{domain::models::AbsenDoc, error::AppError};
+use crate::{
+    domain::{models::AbsenDoc, paging::PageQuery, repositories::AttendanceRow},
+    error::AppError,
+};
 
 use super::{
     language::{canonical_attendance_action, canonical_attendance_status},
@@ -152,10 +154,11 @@ impl AppServices {
             let is_hadir = matches!(&status_bson, Bson::String(s) if s == "1")
                 || matches!(&status_bson, Bson::Int32(1));
             let inc_field = if is_hadir { "absen.hadir" } else { "absen.telat" };
-            // Insert dulu: indeks unik (user_id, tanggal_hadir) menolak percobaan paralel,
-            // lalu counter dinaikkan hanya untuk catatan yang benar-benar tersimpan.
+            // Satu transaksi: indeks unik (user_id, tanggal_hadir) menolak percobaan paralel dan
+            // counter hanya naik bila catatan tersimpan.
             self.attendance
-                .insert(AbsenDoc {
+                .insert_with_counter(
+                    AbsenDoc {
                     id: None,
                     user_id: oid,
                     status_hadir: status_bson,
@@ -171,9 +174,10 @@ impl AppServices {
                     accuracy_m: evidence.accuracy_m,
                     distance_m,
                     location_status: location_status.clone(),
-                })
+                    },
+                    inc_field,
+                )
                 .await?;
-            self.users.inc_absen(oid, inc_field).await?;
         } else {
             let rec =
                 latest.ok_or_else(|| AppError::bad_request("Riwayat absen tidak ditemukan"))?;
@@ -226,27 +230,38 @@ impl AppServices {
         }))
     }
 
-    pub async fn list_attendance(&self, role: i32, user_id: ObjectId) -> Result<Vec<Value>, AppError> {
-        let records = if role == 3 {
-            self.attendance.list_by_user(user_id).await?
-        } else {
-            self.attendance.list_all().await?
-        };
+    /// Ringkasan untuk grafik dashboard admin: tren harian, total periode, dan hari terakhir.
+    pub async fn dashboard_stats(&self) -> Result<Value, AppError> {
+        const DAYS: i64 = 14;
+        let days = self.attendance.daily_summary(DAYS).await?;
+        let staff = self.users.search_staff(&PageQuery::default()).await?.total;
+        let sum = |f: fn(&crate::domain::repositories::DayStat) -> i64| days.iter().map(f).sum::<i64>();
+        Ok(json!({
+            "result": "success",
+            "staff_total": staff,
+            "days": days,
+            "totals": {
+                "hadir": sum(|d| d.hadir),
+                "telat": sum(|d| d.telat),
+                "tidak_hadir": sum(|d| d.tidak_hadir),
+                "libur": sum(|d| d.libur),
+            },
+            "latest": days.last(),
+        }))
+    }
 
-        let mut user_map: HashMap<String, (String, String, String)> = HashMap::new();
-        for u in self.users.list_all().await? {
-            if let Some(id) = u.id {
-                user_map.insert(id.to_hex(), (u.nama, u.jobs, u.departement));
-            }
-        }
+    pub async fn list_attendance(
+        &self,
+        role: i32,
+        user_id: ObjectId,
+        query: &PageQuery,
+    ) -> Result<(Vec<Value>, i64), AppError> {
+        let page = self.attendance.search(query, (role == 3).then_some(user_id)).await?;
 
-        let mut items = Vec::with_capacity(records.len());
-        for r in records {
+        let mut items = Vec::with_capacity(page.items.len());
+        for row in page.items {
+            let AttendanceRow { doc: r, nama, jobs, departement: dept } = row;
             let uid = r.user_id.to_hex();
-            let (nama, jobs, dept) = user_map
-                .get(&uid)
-                .cloned()
-                .unwrap_or_else(|| ("-".into(), "-".into(), "-".into()));
             let photo_url = if r.photo_key.is_empty() {
                 Value::Null
             } else {
@@ -273,7 +288,7 @@ impl AppServices {
                 "location_status": r.location_status,
             }));
         }
-        Ok(items)
+        Ok((items, page.total))
     }
 
     pub async fn run_cron_absent(&self) -> Result<usize, AppError> {
@@ -325,8 +340,7 @@ impl AppServices {
                     distance_m: None,
                     location_status: String::new(),
                 };
-                if self.attendance.insert(doc).await.is_ok() {
-                    let _ = self.users.inc_absen(uid, "absen.tidak_hadir").await;
+                if self.attendance.insert_with_counter(doc, "absen.tidak_hadir").await.is_ok() {
                     marked_absent += 1;
                 }
             }

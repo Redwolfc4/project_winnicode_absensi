@@ -753,24 +753,6 @@ fn paths_tasks_admin_support() -> Value {
                     }
                 }
             },
-            "/api/kelola-admin": {
-                "get": {
-                    "tags": ["Kelola Admin"],
-                    "summary": "Daftar Admin & Sub Admin (khusus Superuser)",
-                    "security": auth_sec,
-                    "responses": {
-                        "200": {
-                            "description": "Daftar admin",
-                            "content": { "application/json": { "example": {
-                                "result": "success",
-                                "admins": [{ "$ref": "#/components/schemas/UserPublic" }]
-                            }}}
-                        },
-                        "401": unauth_resp(),
-                        "403": forbidden_resp("Hanya Admin Superuser yang dapat mengakses fitur ini")
-                    }
-                }
-            },
             "/api/kelola-admin/create-account": {
                 "post": {
                     "tags": ["Kelola Admin"],
@@ -838,35 +820,32 @@ fn paths_tasks_admin_support() -> Value {
                 },
                 "post": {
                     "tags": ["Profil"],
-                    "summary": "Perbarui profil saya",
+                    "summary": "Perbarui profil saya (satu submit multipart/form-data; foto baru hanya tersimpan saat submit ini)",
                     "security": auth_sec,
+                    "requestBody": {
+                        "required": true,
+                        "content": { "multipart/form-data": { "schema": {
+                            "type": "object",
+                            "properties": {
+                                "nama": { "type": "string", "maxLength": 100 },
+                                "nik": { "type": "string", "pattern": "^\\d{16}$", "description": "Kosong atau 16 digit" },
+                                "no_hp": { "type": "string", "pattern": "^\\d{8,15}$", "description": "Kosong atau 8-15 digit" },
+                                "alamat": { "type": "string", "maxLength": 255 },
+                                "asal_sekolah": { "type": "string", "maxLength": 100 },
+                                "image": { "type": "string", "format": "binary", "description": "PNG/JPG/WEBP, maks 2 MB (opsional)" }
+                            }
+                        }}}
+                    },
                     "responses": {
                         "200": {
                             "description": "Profil diperbarui",
                             "content": { "application/json": { "example": {
                                 "result": "success",
-                                "msg": "Profil berhasil diperbarui"
+                                "msg": "Profil berhasil diperbarui",
+                                "url": null
                             }}}
                         },
-                        "401": unauth_resp()
-                    }
-                }
-            },
-            "/api/profiles/upload": {
-                "post": {
-                    "tags": ["Profil"],
-                    "summary": "Upload foto profil ke MinIO (multipart field `image`, maks 2 MB, PNG/JPG/WEBP)",
-                    "security": auth_sec,
-                    "responses": {
-                        "200": {
-                            "description": "Foto berhasil diunggah",
-                            "content": { "application/json": { "example": {
-                                "result": "success",
-                                "url": "http://localhost:9000/absensiku/avatars/5f8c0c8b3b9b5c002f3e93e5/9b1a2c3d.png?X-Amz-Signature=...",
-                                "msg": "Foto profil berhasil diunggah"
-                            }}}
-                        },
-                        "400": err_resp("Penyimpanan belum dikonfigurasi atau file tidak valid", "Penyimpanan foto profil (MinIO) belum dikonfigurasi di environment"),
+                        "400": err_resp("Validasi gagal", "NIK harus 16 digit angka"),
                         "401": unauth_resp()
                     }
                 }
@@ -1000,11 +979,9 @@ mod tests {
             "/api/tasks/edit",
             "/api/tasks/delete",
             "/api/tasks/user/update",
-            "/api/kelola-admin",
             "/api/kelola-admin/create-account",
             "/api/kelola-admin/delete",
             "/api/profiles",
-            "/api/profiles/upload",
             "/api/ask",
             "/api/riwayat-bantuan",
             "/api/update-status-bantuan",

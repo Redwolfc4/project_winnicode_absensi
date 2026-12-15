@@ -16,7 +16,7 @@ export const TaskItemDtoSchema = z.object({
 });
 export type TaskItemDto = z.infer<typeof TaskItemDtoSchema>;
 
-export const TaskListResponseDtoSchema = z.object({ items: z.array(TaskItemDtoSchema) });
+export const TaskListResponseDtoSchema = z.object({ items: z.array(TaskItemDtoSchema), total: z.number().default(0) });
 export type TaskListResponseDto = z.infer<typeof TaskListResponseDtoSchema>;
 
 export const fromTaskItemDto = (dto: TaskItemDto): Task => ({

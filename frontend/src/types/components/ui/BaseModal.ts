@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { ModalAction } from "./table";
 
 export type BaseModalProps = {
   open: boolean;
@@ -25,6 +26,10 @@ export type BaseModalProps = {
   closeOnOutside?: boolean;
   /** Tutup saat tombol Escape (default true). */
   closeOnEscape?: boolean;
+  /** Mode dialog form: terpusat dengan latar gelap, menutup saat klik latar atau Escape. */
+  overlay?: boolean;
+  /** Tombol footer dinamis (label dan jumlah bebas). Diabaikan bila `footer` diisi. */
+  actions?: ModalAction[];
   /** Kembalikan fokus ke pembuka saat ditutup lewat Escape atau tombol tutup (default true). */
   returnFocus?: boolean;
 };

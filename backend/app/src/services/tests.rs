@@ -63,7 +63,9 @@ impl UserRepository for MockUserRepo {
     }
     async fn find_default_admin(&self) -> Result<Option<UserDoc>, AppError> { Ok(None) }
     async fn list_karyawan_magang(&self) -> Result<Vec<UserDoc>, AppError> { Ok(vec![]) }
-    async fn list_admins(&self) -> Result<Vec<UserDoc>, AppError> { Ok(vec![]) }
+    async fn list_departments(&self) -> Result<Vec<String>, AppError> { Ok(vec![]) }
+    async fn search_staff(&self, _: &crate::domain::paging::PageQuery) -> Result<crate::domain::paging::Page<UserDoc>, AppError> { Ok(crate::domain::paging::Page { items: vec![], total: 0 }) }
+    async fn search_all(&self, _: &crate::domain::paging::PageQuery) -> Result<crate::domain::paging::Page<UserDoc>, AppError> { Ok(crate::domain::paging::Page { items: vec![], total: 0 }) }
     async fn list_by_role(&self, _: i32) -> Result<Vec<UserDoc>, AppError> { Ok(vec![]) }
     async fn list_all(&self) -> Result<Vec<UserDoc>, AppError> { Ok(vec![]) }
     async fn insert(&self, _: UserDoc) -> Result<Option<ObjectId>, AppError> { Ok(None) }
@@ -76,10 +78,11 @@ impl UserRepository for MockUserRepo {
 #[async_trait]
 impl AttendanceRepository for MockAttendanceRepo {
     async fn find_latest_by_user(&self, _: ObjectId) -> Result<Option<AbsenDoc>, AppError> { Ok(None) }
-    async fn list_by_user(&self, _: ObjectId) -> Result<Vec<AbsenDoc>, AppError> { Ok(vec![]) }
-    async fn list_all(&self) -> Result<Vec<AbsenDoc>, AppError> { Ok(vec![]) }
+    async fn search(&self, _: &crate::domain::paging::PageQuery, _: Option<ObjectId>) -> Result<crate::domain::paging::Page<crate::domain::repositories::AttendanceRow>, AppError> { Ok(crate::domain::paging::Page { items: vec![], total: 0 }) }
     async fn insert(&self, _: AbsenDoc) -> Result<(), AppError> { Ok(()) }
     async fn update_checkout(&self, _: ObjectId, _: ObjectId, _: &str, _: Bson, _: Document) -> Result<(), AppError> { Ok(()) }
+    async fn daily_summary(&self, _: i64) -> Result<Vec<crate::domain::repositories::DayStat>, AppError> { Ok(vec![]) }
+    async fn insert_with_counter(&self, _: AbsenDoc, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn update_status(&self, _: ObjectId, _: i32) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }
 }
@@ -87,8 +90,7 @@ impl AttendanceRepository for MockAttendanceRepo {
 #[async_trait]
 impl TaskRepository for MockTaskRepo {
     async fn find_by_id(&self, _: ObjectId) -> Result<Option<TaskDoc>, AppError> { Ok(None) }
-    async fn list_by_user_or_email(&self, _: ObjectId, _: &str) -> Result<Vec<TaskDoc>, AppError> { Ok(vec![]) }
-    async fn list_all(&self) -> Result<Vec<TaskDoc>, AppError> { Ok(vec![]) }
+    async fn search(&self, _: &crate::domain::paging::PageQuery, _: Option<(ObjectId, String)>) -> Result<crate::domain::paging::Page<TaskDoc>, AppError> { Ok(crate::domain::paging::Page { items: vec![], total: 0 }) }
     async fn insert(&self, _: TaskDoc) -> Result<(), AppError> { Ok(()) }
     async fn update_fields(&self, _: ObjectId, _: Document) -> Result<(), AppError> { Ok(()) }
     async fn submit_progress(&self, _: ObjectId, _: &str, _: &str) -> Result<(), AppError> { Ok(()) }
@@ -98,7 +100,7 @@ impl TaskRepository for MockTaskRepo {
 #[async_trait]
 impl SupportRepository for MockSupportRepo {
     async fn insert(&self, _: FaqDoc) -> Result<(), AppError> { Ok(()) }
-    async fn list_all(&self) -> Result<Vec<FaqDoc>, AppError> { Ok(vec![]) }
+    async fn search(&self, _: &crate::domain::paging::PageQuery) -> Result<crate::domain::paging::Page<FaqDoc>, AppError> { Ok(crate::domain::paging::Page { items: vec![], total: 0 }) }
     async fn update_status(&self, _: ObjectId, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }
 }

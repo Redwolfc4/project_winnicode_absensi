@@ -35,12 +35,15 @@ export default function BaseModal({
   closeOnOutside = true,
   closeOnEscape = true,
   returnFocus = true,
+  overlay = false,
+  actions,
 }: BaseModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const fallbackTriggerRef = useRef<HTMLElement>(null);
   const trigger = triggerRef ?? fallbackTriggerRef;
 
-  useDismissOnOutside(open && closeOnOutside, panelRef, trigger, onClose);
+  // Mode overlay menutup lewat klik latar (lihat di bawah), bukan lewat listener dokumen.
+  useDismissOnOutside(open && closeOnOutside && !overlay, panelRef, trigger, onClose);
 
   useEffect(() => {
     if (!open || !closeOnEscape) return;
@@ -75,19 +78,55 @@ export default function BaseModal({
     </div>
   ) : null;
 
-  return (
+  const actionButtons = actions?.length ? (
+    <div className="flex flex-wrap justify-end gap-2">
+      {actions.map((a) => (
+        <button
+          key={a.label}
+          type={a.form ? "submit" : "button"}
+          form={a.form}
+          onClick={a.onClick}
+          disabled={a.disabled || a.loading}
+          className={`rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff66c4] disabled:opacity-50 ${
+            a.variant === "danger"
+              ? "bg-rose-600 text-white hover:bg-rose-700"
+              : a.variant === "secondary"
+                ? "border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                : "bg-[#ff66c4] text-white hover:bg-[#fa1fa6]"
+          }`}
+        >
+          {a.label}
+        </button>
+      ))}
+    </div>
+  ) : null;
+  const footerContent = footer ?? actionButtons;
+
+  const panel = (
     <div
       id={id}
       ref={panelRef}
       role="dialog"
-      aria-modal="false"
+      aria-modal={overlay ? "true" : "false"}
       aria-labelledby={title ? titleId : undefined}
       style={style}
-      className={`fixed z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ${className}`}
+      className={`${overlay ? "relative w-full max-w-lg" : "fixed"} z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ${className}`}
     >
       {header ?? defaultHeader}
-      <div className="p-4">{children}</div>
-      {footer && <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">{footer}</div>}
+      <div className={overlay ? "max-h-[70vh] overflow-y-auto p-4" : "p-4"}>{children}</div>
+      {footerContent && <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">{footerContent}</div>}
+    </div>
+  );
+
+  if (!overlay) return panel;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      onMouseDown={(e) => {
+        if (closeOnOutside && e.target === e.currentTarget) onClose();
+      }}
+    >
+      {panel}
     </div>
   );
 }

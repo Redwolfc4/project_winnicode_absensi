@@ -1,41 +1,52 @@
 import { z } from "zod";
-import type { UploadResult } from "../models";
 
-export const UpdateProfileRequestDtoSchema = z.object({
-  nama: z.string().optional(),
-  no_hp: z.string().optional(),
-  alamat: z.string().optional(),
-  asal_sekolah: z.string().optional(),
-  nik: z.string().optional(),
-  photo_profile: z.string().optional(),
+/** Batas dan aturan dicerminkan oleh `domain::profile` di backend (backend tetap sumber kebenaran). */
+export const PROFILE_LIMITS = {
+  nameMax: 100,
+  schoolMax: 100,
+  addressMax: 255,
+  nikLength: 16,
+  phoneMin: 8,
+  phoneMax: 15,
+  photoMaxBytes: 2 * 1024 * 1024,
+} as const;
+
+export const PHOTO_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+
+/** Teks bebas: di-trim, dibatasi panjangnya, tanpa karakter kontrol (kecuali baris baru) dan tanpa < >. */
+const plainText = (label: string, max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${label} maksimal ${max} karakter`)
+    .refine((v) => !/[\u0000-\u0009\u000B-\u001F\u007F<>]/.test(v), `${label} mengandung karakter yang tidak diizinkan`);
+
+export const ProfileFormSchema = z.object({
+  name: plainText("Nama", PROFILE_LIMITS.nameMax).min(1, "Nama wajib diisi"),
+  nik: z.string().trim().regex(/^(\d{16})?$/, "NIK harus 16 digit angka"),
+  phone: z
+    .string()
+    .trim()
+    .regex(new RegExp(`^(\\d{${PROFILE_LIMITS.phoneMin},${PROFILE_LIMITS.phoneMax}})?$`), `No. HP harus ${PROFILE_LIMITS.phoneMin}-${PROFILE_LIMITS.phoneMax} digit angka`),
+  school: plainText("Asal sekolah / univ", PROFILE_LIMITS.schoolMax),
+  address: plainText("Alamat", PROFILE_LIMITS.addressMax),
 });
-export type UpdateProfileRequestDto = z.infer<typeof UpdateProfileRequestDtoSchema>;
+export type ProfileForm = z.infer<typeof ProfileFormSchema>;
 
-export interface UpdateProfileForm {
-  name: string;
-  phone: string;
-  address: string;
-  school: string;
-  nik: string;
-  photoUrl: string;
-}
+/** Foto profil: tipe dan ukuran dicek sebelum dikirim (server memeriksa ulang dari isi file). */
+export const ProfilePhotoSchema = z
+  .instanceof(File)
+  .refine((f) => (PHOTO_MIME_TYPES as readonly string[]).includes(f.type), "Format foto harus PNG, JPG, atau WEBP")
+  .refine((f) => f.size > 0 && f.size <= PROFILE_LIMITS.photoMaxBytes, "Ukuran foto maksimal 2 MB");
 
-export const toUpdateProfileRequest = (form: UpdateProfileForm): UpdateProfileRequestDto => ({
-  nama: form.name,
-  no_hp: form.phone,
-  alamat: form.address,
-  asal_sekolah: form.school,
-  nik: form.nik,
-  photo_profile: form.photoUrl,
-});
-
-export const UploadPhotoResponseDtoSchema = z.object({
-  url: z.string(),
-  msg: z.string(),
-});
-export type UploadPhotoResponseDto = z.infer<typeof UploadPhotoResponseDtoSchema>;
-
-export const fromUploadPhotoResponse = (dto: UploadPhotoResponseDto): UploadResult => ({
-  url: dto.url,
-  message: dto.msg,
-});
+/** Satu body multipart untuk satu kali submit: teks dan (opsional) foto baru. */
+export const toUpdateProfileFormData = (form: ProfileForm, photo: File | null): FormData => {
+  const body = new FormData();
+  body.append("nama", form.name);
+  body.append("nik", form.nik);
+  body.append("no_hp", form.phone);
+  body.append("alamat", form.address);
+  body.append("asal_sekolah", form.school);
+  if (photo) body.append("image", photo);
+  return body;
+};

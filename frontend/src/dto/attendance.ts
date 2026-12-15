@@ -25,6 +25,7 @@ export type AttendanceItemDto = z.infer<typeof AttendanceItemDtoSchema>;
 
 export const AttendanceListResponseDtoSchema = z.object({
   items: z.array(AttendanceItemDtoSchema),
+  total: z.number().default(0),
 });
 export type AttendanceListResponseDto = z.infer<typeof AttendanceListResponseDtoSchema>;
 

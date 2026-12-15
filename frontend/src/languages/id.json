@@ -32,7 +32,9 @@
     "profile": "Profil Saya",
     "changePassword": "Ubah Password",
     "manageAdmins": "Kelola Admin",
-    "supportHistory": "Riwayat Bantuan"
+    "supportHistory": "Riwayat Bantuan",
+    "settings": "Pengaturan",
+    "manageUsers": "Kelola Pengguna"
   },
   "landing": {
     "headerCta": "Masuk / Daftar",
@@ -302,7 +304,22 @@
     "userDeleted": "User dihapus",
     "startPlaceholder": "Mulai Kerja",
     "endPlaceholder": "Akhir Kerja",
-    "faceNotEnrolled": "Wajah belum didaftarkan — daftarkan dulu di Profil agar bisa absen terverifikasi."
+    "faceNotEnrolled": "Wajah belum didaftarkan — daftarkan dulu di Profil agar bisa absen terverifikasi.",
+    "charts": {
+      "statsTitle": "Statistik Kehadiran",
+      "trendTitle": "Tren 14 hari terakhir",
+      "compositionTitle": "Komposisi periode",
+      "live": "Langsung",
+      "reconnecting": "Menyambung ulang…",
+      "staffTotal": "Total peserta",
+      "noData": "Belum ada data kehadiran",
+      "hidden": "Sembunyikan/tampilkan",
+      "hadir": "Hadir",
+      "telat": "Telat",
+      "tidak_hadir": "Tidak Hadir",
+      "libur": "Libur",
+      "today": "Terakhir"
+    }
   },
   "attendance": {
     "title": "Riwayat Kehadiran",
@@ -358,7 +375,11 @@
     "faceRegistered": "Wajah sudah terdaftar dan akan diverifikasi setiap absen.",
     "faceNotRegistered": "Wajah belum didaftarkan.",
     "enrollFace": "Daftarkan Wajah",
-    "reenrollFace": "Perbarui Wajah"
+    "reenrollFace": "Perbarui Wajah",
+    "cropTitle": "Sesuaikan Foto Profil",
+    "cropHint": "Seret gambar untuk menggeser, gunakan slider atau scroll untuk zoom. Hasil mengikuti bingkai bulat foto profil.",
+    "cropZoom": "Zoom",
+    "cropApply": "Pakai Foto Ini"
   },
   "changePassword": {
     "title": "Ubah Password",
@@ -414,5 +435,34 @@
     "grantCamera": "Izinkan akses kamera untuk melanjutkan",
     "loadingModel": "Memuat model wajah…",
     "consent": "Saya menyetujui wajah saya direkam sebagai template verifikasi absensi"
+  },
+  "table": {
+    "searchPlaceholder": "Cari...",
+    "searchLabel": "Cari data",
+    "filterAll": "Semua",
+    "filterSearchPlaceholder": "Cari opsi...",
+    "noOptions": "Tidak ada opsi",
+    "loading": "Memuat data...",
+    "empty": "Tidak ada data",
+    "loadFailed": "Gagal memuat data",
+    "showing": "Menampilkan {from}-{to} dari {total} data",
+    "entriesPerPage": "Data per halaman",
+    "first": "Halaman pertama",
+    "prev": "Sebelumnya",
+    "next": "Berikutnya",
+    "last": "Halaman terakhir",
+    "page": "Halaman {page}",
+    "actions": "Aksi",
+    "openActions": "Buka menu aksi",
+    "sortBy": "Urutkan berdasarkan {column}",
+    "confirmDeleteTitle": "Hapus data?",
+    "confirmDeleteBody": "Tindakan ini tidak bisa dibatalkan.",
+    "status": "Status",
+    "ticket": "Tiket",
+    "message": "Pesan",
+    "date": "Tanggal",
+    "add": "Tambah",
+    "filterRole": "Peran",
+    "filterDepartment": "Departemen"
   }
 }

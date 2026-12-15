@@ -1,9 +1,15 @@
-use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    response::IntoResponse,
+    Json,
+};
 use serde::Deserialize;
 use serde_json::json;
+use std::collections::HashMap;
 
 use crate::{
-    domain::models::TaskDoc,
+    domain::{models::TaskDoc, paging::PageQuery},
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
     services::language::{canonical_job, canonical_task_status},
@@ -50,12 +56,17 @@ pub struct UserSubmitTaskReq {
 pub async fn list_tasks(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
     let oid = parse_object_id(&claims.user_id, "User ID")?;
-    let items = state.services.list_tasks(claims.role, oid).await?;
+    let query = PageQuery::from_params(&params, &["status"]);
+    let (items, total) = state.services.list_tasks(claims.role, oid, &query).await?;
     Ok((
         StatusCode::OK,
-        Json(json!({ "result": "success", "items": items })),
+        Json(json!({
+            "result": "success", "items": items,
+            "total": total, "page": query.page, "per_page": query.per_page
+        })),
     ))
 }
 

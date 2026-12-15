@@ -2,9 +2,31 @@ use async_trait::async_trait;
 use bson::{oid::ObjectId, Bson, Document};
 
 use crate::{
-    domain::models::{AbsenDoc, FaqDoc, ResetDoc, SessionDoc, TaskDoc, UserDoc},
+    domain::{
+        models::{AbsenDoc, FaqDoc, ResetDoc, SessionDoc, TaskDoc, UserDoc},
+        paging::{Page, PageQuery},
+    },
     error::AppError,
 };
+
+/// Rekap absen satu tanggal (untuk grafik dashboard).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct DayStat {
+    pub date: String,
+    pub hadir: i64,
+    pub telat: i64,
+    pub tidak_hadir: i64,
+    pub libur: i64,
+}
+
+/// Catatan absen + data pemilik (hasil join), siap ditampilkan di daftar.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AttendanceRow {
+    pub doc: AbsenDoc,
+    pub nama: String,
+    pub jobs: String,
+    pub departement: String,
+}
 
 #[async_trait]
 pub trait UserRepository: Send + Sync {
@@ -17,7 +39,13 @@ pub trait UserRepository: Send + Sync {
     ) -> Result<Option<UserDoc>, AppError>;
     async fn find_default_admin(&self) -> Result<Option<UserDoc>, AppError>;
     async fn list_karyawan_magang(&self) -> Result<Vec<UserDoc>, AppError>;
-    async fn list_admins(&self) -> Result<Vec<UserDoc>, AppError>;
+    /// Peserta magang dan karyawan, dengan search/filter/sort/paginasi di database.
+    /// Daftar departemen unik (untuk opsi filter dropdown).
+    async fn list_departments(&self) -> Result<Vec<String>, AppError>;
+    async fn search_staff(&self, query: &PageQuery) -> Result<Page<UserDoc>, AppError>;
+    /// Admin dan Sub Admin, dengan search/filter/sort/paginasi di database.
+    /// Semua akun (termasuk Admin/Sub Admin); hanya untuk Superuser.
+    async fn search_all(&self, query: &PageQuery) -> Result<Page<UserDoc>, AppError>;
     async fn list_by_role(&self, role: i32) -> Result<Vec<UserDoc>, AppError>;
     async fn list_all(&self) -> Result<Vec<UserDoc>, AppError>;
     async fn insert(&self, user: UserDoc) -> Result<Option<ObjectId>, AppError>;
@@ -34,9 +62,19 @@ pub trait UserRepository: Send + Sync {
 #[async_trait]
 pub trait AttendanceRepository: Send + Sync {
     async fn find_latest_by_user(&self, user_id: ObjectId) -> Result<Option<AbsenDoc>, AppError>;
-    async fn list_by_user(&self, user_id: ObjectId) -> Result<Vec<AbsenDoc>, AppError>;
-    async fn list_all(&self) -> Result<Vec<AbsenDoc>, AppError>;
+    /// Rekap jumlah absen per tanggal untuk `days` tanggal terakhir yang punya catatan (lama → baru).
+    async fn daily_summary(&self, days: i64) -> Result<Vec<DayStat>, AppError>;
+    /// `only_user` membatasi ke riwayat satu akun (peserta); `None` = semua (admin).
+    /// Mengembalikan baris absen beserta nama, jabatan, dan departemen pemiliknya.
+    async fn search(
+        &self,
+        query: &PageQuery,
+        only_user: Option<ObjectId>,
+    ) -> Result<Page<AttendanceRow>, AppError>;
     async fn insert(&self, doc: AbsenDoc) -> Result<(), AppError>;
+    /// Menyimpan catatan absen DAN menaikkan counter user (`absen.hadir`, `absen.telat`, ...)
+    /// dalam satu transaksi: keduanya tersimpan atau keduanya batal.
+    async fn insert_with_counter(&self, doc: AbsenDoc, counter: &str) -> Result<(), AppError>;
     async fn update_checkout(
         &self,
         id: ObjectId,
@@ -52,12 +90,12 @@ pub trait AttendanceRepository: Send + Sync {
 #[async_trait]
 pub trait TaskRepository: Send + Sync {
     async fn find_by_id(&self, id: ObjectId) -> Result<Option<TaskDoc>, AppError>;
-    async fn list_by_user_or_email(
+    /// `only_for` = (id, email) penerima untuk peserta; `None` = semua tugas (admin).
+    async fn search(
         &self,
-        user_id: ObjectId,
-        email: &str,
-    ) -> Result<Vec<TaskDoc>, AppError>;
-    async fn list_all(&self) -> Result<Vec<TaskDoc>, AppError>;
+        query: &PageQuery,
+        only_for: Option<(ObjectId, String)>,
+    ) -> Result<Page<TaskDoc>, AppError>;
     async fn insert(&self, task: TaskDoc) -> Result<(), AppError>;
     async fn update_fields(&self, id: ObjectId, fields: Document) -> Result<(), AppError>;
     async fn submit_progress(
@@ -72,7 +110,7 @@ pub trait TaskRepository: Send + Sync {
 #[async_trait]
 pub trait SupportRepository: Send + Sync {
     async fn insert(&self, faq: FaqDoc) -> Result<(), AppError>;
-    async fn list_all(&self) -> Result<Vec<FaqDoc>, AppError>;
+    async fn search(&self, query: &PageQuery) -> Result<Page<FaqDoc>, AppError>;
     async fn update_status(&self, id: ObjectId, status: &str) -> Result<(), AppError>;
     async fn delete_by_id(&self, id: ObjectId) -> Result<(), AppError>;
 }

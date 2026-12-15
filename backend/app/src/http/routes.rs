@@ -1,4 +1,5 @@
 use axum::{
+    extract::DefaultBodyLimit,
     http::{header, HeaderValue, Method},
     middleware,
     routing::{get, post},
@@ -66,6 +67,9 @@ pub fn build_routes(state: AppState) -> Router {
         .route("/api/auth/forget/otp", post(auth::forget_password_otp))
         // Dashboard & Attendance
         .route("/api/dashboard", get(dashboard::get_dashboard))
+        .route("/api/dashboard/stats", get(dashboard::get_stats))
+        .route("/api/dashboard/departments", get(dashboard::get_departments))
+        .route("/api/dashboard/ws", get(dashboard::stats_socket))
         .route("/api/dashboard/absen", post(dashboard::post_absen))
         .route("/api/dashboard/admin/add", post(dashboard::admin_add_user))
         .route("/api/dashboard/admin/edit", post(dashboard::admin_edit_user))
@@ -91,15 +95,16 @@ pub fn build_routes(state: AppState) -> Router {
         .route("/api/tasks/delete", post(tasks::delete_task))
         .route("/api/tasks/user/update", post(tasks::user_submit_task))
         // Admin Management
-        .route("/api/kelola-admin", get(admin::list_admins))
         .route("/api/kelola-admin/create-account", post(admin::create_admin))
         .route("/api/kelola-admin/delete", post(admin::delete_admin))
         // Profiles
         .route(
             "/api/profiles",
-            get(profiles::get_profile).post(profiles::update_profile),
+            // Foto maks 2 MB + field teks; batas bawaan axum (2 MB) akan memotong foto yang sah.
+            get(profiles::get_profile)
+                .post(profiles::update_profile)
+                .layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
-        .route("/api/profiles/upload", post(profiles::upload_photo))
         .route("/api/profiles/face", post(profiles::enroll_face))
         // Support / FAQ
         .route("/api/ask", post(support::ask))

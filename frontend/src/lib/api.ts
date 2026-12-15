@@ -1,7 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import type { AttendanceRecord, SupportTicket, Task, User } from "../models";
-import { AdminListResponseDtoSchema, fromAdminListResponse } from "../dto/admins";
 import {
   AttendanceListResponseDtoSchema,
   fromAttendanceListResponse,
@@ -76,48 +74,29 @@ export const useMeQuery = () =>
       fromMeResponse(await apiFetch("/api/auth/me", {}, MeResponseDtoSchema)),
   });
 
-export const useDashboardQuery = () =>
-  useQuery({
-    queryKey: ["dashboard"],
-    queryFn: async () =>
-      fromDashboardResponse(
-        await apiFetch("/api/dashboard", {}, DashboardResponseDtoSchema),
-      ),
-  });
+/** Daftar server-side: `qs` berisi q/filter/sort/page/per_page (lihat `useServerTable`). */
+const listPath = (path: string, qs: string) => (qs ? `${path}?${qs}` : path);
 
-export const useAttendanceQuery = () =>
-  useQuery({
-    queryKey: ["attendance"],
-    queryFn: async (): Promise<AttendanceRecord[]> =>
-      fromAttendanceListResponse(
-        await apiFetch("/api/riwayat-kehadiran", {}, AttendanceListResponseDtoSchema),
-      ),
-  });
+export const fetchDashboard = async (qs = "") =>
+  fromDashboardResponse(await apiFetch(listPath("/api/dashboard", qs), {}, DashboardResponseDtoSchema));
 
-export const useTasksQuery = () =>
-  useQuery({
-    queryKey: ["tasks"],
-    queryFn: async (): Promise<Task[]> =>
-      fromTaskListResponse(await apiFetch("/api/tasks", {}, TaskListResponseDtoSchema)),
-  });
+export const fetchAttendance = async (qs = "") => {
+  const dto = await apiFetch(listPath("/api/riwayat-kehadiran", qs), {}, AttendanceListResponseDtoSchema);
+  return { items: fromAttendanceListResponse(dto), total: dto.total };
+};
 
-export const useAdminsQuery = () =>
-  useQuery({
-    queryKey: ["admins"],
-    queryFn: async (): Promise<User[]> =>
-      fromAdminListResponse(
-        await apiFetch("/api/kelola-admin", {}, AdminListResponseDtoSchema),
-      ),
-  });
+export const fetchDepartments = async (): Promise<string[]> =>
+  (await apiFetch("/api/dashboard/departments", {}, z.object({ items: z.array(z.string()) }))).items;
 
-export const useSupportTicketsQuery = () =>
-  useQuery({
-    queryKey: ["support-tickets"],
-    queryFn: async (): Promise<SupportTicket[]> =>
-      fromSupportListResponse(
-        await apiFetch("/api/riwayat-bantuan", {}, SupportListResponseDtoSchema),
-      ),
-  });
+export const fetchTasks = async (qs = "") => {
+  const dto = await apiFetch(listPath("/api/tasks", qs), {}, TaskListResponseDtoSchema);
+  return { items: fromTaskListResponse(dto), total: dto.total };
+};
+
+export const fetchSupportTickets = async (qs = "") => {
+  const dto = await apiFetch(listPath("/api/riwayat-bantuan", qs), {}, SupportListResponseDtoSchema);
+  return { items: fromSupportListResponse(dto), total: dto.total };
+};
 
 export const useProfileQuery = () =>
   useQuery({

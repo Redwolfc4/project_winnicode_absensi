@@ -1,11 +1,20 @@
 use crate::absensi_core::{hash_password, validate_password_policy};
-use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    response::IntoResponse,
+    Json,
+};
+use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
     data::constants::DEFAULT_AVATAR_URL,
-    domain::models::{AbsenCounts, UserDoc},
+    domain::{
+        models::{AbsenCounts, UserDoc},
+        paging::PageQuery,
+    },
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
     services::{language::canonical_job, rbac as svc},
@@ -30,22 +39,6 @@ fn default_sub_admin() -> String {
 #[derive(Debug, Deserialize)]
 pub struct DeleteAdminReq {
     pub id: String,
-}
-
-pub async fn list_admins(
-    State(state): State<AppState>,
-    auth: AuthUser,
-) -> Result<impl IntoResponse, AppError> {
-    auth.require_superuser()?;
-    let docs = state.services.users.list_admins().await?;
-    let mut list = Vec::with_capacity(docs.len());
-    for doc in docs {
-        list.push(state.services.to_public_user(doc).await);
-    }
-    Ok((
-        StatusCode::OK,
-        Json(json!({ "result": "success", "admins": list })),
-    ))
 }
 
 pub async fn create_admin(

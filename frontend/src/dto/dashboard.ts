@@ -12,6 +12,8 @@ export const DashboardResponseDtoSchema = z.object({
     .optional(),
   karyawan_magang: z.array(UserDtoSchema).optional(),
   total: z.number().optional(),
+  page: z.number().optional(),
+  per_page: z.number().optional(),
 });
 export type DashboardResponseDto = z.infer<typeof DashboardResponseDtoSchema>;
 

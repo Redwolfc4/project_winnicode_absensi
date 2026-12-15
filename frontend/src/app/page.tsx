@@ -16,7 +16,7 @@ import {
   StepsSection,
 } from "../components/landing/LandingSections";
 import SupportChatBubble from "../components/SupportChatBubble";
-import LanguageSelect from "../components/landing/LanguageSelect";
+import LanguageSelect from "../components/ui/LanguageSelect";
 import { useLanguage } from "../lib/useLanguage";
 import { useAppStore } from "../store/useAppStore";
 

@@ -1,0 +1,93 @@
+// Ikon navigasi (gaya Lucide, stroke SVG inline) per modul backend —
+// nama ikon didaftarkan berdampingan dengan `module` di NavItem.
+export type NavIconName =
+  | "dashboard"
+  | "calendar-check"
+  | "list-checks"
+  | "user"
+  | "key-round"
+  | "users"
+  | "shield-check"
+  | "life-buoy"
+  | "settings";
+
+const PATHS: Record<NavIconName, React.ReactNode> = {
+  dashboard: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+    </>
+  ),
+  "calendar-check": (
+    <>
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+      <path d="m9 16 2 2 4-4" />
+    </>
+  ),
+  "list-checks": (
+    <>
+      <path d="m3 17 2 2 4-4" />
+      <path d="m3 7 2 2 4-4" />
+      <path d="M13 6h8M13 12h8M13 18h8" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 4.5-6 8-6s8 2 8 6" />
+    </>
+  ),
+  "key-round": (
+    <>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m10.8 12.2 9.7-9.7" />
+      <path d="m16.5 5.5 3 3M20.5 1.5l-1.5 5" />
+    </>
+  ),
+  "shield-check": (
+    <>
+      <path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10" />
+      <path d="m9 11.5 2 2 4-4" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2 21c0-3.5 3.5-5.5 7-5.5s7 2 7 5.5" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15.8c2.3.6 4 2.3 4 5.2" />
+    </>
+  ),
+  "life-buoy": (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="4" />
+      <path d="m4.9 4.9 4.3 4.3M14.8 14.8l4.3 4.3M14.8 9.2l4.3-4.3M4.9 19.1l4.3-4.3" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" />
+    </>
+  ),
+};
+
+export default function NavIcon({ name, className = "h-[18px] w-[18px]" }: { name: NavIconName; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}

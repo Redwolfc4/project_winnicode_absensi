@@ -12,12 +12,14 @@ use sqlx::{postgres::PgRow, PgPool, Postgres, QueryBuilder, Row};
 use crate::{
     domain::{
         models::{AbsenCounts, AbsenDoc, FaqDoc, ResetDoc, SessionDoc, TaskDoc, UserDoc},
+        paging::{Page, PageQuery},
         repositories::{
-            AttendanceRepository, ResetRepository, SessionRepository, SupportRepository,
-            TaskRepository, UserRepository,
+            AttendanceRepository, AttendanceRow, DayStat, ResetRepository, SessionRepository,
+            SupportRepository, TaskRepository, UserRepository,
         },
     },
     error::AppError,
+    repositories::paging::{fetch_page, ListSpec},
 };
 
 // ---------- Helper umum ----------
@@ -247,6 +249,19 @@ fn users_from_rows(rows: Vec<PgRow>) -> Result<Vec<UserDoc>, AppError> {
     rows.iter().map(user_from_row).collect()
 }
 
+/// UPDATE counter absen pada tabel users. Nama kolom dipilih dari daftar tetap, bukan dari input.
+fn counter_sql(field: &str) -> Result<&'static str, AppError> {
+    Ok(match field {
+        "absen.hadir" | "hadir" => "UPDATE users SET absen_hadir = absen_hadir + 1 WHERE id = $1",
+        "absen.telat" | "telat" => "UPDATE users SET absen_telat = absen_telat + 1 WHERE id = $1",
+        "absen.tidak_hadir" | "tidak_hadir" => {
+            "UPDATE users SET absen_tidak_hadir = absen_tidak_hadir + 1 WHERE id = $1"
+        }
+        "absen.libur" | "libur" => "UPDATE users SET absen_libur = absen_libur + 1 WHERE id = $1",
+        other => return Err(AppError::internal(format!("counter absen tidak dikenal: {other}"))),
+    })
+}
+
 #[derive(Clone)]
 pub struct PgUserRepo {
     pool: PgPool,
@@ -351,15 +366,19 @@ impl UserRepository for PgUserRepo {
         users_from_rows(rows)
     }
 
-    async fn list_admins(&self) -> Result<Vec<UserDoc>, AppError> {
-        let rows = sqlx::query(concat!(
-            "SELECT ",
-            user_cols!(),
-            " FROM users WHERE jobs IN ('Admin', 'Sub Admin') ORDER BY id DESC"
-        ))
-        .fetch_all(&self.pool)
-        .await?;
-        users_from_rows(rows)
+    async fn list_departments(&self) -> Result<Vec<String>, AppError> {
+        let rows = sqlx::query("SELECT DISTINCT departement FROM users WHERE departement <> '' ORDER BY 1")
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.iter().map(|r| r.get("departement")).collect())
+    }
+
+    async fn search_staff(&self, query: &PageQuery) -> Result<Page<UserDoc>, AppError> {
+        fetch_page(&self.pool, &STAFF_LIST, query, &|_| {}, user_from_row).await
+    }
+
+    async fn search_all(&self, query: &PageQuery) -> Result<Page<UserDoc>, AppError> {
+        fetch_page(&self.pool, &ALL_LIST, query, &|_| {}, user_from_row).await
     }
 
     async fn list_by_role(&self, role: i32) -> Result<Vec<UserDoc>, AppError> {
@@ -415,16 +434,7 @@ impl UserRepository for PgUserRepo {
 
     async fn inc_absen(&self, id: ObjectId, field: &str) -> Result<(), AppError> {
         // Atomik di database; nama kolom dipilih dari daftar tetap, bukan dari input.
-        let sql: &'static str = match field {
-            "absen.hadir" | "hadir" => "UPDATE users SET absen_hadir = absen_hadir + 1 WHERE id = $1",
-            "absen.telat" | "telat" => "UPDATE users SET absen_telat = absen_telat + 1 WHERE id = $1",
-            "absen.tidak_hadir" | "tidak_hadir" => {
-                "UPDATE users SET absen_tidak_hadir = absen_tidak_hadir + 1 WHERE id = $1"
-            }
-            "absen.libur" | "libur" => "UPDATE users SET absen_libur = absen_libur + 1 WHERE id = $1",
-            other => return Err(AppError::internal(format!("counter absen tidak dikenal: {other}"))),
-        };
-        sqlx::query(sql).bind(id.to_hex()).execute(&self.pool).await?;
+        sqlx::query(counter_sql(field)?).bind(id.to_hex()).execute(&self.pool).await?;
         Ok(())
     }
 
@@ -497,27 +507,35 @@ impl PgAttendanceRepo {
     }
 
     async fn insert_row(&self, doc: &AbsenDoc, sql: &'static str) -> Result<u64, sqlx::Error> {
-        let id = doc.id.unwrap_or_else(ObjectId::new);
-        Ok(sqlx::query(sql)
-            .bind(id.to_hex())
-            .bind(doc.user_id.to_hex())
-            .bind(bson_to_json(&doc.status_hadir))
-            .bind(&doc.waktu_hadir)
-            .bind(&doc.waktu_keluar)
-            .bind(bson_to_json(&doc.ket_keluar))
-            .bind(&doc.tanggal_hadir)
-            .bind(&doc.photo_key)
-            .bind(doc.face_score)
-            .bind(doc.face_verified)
-            .bind(doc.latitude)
-            .bind(doc.longitude)
-            .bind(doc.accuracy_m)
-            .bind(doc.distance_m)
-            .bind(&doc.location_status)
-            .execute(&self.pool)
-            .await?
-            .rows_affected())
+        insert_absen_row(&self.pool, doc, sql).await
     }
+}
+
+async fn insert_absen_row<'e, E: sqlx::PgExecutor<'e>>(
+    executor: E,
+    doc: &AbsenDoc,
+    sql: &'static str,
+) -> Result<u64, sqlx::Error> {
+    let id = doc.id.unwrap_or_else(ObjectId::new);
+    Ok(sqlx::query(sql)
+        .bind(id.to_hex())
+        .bind(doc.user_id.to_hex())
+        .bind(bson_to_json(&doc.status_hadir))
+        .bind(&doc.waktu_hadir)
+        .bind(&doc.waktu_keluar)
+        .bind(bson_to_json(&doc.ket_keluar))
+        .bind(&doc.tanggal_hadir)
+        .bind(&doc.photo_key)
+        .bind(doc.face_score)
+        .bind(doc.face_verified)
+        .bind(doc.latitude)
+        .bind(doc.longitude)
+        .bind(doc.accuracy_m)
+        .bind(doc.distance_m)
+        .bind(&doc.location_status)
+        .execute(executor)
+        .await?
+        .rows_affected())
 }
 
 #[async_trait]
@@ -534,23 +552,24 @@ impl AttendanceRepository for PgAttendanceRepo {
         row.as_ref().map(absen_from_row).transpose()
     }
 
-    async fn list_by_user(&self, user_id: ObjectId) -> Result<Vec<AbsenDoc>, AppError> {
-        let rows = sqlx::query(concat!(
-            "SELECT ",
-            absen_cols!(),
-            " FROM absen_magang WHERE user_id = $1 ORDER BY id DESC"
-        ))
-        .bind(user_id.to_hex())
-        .fetch_all(&self.pool)
-        .await?;
-        absen_from_rows(rows)
-    }
-
-    async fn list_all(&self) -> Result<Vec<AbsenDoc>, AppError> {
-        let rows = sqlx::query(concat!("SELECT ", absen_cols!(), " FROM absen_magang ORDER BY id DESC"))
-            .fetch_all(&self.pool)
-            .await?;
-        absen_from_rows(rows)
+    async fn search(
+        &self,
+        query: &PageQuery,
+        only_user: Option<ObjectId>,
+    ) -> Result<Page<AttendanceRow>, AppError> {
+        let owner = only_user.map(|id| id.to_hex());
+        fetch_page(
+            &self.pool,
+            &ATTENDANCE_LIST,
+            query,
+            &|qb| {
+                if let Some(id) = &owner {
+                    qb.push(" AND a.user_id = ").push_bind(id.clone());
+                }
+            },
+            attendance_row_from_row,
+        )
+        .await
     }
 
     async fn insert(&self, doc: AbsenDoc) -> Result<(), AppError> {
@@ -561,6 +580,50 @@ impl AttendanceRepository for PgAttendanceRepo {
             )),
             Err(err) => Err(err.into()),
         }
+    }
+
+    async fn daily_summary(&self, days: i64) -> Result<Vec<DayStat>, AppError> {
+        // tanggal_hadir berupa teks Indonesia, jadi "terbaru" = id terbesar (id naik sesuai waktu).
+        let rows = sqlx::query(
+            "SELECT tanggal_hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '1') AS hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '2') AS telat, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '3') AS tidak_hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '4') AS libur \
+             FROM absen_magang GROUP BY tanggal_hadir ORDER BY MAX(id) DESC LIMIT $1",
+        )
+        .bind(days.clamp(1, 60))
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out: Vec<DayStat> = rows
+            .iter()
+            .map(|r| DayStat {
+                date: r.get("tanggal_hadir"),
+                hadir: r.get("hadir"),
+                telat: r.get("telat"),
+                tidak_hadir: r.get("tidak_hadir"),
+                libur: r.get("libur"),
+            })
+            .collect();
+        out.reverse();
+        Ok(out)
+    }
+
+    async fn insert_with_counter(&self, doc: AbsenDoc, counter: &str) -> Result<(), AppError> {
+        let counter_sql = counter_sql(counter)?;
+        let user_id = doc.user_id.to_hex();
+        // Satu transaksi: catatan absen dan counter di users commit bersama atau batal bersama.
+        let mut tx = self.pool.begin().await?;
+        match insert_absen_row(&mut *tx, &doc, absen_insert!("")).await {
+            Ok(_) => {}
+            Err(err) if is_unique_violation(&err) => {
+                return Err(AppError::bad_request("Anda sudah tercatat absen pada hari ini"));
+            }
+            Err(err) => return Err(err.into()),
+        }
+        sqlx::query(counter_sql).bind(user_id).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn update_checkout(
@@ -684,28 +747,25 @@ impl TaskRepository for PgTaskRepo {
         row.as_ref().map(task_from_row).transpose()
     }
 
-    async fn list_by_user_or_email(
+    async fn search(
         &self,
-        user_id: ObjectId,
-        email: &str,
-    ) -> Result<Vec<TaskDoc>, AppError> {
-        let rows = sqlx::query(concat!(
-            "SELECT ",
-            task_cols!(),
-            " FROM tasks WHERE user_id = $1 OR email = $2 ORDER BY id DESC"
-        ))
-        .bind(user_id.to_hex())
-        .bind(email)
-        .fetch_all(&self.pool)
-        .await?;
-        rows.iter().map(task_from_row).collect()
-    }
-
-    async fn list_all(&self) -> Result<Vec<TaskDoc>, AppError> {
-        let rows = sqlx::query(concat!("SELECT ", task_cols!(), " FROM tasks ORDER BY id DESC"))
-            .fetch_all(&self.pool)
-            .await?;
-        rows.iter().map(task_from_row).collect()
+        query: &PageQuery,
+        only_for: Option<(ObjectId, String)>,
+    ) -> Result<Page<TaskDoc>, AppError> {
+        let scope = only_for.map(|(id, email)| (id.to_hex(), email));
+        fetch_page(
+            &self.pool,
+            &TASK_LIST,
+            query,
+            &|qb| {
+                if let Some((id, email)) = &scope {
+                    qb.push(" AND (user_id = ").push_bind(id.clone());
+                    qb.push(" OR email = ").push_bind(email.clone()).push(")");
+                }
+            },
+            task_from_row,
+        )
+        .await
     }
 
     async fn insert(&self, task: TaskDoc) -> Result<(), AppError> {
@@ -812,13 +872,8 @@ impl SupportRepository for PgSupportRepo {
         Ok(())
     }
 
-    async fn list_all(&self) -> Result<Vec<FaqDoc>, AppError> {
-        let rows = sqlx::query(
-            "SELECT id, no_ticket, name, email, message, status, created_at FROM faq ORDER BY id DESC",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        rows.iter().map(faq_from_row).collect()
+    async fn search(&self, query: &PageQuery) -> Result<Page<FaqDoc>, AppError> {
+        fetch_page(&self.pool, &FAQ_LIST, query, &|_| {}, faq_from_row).await
     }
 
     async fn update_status(&self, id: ObjectId, status: &str) -> Result<(), AppError> {
@@ -837,6 +892,91 @@ impl SupportRepository for PgSupportRepo {
             .await?;
         Ok(())
     }
+}
+
+// ---------- Spesifikasi daftar server-side (whitelist kolom untuk search/sort/filter) ----------
+
+const USER_COLUMNS_SQL: &str = user_cols!();
+const USER_SORT: &[(&str, &str)] = &[
+    ("name", "nama"),
+    ("email", "email"),
+    ("jobs", "jobs"),
+    ("department", "departement"),
+    ("present", "absen_hadir"),
+    ("late", "absen_telat"),
+    ("absent", "absen_tidak_hadir"),
+];
+const USER_FILTERS: &[(&str, &str)] = &[("jobs", "jobs"), ("department", "departement")];
+const USER_SEARCH: &[&str] = &["nama", "email", "departement", "jobs"];
+
+const STAFF_LIST: ListSpec = ListSpec {
+    from: "FROM users",
+    base: "jobs IN ('Magang', 'Karyawan')",
+    columns: USER_COLUMNS_SQL,
+    search: USER_SEARCH,
+    sort: USER_SORT,
+    filters: USER_FILTERS,
+    tie_breaker: "id DESC",
+};
+
+const ALL_LIST: ListSpec = ListSpec {
+    from: "FROM users",
+    base: "TRUE",
+    columns: USER_COLUMNS_SQL,
+    search: USER_SEARCH,
+    sort: USER_SORT,
+    filters: USER_FILTERS,
+    tie_breaker: "id DESC",
+};
+
+const ATTENDANCE_LIST: ListSpec = ListSpec {
+    from: "FROM absen_magang a LEFT JOIN users u ON u.id = a.user_id",
+    base: "TRUE",
+    columns: "a.id, a.user_id, a.status_hadir, a.waktu_hadir, a.waktu_keluar, a.ket_keluar, \
+              a.tanggal_hadir, a.photo_key, a.face_score, a.face_verified, a.latitude, a.longitude, \
+              a.accuracy_m, a.distance_m, a.location_status, \
+              COALESCE(u.nama, '-') AS owner_nama, COALESCE(u.jobs, '-') AS owner_jobs, \
+              COALESCE(u.departement, '-') AS owner_departement",
+    search: &["u.nama", "u.email", "a.tanggal_hadir"],
+    // `tanggal` memakai id: ObjectId berurutan waktu, sedangkan tanggal_hadir berupa teks bertanggal Indonesia.
+    sort: &[
+        ("date", "a.id"),
+        ("name", "u.nama"),
+        ("check_in", "a.waktu_hadir"),
+        ("check_out", "a.waktu_keluar"),
+        ("status", "(a.status_hadir #>> '{}')"),
+    ],
+    filters: &[("status", "(a.status_hadir #>> '{}')"), ("jobs", "u.jobs")],
+    tie_breaker: "a.id DESC",
+};
+
+const TASK_LIST: ListSpec = ListSpec {
+    from: "FROM tasks",
+    base: "TRUE",
+    columns: task_cols!(),
+    search: &["task_name", "email", "description_task", "departement"],
+    sort: &[("name", "task_name"), ("email", "email"), ("deadline", "deadline"), ("status", "status"), ("created", "id")],
+    filters: &[("status", "status")],
+    tie_breaker: "id DESC",
+};
+
+const FAQ_LIST: ListSpec = ListSpec {
+    from: "FROM faq",
+    base: "TRUE",
+    columns: "id, no_ticket, name, email, message, status, created_at",
+    search: &["no_ticket", "name", "email", "message"],
+    sort: &[("ticket", "no_ticket"), ("name", "name"), ("email", "email"), ("status", "status"), ("created", "id")],
+    filters: &[("status", "status")],
+    tie_breaker: "id DESC",
+};
+
+fn attendance_row_from_row(r: &PgRow) -> Result<AttendanceRow, AppError> {
+    Ok(AttendanceRow {
+        doc: absen_from_row(r)?,
+        nama: r.try_get("owner_nama")?,
+        jobs: r.try_get("owner_jobs")?,
+        departement: r.try_get("owner_departement")?,
+    })
 }
 
 // ---------- Password reset ----------
@@ -1197,7 +1337,14 @@ mod tests {
         tasks.submit_progress(t.id.unwrap(), "http://l", "ok").await.unwrap();
         let got = tasks.find_by_id(t.id.unwrap()).await.unwrap().unwrap();
         assert_eq!((got.status.as_str(), got.progress_link.as_str()), ("Submitted", "http://l"));
-        assert_eq!(tasks.list_by_user_or_email(uid, "nobody").await.unwrap().len(), 1);
+        let q = PageQuery { per_page: 10, page: 1, ..Default::default() };
+        let mine = tasks.search(&q, Some((uid, "nobody".into()))).await.unwrap();
+        assert_eq!((mine.items.len(), mine.total), (1, 1));
+        let search = PageQuery { q: "lapor%".into(), per_page: 10, page: 1, ..Default::default() };
+        // '%' dicari apa adanya (tidak jadi wildcard), jadi "lapor%" tidak cocok dengan "Laporan".
+        assert_eq!(tasks.search(&search, Some((uid, "x".into()))).await.unwrap().total, 0);
+        let search = PageQuery { q: "LAPOR".into(), per_page: 10, page: 1, ..Default::default() };
+        assert_eq!(tasks.search(&search, Some((uid, "x".into()))).await.unwrap().total, 1);
         tasks.delete_by_id(t.id.unwrap()).await.unwrap();
         assert!(tasks.find_by_id(t.id.unwrap()).await.unwrap().is_none());
 
@@ -1211,6 +1358,121 @@ mod tests {
             .unwrap();
         assert!(purge_expired(&pool).await.unwrap() >= 1);
         assert!(sessions.find_by_hash(&hash).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn staff_list_is_searched_sorted_filtered_and_paged_in_the_database() {
+        let Some(pool) = pool().await else { return };
+        let repo = PgUserRepo::new(pool);
+        let tag = ObjectId::new().to_hex();
+        for (nama, jobs) in [("Citra", "Magang"), ("Andi", "Karyawan"), ("Budi", "Magang")] {
+            let mut u = user(&format!("{nama}.{tag}@uji.test"));
+            u.nama = format!("{nama} {tag}");
+            u.jobs = jobs.into();
+            repo.insert(u).await.unwrap();
+        }
+        let base = PageQuery { q: tag.clone(), per_page: 2, page: 1, sort_by: Some("name".into()), ..Default::default() };
+
+        let p1 = repo.search_staff(&base).await.unwrap();
+        assert_eq!(p1.total, 3);
+        let names: Vec<_> = p1.items.iter().map(|u| u.nama.split(' ').next().unwrap().to_string()).collect();
+        assert_eq!(names, ["Andi", "Budi"]); // sort asc dari database, halaman 1
+        let p2 = repo.search_staff(&PageQuery { page: 2, ..base.clone() }).await.unwrap();
+        assert_eq!(p2.items.len(), 1);
+        assert_eq!(p2.items[0].nama, format!("Citra {tag}"));
+
+        let desc = repo.search_staff(&PageQuery { desc: true, ..base.clone() }).await.unwrap();
+        assert!(desc.items[0].nama.starts_with("Citra"));
+
+        let mut only_magang = base.clone();
+        only_magang.filters.insert("jobs".into(), "Magang".into());
+        assert_eq!(repo.search_staff(&only_magang).await.unwrap().total, 2);
+
+        // sort key asing tidak boleh jadi SQL; diabaikan.
+        let evil = PageQuery { sort_by: Some("nama; DROP TABLE users".into()), ..base.clone() };
+        assert_eq!(repo.search_staff(&evil).await.unwrap().total, 3);
+        // wildcard dari user dicari apa adanya
+        assert_eq!(repo.search_staff(&PageQuery { q: "%".into(), ..base }).await.unwrap().total, 0);
+    }
+
+    #[tokio::test]
+    async fn attendance_list_joins_owner_and_searches_by_owner_name() {
+        let Some(pool) = pool().await else { return };
+        let users = PgUserRepo::new(pool.clone());
+        let repo = PgAttendanceRepo::new(pool);
+        let tag = ObjectId::new().to_hex();
+        let mut u = user(&format!("abs.{tag}@uji.test"));
+        u.nama = format!("Pemilik {tag}");
+        let uid = users.insert(u).await.unwrap().unwrap();
+        repo.insert(AbsenDoc {
+            id: Some(ObjectId::new()), user_id: uid, status_hadir: Bson::Int32(2),
+            waktu_hadir: "08:00:00".into(), waktu_keluar: String::new(), ket_keluar: Bson::Null,
+            tanggal_hadir: "15 december 2026".into(), photo_key: String::new(), face_score: None,
+            face_verified: false, latitude: None, longitude: None, accuracy_m: None,
+            distance_m: None, location_status: String::new(),
+        }).await.unwrap();
+
+        let q = PageQuery { q: tag.clone(), per_page: 10, page: 1, ..Default::default() };
+        let all = repo.search(&q, None).await.unwrap();
+        assert_eq!((all.total, all.items[0].nama.clone()), (1, format!("Pemilik {tag}")));
+        // filter status membandingkan angka JSONB sebagai teks
+        let mut by_status = q.clone();
+        by_status.filters.insert("status".into(), "2".into());
+        assert_eq!(repo.search(&by_status, None).await.unwrap().total, 1);
+        by_status.filters.insert("status".into(), "1".into());
+        assert_eq!(repo.search(&by_status, None).await.unwrap().total, 0);
+        // peserta hanya melihat miliknya
+        assert_eq!(repo.search(&PageQuery { q: String::new(), ..q }, Some(ObjectId::new())).await.unwrap().total, 0);
+    }
+
+    #[tokio::test]
+    async fn checkin_record_and_counter_commit_together_or_not_at_all() {
+        let Some(pool) = pool().await else { return };
+        let users = PgUserRepo::new(pool.clone());
+        let repo = PgAttendanceRepo::new(pool);
+        let uid = users.insert(user(&format!("{}@tx.test", ObjectId::new().to_hex()))).await.unwrap().unwrap();
+        let mk = || AbsenDoc {
+            id: Some(ObjectId::new()), user_id: uid, status_hadir: Bson::Int32(1),
+            waktu_hadir: "08:00:00".into(), waktu_keluar: String::new(), ket_keluar: Bson::Null,
+            tanggal_hadir: "16 december 2026".into(), photo_key: String::new(), face_score: None,
+            face_verified: false, latitude: None, longitude: None, accuracy_m: None,
+            distance_m: None, location_status: String::new(),
+        };
+        repo.insert_with_counter(mk(), "absen.hadir").await.unwrap();
+        assert_eq!(users.find_by_id(uid).await.unwrap().unwrap().absen.hadir, 1);
+        // Absen kedua di hari yang sama ditolak dan counter TIDAK ikut naik.
+        assert!(repo.insert_with_counter(mk(), "absen.hadir").await.is_err());
+        assert_eq!(users.find_by_id(uid).await.unwrap().unwrap().absen.hadir, 1);
+        // Counter tak dikenal: gagal sebelum menulis apa pun.
+        let mut other = mk();
+        other.tanggal_hadir = "17 december 2026".into();
+        assert!(repo.insert_with_counter(other, "absen.x").await.is_err());
+        assert_eq!(repo.search(&PageQuery { per_page: 10, page: 1, ..Default::default() }, Some(uid)).await.unwrap().total, 1);
+    }
+
+    #[tokio::test]
+    async fn daily_summary_counts_statuses_per_date_oldest_first() {
+        let Some(pool) = pool().await else { return };
+        let users = PgUserRepo::new(pool.clone());
+        let repo = PgAttendanceRepo::new(pool);
+        let uid = users.insert(user(&format!("{}@sum.test", ObjectId::new().to_hex()))).await.unwrap().unwrap();
+        let tag = ObjectId::new().to_hex();
+        let mk = |tanggal: String, status: i32| AbsenDoc {
+            id: Some(ObjectId::new()), user_id: uid, status_hadir: Bson::Int32(status),
+            waktu_hadir: "08:00:00".into(), waktu_keluar: String::new(), ket_keluar: Bson::Null,
+            tanggal_hadir: tanggal, photo_key: String::new(), face_score: None,
+            face_verified: false, latitude: None, longitude: None, accuracy_m: None,
+            distance_m: None, location_status: String::new(),
+        };
+        let (d1, d2) = (format!("hari-1 {tag}"), format!("hari-2 {tag}"));
+        // satu user hanya boleh satu absen per tanggal (indeks unik), jadi pakai user berbeda.
+        repo.insert(mk(d1.clone(), 1)).await.unwrap();
+        repo.insert(mk(d2.clone(), 2)).await.unwrap();
+        let days = repo.daily_summary(60).await.unwrap();
+        let pos = |d: &str| days.iter().position(|x| x.date == d).unwrap();
+        assert!(pos(&d1) < pos(&d2)); // lama → baru
+        assert_eq!((days[pos(&d1)].hadir, days[pos(&d1)].telat), (1, 0));
+        assert_eq!((days[pos(&d2)].hadir, days[pos(&d2)].telat), (0, 1));
     }
 
     async fn user_for_fk(pool: &PgPool) -> String {

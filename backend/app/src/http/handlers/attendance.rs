@@ -1,8 +1,15 @@
-use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    response::IntoResponse,
+    Json,
+};
+use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{
+    domain::paging::PageQuery,
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
     services::language::attendance_status_code,
@@ -23,12 +30,17 @@ pub struct DeleteAttendanceReq {
 pub async fn list_attendance(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
     let oid = parse_object_id(&claims.user_id, "User ID")?;
-    let items = state.services.list_attendance(claims.role, oid).await?;
+    let query = PageQuery::from_params(&params, &["status", "jobs"]);
+    let (items, total) = state.services.list_attendance(claims.role, oid, &query).await?;
     Ok((
         StatusCode::OK,
-        Json(json!({ "result": "success", "items": items })),
+        Json(json!({
+            "result": "success", "items": items,
+            "total": total, "page": query.page, "per_page": query.per_page
+        })),
     ))
 }
 
