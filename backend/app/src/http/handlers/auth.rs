@@ -1,15 +1,25 @@
-use absensi_core::{hash_password, validate_password_policy, validate_signup_profile};
-use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use std::net::SocketAddr;
+
+use axum::{
+    extract::{ConnectInfo, State},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+    Json,
+};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    data::constants::{DEFAULT_AVATAR_URL, DEFAULT_WORK_END, DEFAULT_WORK_START},
-    domain::models::{AbsenCounts, UserDoc},
     error::AppError,
-    http::auth::{parse_object_id, AuthUser},
-    services::auth::{ACCESS_TTL_MINUTES, SESSION_TTL_DAYS},
+    http::{
+        auth::{parse_object_id, AuthUser},
+        client_ip::client_ip,
+    },
+    services::{
+        auth::{ACCESS_TTL_MINUTES, SESSION_TTL_DAYS},
+        ratelimit::IP_SIGNIN_MAX_FAILURES,
+    },
     AppState,
 };
 
@@ -18,39 +28,6 @@ pub struct SignInReq {
     pub email: String,
     pub password: String,
     pub jobs: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SignUpReq {
-    pub nama: String,
-    pub email: String,
-    pub password: String,
-    pub jobs: String,
-    #[serde(default)]
-    pub departement: String,
-    #[serde(default)]
-    pub nik: String,
-    #[serde(default)]
-    pub no_hp: String,
-    #[serde(default)]
-    pub alamat: String,
-    #[serde(default)]
-    pub asal_sekolah: String,
-    #[serde(default)]
-    pub mulai_kerja: String,
-    #[serde(default)]
-    pub akhir_kerja: String,
-    #[serde(default = "default_start_time")]
-    pub waktu_awal_kerja: String,
-    #[serde(default = "default_end_time")]
-    pub waktu_akhir_kerja: String,
-}
-
-fn default_start_time() -> String {
-    DEFAULT_WORK_START.to_string()
-}
-fn default_end_time() -> String {
-    DEFAULT_WORK_END.to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,15 +52,20 @@ pub struct ForgetOtpReq {
 
 pub async fn sign_in(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
     Json(body): Json<SignInReq>,
 ) -> Result<impl IntoResponse, AppError> {
-    // Pembatas percobaan per akun (email + jobs). 5 kegagalan mengunci 15 menit.
+    // Dua lapis: per akun (email + jobs, 5 kegagalan) dan per IP (melawan password spraying).
+    let ip = client_ip(&headers, peer, state.config.trust_proxy);
+    let ip_key = format!("signin-ip:{ip}");
     let limit_key = format!(
         "signin:{}:{}",
         body.email.trim().to_lowercase(),
         body.jobs.trim()
     );
+    state.services.limiter.ensure_allowed(&ip_key)?;
     state.services.limiter.ensure_allowed(&limit_key)?;
     let out = match state
         .services
@@ -94,21 +76,18 @@ pub async fn sign_in(
         Err(err) => {
             if matches!(err, AppError::Unauthorized(_)) {
                 state.services.limiter.record_failure(&limit_key);
+                state
+                    .services
+                    .limiter
+                    .record_failure_max(&ip_key, IP_SIGNIN_MAX_FAILURES);
             }
             return Err(err);
         }
     };
     state.services.limiter.clear(&limit_key);
 
-    let secure = state.config.cors_origin.starts_with("https://");
-    let csrf_cookie = Cookie::build(("csrf_token", out.csrf_cookie_val))
-        .path("/")
-        .http_only(true)
-        .secure(secure)
-        .same_site(SameSite::Lax)
-        .max_age(time::Duration::days(SESSION_TTL_DAYS))
-        .build();
-    let jar = set_session_cookies(jar, secure, out.uuid_token, out.refresh_raw).add(csrf_cookie);
+    let secure = state.config.is_https();
+    let jar = set_session_cookies(jar, secure, out.uuid_token, out.refresh_raw);
 
     Ok((
         StatusCode::OK,
@@ -117,50 +96,7 @@ pub async fn sign_in(
             "result": "success",
             "redirect": "/dashboard",
             "msg": "Login berhasil!",
-            "csrf": out.csrf_raw,
             "user": out.user,
-        })),
-    ))
-}
-
-pub async fn sign_up(
-    State(state): State<AppState>,
-    Json(body): Json<SignUpReq>,
-) -> Result<impl IntoResponse, AppError> {
-    // Policy is checked on the plaintext before it is hashed for storage.
-    validate_password_policy(&body.password)
-        .map_err(|e| AppError::bad_request(e.to_string()))?;
-    validate_signup_profile(&body.departement, &body.nik, &body.no_hp, &body.asal_sekolah)
-        .map_err(|e| AppError::bad_request(e.to_string()))?;
-    let inserted_id = state
-        .services
-        .sign_up(UserDoc {
-            id: None,
-            nama: body.nama.trim().to_string(),
-            email: body.email.trim().to_lowercase(),
-            password: hash_password(&body.password),
-            departement: body.departement.trim().to_string(),
-            jobs: body.jobs.trim().to_string(),
-            role: 3,
-            photo_profile: DEFAULT_AVATAR_URL.to_string(),
-            nik: body.nik.trim().to_string(),
-            no_hp: body.no_hp.trim().to_string(),
-            alamat: body.alamat,
-            asal_sekolah: body.asal_sekolah.trim().to_string(),
-            mulai_kerja: body.mulai_kerja,
-            akhir_kerja: body.akhir_kerja,
-            waktu_awal_kerja: body.waktu_awal_kerja,
-            waktu_akhir_kerja: body.waktu_akhir_kerja,
-            absen: AbsenCounts::default(),
-        })
-        .await?;
-
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({
-            "result": "success",
-            "msg": "Pendaftaran berhasil! Tunggu aktivasi admin.",
-            "id": inserted_id.map(|o| o.to_hex())
         })),
     ))
 }
@@ -189,7 +125,7 @@ fn set_session_cookies(jar: CookieJar, secure: bool, access: String, refresh: St
 }
 
 fn cookie_is_secure(state: &AppState) -> bool {
-    state.config.cors_origin.starts_with("https://")
+    state.config.is_https()
 }
 
 /// Menerbitkan access token baru dari refresh token (dirotasi). Dipanggil frontend saat access token habis.
@@ -220,6 +156,7 @@ pub async fn logout(State(state): State<AppState>, jar: CookieJar) -> impl IntoR
     let refresh_removal = Cookie::build((REFRESH_COOKIE, ""))
         .path(REFRESH_PATH)
         .build();
+    // `csrf_token` tidak lagi diterbitkan; penghapusan ini hanya membersihkan cookie lama di browser.
     let jar = jar
         .remove(Cookie::from("token_key"))
         .remove(Cookie::from("csrf_token"))

@@ -71,7 +71,9 @@
   /* ER */
   .er { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: auto; min-height: 420px; }
   .er svg { display: block; }
-  .er-node { font-size: 12px; }
+  .er-node { font-size: 12px; cursor: grab; user-select: none; touch-action: none; }
+  .er-node.dragging { cursor: grabbing; }
+  .er-node:focus-visible { outline: none; }
 
   /* Modal */
   .modal-bg { position: fixed; inset: 0; background: rgb(2 6 23 / .55); display: grid; place-items: center; padding: 16px; z-index: 50; }
@@ -427,7 +429,7 @@
   }
   function drawER(view, data) {
     clear(view);
-    view.append(h("p", { class: "muted" }, "Relasi ditebak dari field berakhiran _id (misalnya user_id → users). Garis putus-putus = tebakan."));
+    view.append(h("p", { class: "muted" }, "Seret tabel untuk memindahkannya. Klik tabel untuk memeriksa relasi field-nya. Garis putus-putus = tebakan dari nama field _id."));
     const nodes = data.nodes;
     if (!nodes.length) { view.append(h("p", { class: "muted" }, "Belum ada koleksi.")); return; }
     const W = 240, GAP_X = 80, GAP_Y = 60, HEADER = 26, ROW = 16, MAX_FIELDS = 10;
@@ -452,30 +454,135 @@
     svg.setAttribute("width", width); svg.setAttribute("height", height);
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text !== undefined) e.textContent = text; return e; };
+    const edges = data.edges || [];
+    const nodeEls = new Map();
+    const edgeEls = [];
+    let selected = null;
+
+    const panel = h("div", { class: "section", style: "margin-top:12px" });
+    const renderPanel = () => {
+      clear(panel);
+      if (!selected) { panel.append(h("p", { class: "muted" }, "Klik tabel untuk memeriksa relasi field-nya.")); return; }
+      const node = nodes.find((n) => n.name === selected);
+      const outEdges = edges.filter((e) => e.from === selected);
+      const inEdges = edges.filter((e) => e.to === selected);
+      panel.append(h("h3", {}, selected));
+      panel.append(h("p", { class: "muted" }, "Field:"));
+      for (const f of node.fields) {
+        const target = outEdges.find((e) => e.field === f.name);
+        panel.append(h("div", {}, `${f.name} : ${f.types.join("|")}${target ? `  →  ${target.to}` : ""}`));
+      }
+      if (!node.fields.length) panel.append(h("div", { class: "muted" }, "(belum ada dokumen — skema tidak diketahui)"));
+      panel.append(h("p", { class: "muted" }, "Relasi keluar:"));
+      if (outEdges.length) outEdges.forEach((e) => panel.append(h("div", {}, `${e.field} → ${e.to}${e.guessed ? " (tebakan)" : ""}`)));
+      else panel.append(h("div", { class: "muted" }, "-"));
+      panel.append(h("p", { class: "muted" }, "Relasi masuk:"));
+      if (inEdges.length) inEdges.forEach((e) => panel.append(h("div", {}, `${e.from}.${e.field} → ${selected}`)));
+      else panel.append(h("div", { class: "muted" }, "-"));
+    };
+    const applySelection = () => {
+      const connected = new Set();
+      if (selected) {
+        connected.add(selected);
+        for (const e of edges) {
+          if (e.from === selected) connected.add(e.to);
+          if (e.to === selected) connected.add(e.from);
+        }
+      }
+      for (const [name, rec] of nodeEls) {
+        rec.g.style.opacity = selected && !connected.has(name) ? "0.3" : "1";
+        rec.outline.setAttribute("stroke", name === selected ? "#ff66c4" : "#94a3b8");
+        rec.outline.setAttribute("stroke-width", name === selected ? "2.5" : "1");
+      }
+      for (const { line, label, edge } of edgeEls) {
+        const hit = !selected || edge.from === selected || edge.to === selected;
+        line.style.opacity = hit ? "1" : "0.12";
+        line.setAttribute("stroke-width", selected && hit ? "3" : "2");
+        label.style.opacity = hit ? "1" : "0.12";
+      }
+      renderPanel();
+    };
+    const layoutEdges = () => {
+      for (const { line, label, edge } of edgeEls) {
+        const a = pos[edge.from], b = pos[edge.to];
+        const x1 = a.x + W / 2, y1 = a.y + a.height / 2, x2 = b.x + W / 2, y2 = b.y + b.height / 2;
+        line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+        line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+        label.setAttribute("x", (x1 + x2) / 2); label.setAttribute("y", (y1 + y2) / 2 - 4);
+      }
+    };
     // garis relasi dulu agar kotak berada di atasnya
-    for (const edge of data.edges) {
-      const a = pos[edge.from], b = pos[edge.to];
-      if (!a || !b) continue;
-      const x1 = a.x + W / 2, y1 = a.y + a.height / 2, x2 = b.x + W / 2, y2 = b.y + b.height / 2;
-      svg.append(el("line", { x1, y1, x2, y2, stroke: "#ff66c4", "stroke-width": 2, "stroke-dasharray": edge.guessed ? "6 4" : "0" }));
-      svg.append(el("text", { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 4, fill: "#ff66c4", "font-size": 11, "text-anchor": "middle" }, edge.field));
+    for (const edge of edges) {
+      if (!pos[edge.from] || !pos[edge.to]) continue;
+      const line = el("line", { stroke: "#ff66c4", "stroke-width": 2, "stroke-dasharray": edge.guessed ? "6 4" : "0" });
+      const label = el("text", { fill: "#ff66c4", "font-size": 11, "text-anchor": "middle" }, edge.field);
+      svg.append(line, label);
+      edgeEls.push({ line, label, edge });
     }
     for (const n of nodes) {
       const p = pos[n.name];
-      svg.append(el("rect", { x: p.x, y: p.y, width: W, height: p.height, rx: 10, fill: getComputedStyle(document.body).getPropertyValue("--panel") || "#fff", stroke: "#94a3b8" }));
-      svg.append(el("rect", { x: p.x, y: p.y, width: W, height: HEADER, rx: 10, fill: "#ff66c4" }));
-      svg.append(el("text", { x: p.x + 10, y: p.y + 18, fill: "#fff", "font-weight": "700", "font-size": 13 }, n.name));
+      const home = { x: p.x, y: p.y };
+      const g = el("g", { class: "er-node", tabindex: "0", role: "button", "aria-label": n.name });
+      const outline = el("rect", { x: p.x, y: p.y, width: W, height: p.height, rx: 10, fill: getComputedStyle(document.body).getPropertyValue("--panel") || "#fff", stroke: "#94a3b8" });
+      g.append(outline);
+      g.append(el("rect", { x: p.x, y: p.y, width: W, height: HEADER, rx: 10, fill: "#ff66c4" }));
+      g.append(el("text", { x: p.x + 10, y: p.y + 18, fill: "#fff", "font-weight": "700", "font-size": 13 }, n.name));
       const shown = n.fields.slice(0, MAX_FIELDS);
       shown.forEach((f, i) => {
         const ty = p.y + HEADER + 10 + (i + 1) * ROW - 4;
-        svg.append(el("text", { x: p.x + 10, y: ty, fill: "currentColor", "font-size": 12, "font-family": "ui-monospace, monospace" }, `${f.name}`));
-        svg.append(el("text", { x: p.x + W - 10, y: ty, fill: "#94a3b8", "font-size": 11, "text-anchor": "end" }, f.types.join("|")));
+        g.append(el("text", { x: p.x + 10, y: ty, fill: "currentColor", "font-size": 12, "font-family": "ui-monospace, monospace" }, `${f.name}`));
+        g.append(el("text", { x: p.x + W - 10, y: ty, fill: "#94a3b8", "font-size": 11, "text-anchor": "end" }, f.types.join("|")));
       });
-      if (n.fields.length > MAX_FIELDS) svg.append(el("text", { x: p.x + 10, y: p.y + HEADER + 10 + (MAX_FIELDS + 1) * ROW - 4, fill: "#94a3b8", "font-size": 11 }, `+${n.fields.length - MAX_FIELDS} field lain`));
+      if (n.fields.length > MAX_FIELDS) g.append(el("text", { x: p.x + 10, y: p.y + HEADER + 10 + (MAX_FIELDS + 1) * ROW - 4, fill: "#94a3b8", "font-size": 11 }, `+${n.fields.length - MAX_FIELDS} field lain`));
+      if (!n.fields.length) g.append(el("text", { x: p.x + 10, y: p.y + HEADER + 16, fill: "#94a3b8", "font-size": 11 }, "(kosong — belum ada dokumen)"));
+
+      let drag = null;
+      g.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        const rect = svg.getBoundingClientRect();
+        const toSvg = (ev) => ({
+          x: (ev.clientX - rect.left) * (width / rect.width),
+          y: (ev.clientY - rect.top) * (height / rect.height),
+        });
+        const start = toSvg(e);
+        drag = { startX: start.x, startY: start.y, origX: p.x, origY: p.y, moved: false };
+        const move = (ev) => {
+          if (!drag) return;
+          const cur = toSvg(ev);
+          const dx = cur.x - drag.startX, dy = cur.y - drag.startY;
+          if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+          drag.moved = true;
+          g.classList.add("dragging");
+          p.x = Math.min(Math.max(0, drag.origX + dx), Math.max(0, width - W));
+          p.y = Math.min(Math.max(0, drag.origY + dy), Math.max(0, height - p.height));
+          g.setAttribute("transform", `translate(${p.x - home.x} ${p.y - home.y})`);
+          layoutEdges();
+        };
+        const up = () => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          const wasDrag = drag && drag.moved;
+          drag = null;
+          g.classList.remove("dragging");
+          if (!wasDrag) { selected = selected === n.name ? null : n.name; applySelection(); }
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+      });
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selected = selected === n.name ? null : n.name; applySelection(); }
+      });
+      svg.append(g);
+      nodeEls.set(n.name, { g, outline });
     }
+    svg.addEventListener("pointerdown", (e) => {
+      if (e.target === svg && selected) { selected = null; applySelection(); }
+    });
     svg.setAttribute("style", "color: var(--text)");
+    layoutEdges();
     const wrap = h("div", { class: "er" }, svg);
-    view.append(wrap);
+    view.append(wrap, panel);
+    applySelection();
   }
 
   // ---------- dialogs ----------

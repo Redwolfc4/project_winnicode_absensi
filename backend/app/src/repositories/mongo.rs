@@ -13,6 +13,15 @@ use crate::{
     error::AppError,
 };
 
+/// Benar bila error MongoDB berasal dari pelanggaran indeks unik (kode 11000).
+fn is_duplicate_key(err: &mongodb::error::Error) -> bool {
+    use mongodb::error::{ErrorKind, WriteFailure};
+    matches!(
+        &*err.kind,
+        ErrorKind::Write(WriteFailure::WriteError(e)) if e.code == 11000
+    )
+}
+
 #[derive(Clone)]
 pub struct MongoUserRepo {
     db: Database,
@@ -25,6 +34,17 @@ impl MongoUserRepo {
 
     fn col(&self) -> mongodb::Collection<UserDoc> {
         self.db.collection("users")
+    }
+
+    /// Indeks unik `email` agar dua akun paralel dengan email sama tidak lolos.
+    pub async fn ensure_indexes(&self) -> Result<(), mongodb::error::Error> {
+        use mongodb::{options::IndexOptions, IndexModel};
+        let unique = IndexModel::builder()
+            .keys(doc! { "email": 1 })
+            .options(IndexOptions::builder().unique(true).build())
+            .build();
+        self.col().create_index(unique).await?;
+        Ok(())
     }
 }
 
@@ -85,8 +105,11 @@ impl UserRepository for MongoUserRepo {
     }
 
     async fn insert(&self, user: UserDoc) -> Result<Option<ObjectId>, AppError> {
-        let res = self.col().insert_one(user).await?;
-        Ok(res.inserted_id.as_object_id())
+        match self.col().insert_one(user).await {
+            Ok(res) => Ok(res.inserted_id.as_object_id()),
+            Err(err) if is_duplicate_key(&err) => Err(AppError::bad_request("Email sudah terdaftar")),
+            Err(err) => Err(err.into()),
+        }
     }
 
     async fn update_fields(&self, id: ObjectId, fields: Document) -> Result<(), AppError> {
@@ -136,6 +159,17 @@ impl MongoAttendanceRepo {
     fn col(&self) -> mongodb::Collection<AbsenDoc> {
         self.db.collection("absen_magang")
     }
+
+    /// Satu catatan per user per hari. Dua permintaan "Masuk" paralel tidak bisa sama-sama tersimpan.
+    pub async fn ensure_indexes(&self) -> Result<(), mongodb::error::Error> {
+        use mongodb::{options::IndexOptions, IndexModel};
+        let unique = IndexModel::builder()
+            .keys(doc! { "user_id": 1, "tanggal_hadir": 1 })
+            .options(IndexOptions::builder().unique(true).build())
+            .build();
+        self.col().create_index(unique).await?;
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -163,8 +197,13 @@ impl AttendanceRepository for MongoAttendanceRepo {
     }
 
     async fn insert(&self, doc: AbsenDoc) -> Result<(), AppError> {
-        self.col().insert_one(doc).await?;
-        Ok(())
+        match self.col().insert_one(doc).await {
+            Ok(_) => Ok(()),
+            Err(err) if is_duplicate_key(&err) => Err(AppError::bad_request(
+                "Anda sudah tercatat absen pada hari ini",
+            )),
+            Err(err) => Err(err.into()),
+        }
     }
 
     async fn update_checkout(

@@ -6,6 +6,7 @@ import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useProfileQuery } from "../../lib/api";
+import { blockNonDigitKey, digitsOnly } from "../../lib/digits";
 import { useLanguage } from "../../lib/useLanguage";
 import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 import {
@@ -104,7 +105,7 @@ export default function MyProfilesPage() {
         )}
         <div className="flex items-center gap-4 mb-5">
           <img
-            src={valPhoto || "https://i.ibb.co.com/5Yd94zx/user.png"}
+            src={valPhoto || "/avatar-default.png"}
             alt={valNama}
             className="h-16 w-16 rounded-full object-cover border border-pink-200"
           />
@@ -136,8 +137,11 @@ export default function MyProfilesPage() {
             <label htmlFor="prof-hp" className="block text-xs font-semibold mb-1">{t.phone}</label>
             <input
               id="prof-hp"
+              type="tel"
+              inputMode="numeric"
               value={valNoHp}
-              onChange={(e) => setNoHp(e.target.value)}
+              onKeyDown={blockNonDigitKey}
+              onChange={(e) => setNoHp(digitsOnly(e.target.value))}
               className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
             />
           </div>

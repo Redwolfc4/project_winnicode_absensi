@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::{
     data::constants::DEFAULT_AVATAR_URL,
-    domain::models::{AbsenCounts, UserDoc, UserPublic},
+    domain::models::{AbsenCounts, UserDoc},
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
     services::language::canonical_job,
@@ -37,14 +37,11 @@ pub async fn list_admins(
     auth: AuthUser,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_superuser()?;
-    let list: Vec<UserPublic> = state
-        .services
-        .users
-        .list_admins()
-        .await?
-        .into_iter()
-        .map(UserPublic::from)
-        .collect();
+    let docs = state.services.users.list_admins().await?;
+    let mut list = Vec::with_capacity(docs.len());
+    for doc in docs {
+        list.push(state.services.to_public_user(doc).await);
+    }
     Ok((
         StatusCode::OK,
         Json(json!({ "result": "success", "admins": list })),

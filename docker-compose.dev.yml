@@ -1,0 +1,61 @@
+# Dev stack — HANYA dependensi lokal (MongoDB + MinIO) untuk menjalankan
+# backend (`cargo run`) dan frontend (`bun dev`) langsung di host.
+#
+#   docker compose -f docker-compose.dev.yml up -d
+#
+# Backend lokal membaca .env root: MONGODB_URL=mongodb://127.0.0.1:27017,
+# MINIO_ENDPOINT=http://localhost:9000, MINIO_PUBLIC_ENDPOINT=http://localhost:9000.
+name: absensiku-dev
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_dev_data:/data/db
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    # Kredensial DEV saja — samakan dengan MINIO_ACCESS_KEY/SECRET_KEY di .env.
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
+    volumes:
+      - minio_dev_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Sekali jalan: buat bucket (privat secara default) bila belum ada.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
+      MINIO_BUCKET: ${MINIO_BUCKET:-absensiku}
+    entrypoint: >
+      /bin/sh -c "mc alias set local http://localhost:9000 \"$$MINIO_ACCESS_KEY\" \"$$MINIO_SECRET_KEY\"
+      && mc mb --ignore-existing local/$$MINIO_BUCKET
+      && mc anonymous get local/$$MINIO_BUCKET"
+    restart: "no"
+
+volumes:
+  mongo_dev_data:
+  minio_dev_data:

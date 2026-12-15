@@ -1,9 +1,12 @@
 use axum::{
+    extract::State,
     http::StatusCode,
     response::{Html, IntoResponse},
     Json,
 };
 use serde_json::{json, Value};
+
+use crate::AppState;
 
 const L10N_JOBS: &str = "Menerima nilai id/en/zh: Magang|Intern|实习生, Karyawan|Employee|员工, Sub Admin|Sub-Admin|子管理员, Admin|Administrator|管理员. Disimpan sebagai nilai kanonik Indonesia.";
 const L10N_ABSEN: &str = "Menerima action id/en/zh: Masuk|Check In|上班, Keluar|Check Out|下班; status_hadir: 1|Hadir|Present|出席, 2|Telat|Late|迟到, 3|Tidak Hadir|Absent|缺席, 4|Libur|Leave|休假.";
@@ -12,8 +15,8 @@ const L10N_SUPPORT: &str = "Menerima status id/en/zh: Diproses|Processing|处理
 const L10N_STATUS_HADIR: &str = "Menerima status_hadir id/en/zh: 1|Hadir|Present|出席, 2|Telat|Late|迟到, 3|Tidak Hadir|Absent|缺席, 4|Libur|Leave|休假.";
 
 /// Serve the OpenAPI 3.0.3 specification JSON.
-pub async fn openapi_json() -> impl IntoResponse {
-    (StatusCode::OK, Json(build_openapi_spec()))
+pub async fn openapi_json(State(state): State<AppState>) -> impl IntoResponse {
+    (StatusCode::OK, Json(build_openapi_spec(&state.config.base_url)))
 }
 
 /// Serve interactive Swagger UI at `/apidocs` and `/api/docs`.
@@ -82,7 +85,7 @@ fn forbidden_resp(msg_example: &str) -> Value {
 }
 
 /// Build the OpenAPI 3.0.3 document whose success and error examples match runtime handlers.
-pub fn build_openapi_spec() -> Value {
+pub fn build_openapi_spec(base_url: &str) -> Value {
     let mut paths = serde_json::Map::new();
     for section in [
         paths_system_and_auth(),
@@ -102,7 +105,7 @@ pub fn build_openapi_spec() -> Value {
             "description": "Dokumentasi resmi API AbsensiKu PT. Winnicode Garuda Teknologi. Setiap contoh response sukses dan error telah disesuaikan dengan output JSON aktual dari server Rust."
         },
         "servers": [
-            { "url": "http://127.0.0.1:8080", "description": "Local Rust Server" }
+            { "url": base_url, "description": "Origin publik frontend (BASE_URL); API tersedia pada path /api yang sama" }
         ],
         "components": {
             "securitySchemes": {
@@ -144,7 +147,7 @@ pub fn build_openapi_spec() -> Value {
                         "departement": { "type": "string", "example": "Superuser" },
                         "jobs": { "type": "string", "example": "Admin" },
                         "role": { "type": "integer", "example": 1 },
-                        "photo_profile": { "type": "string", "example": "https://i.ibb.co.com/5Yd94zx/user.png" },
+                        "photo_profile": { "type": "string", "example": "http://localhost:9000/absensiku/avatars/5f8c0c8b3b9b5c002f3e93e5/9b1a2c3d.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=minioadmin%2F20261215%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261215T000000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=..." },
                         "absen": {
                             "type": "object",
                             "properties": {
@@ -225,50 +228,17 @@ fn paths_system_and_auth() -> Value {
                     },
                     "responses": {
                         "200": {
-                            "description": "Login berhasil (cookie `token_key` & `csrf_token` diset otomatis)",
+                            "description": "Login berhasil (cookie `token_key` dan `refresh_token` diset otomatis)",
                             "content": { "application/json": { "example": {
                                 "result": "success",
                                 "redirect": "/dashboard",
                                 "msg": "Login berhasil!",
-                                "token": "ZXlKaGJHY2l...",
-                                "csrf": "550e8400-e29b-41d4-a716-446655440000",
                                 "user": { "$ref": "#/components/schemas/UserPublic" }
                             }}}
                         },
                         "400": err_resp("Input tidak valid", "Email tidak boleh kosong"),
                         "401": err_resp("Kredensial salah", "Password Salah"),
                         "403": forbidden_resp("Akun kamu kadaluarsa atau waktu bekerjamu belum dimulai!")
-                    }
-                }
-            },
-            "/api/auth/sign-up": {
-                "post": {
-                    "tags": ["Autentikasi"],
-                    "summary": "Registrasi akun Karyawan atau Magang",
-                    "requestBody": {
-                        "required": true,
-                        "description": L10N_JOBS,
-                        "content": { "application/json": { "example": {
-                            "nama": "Budi Santoso",
-                            "email": "budi@gmail.com",
-                            "password": "password123",
-                            "jobs": "Magang",
-                            "departement": "IT",
-                            "nik": "3201012345678901",
-                            "no_hp": "081234567890",
-                            "asal_sekolah": "Universitas Indonesia"
-                        }}}
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "Akun berhasil dibuat",
-                            "content": { "application/json": { "example": {
-                                "result": "success",
-                                "msg": "Pendaftaran berhasil! Tunggu aktivasi admin.",
-                                "id": "675d12ab34cd56ef78901235"
-                            }}}
-                        },
-                        "400": err_resp("Validasi gagal / email sudah ada", "Email sudah terdaftar")
                     }
                 }
             },
@@ -850,18 +820,18 @@ fn paths_tasks_admin_support() -> Value {
             "/api/profiles/upload": {
                 "post": {
                     "tags": ["Profil"],
-                    "summary": "Upload foto profil ke ImgBB (multipart field `image`)",
+                    "summary": "Upload foto profil ke MinIO (multipart field `image`, maks 2 MB, PNG/JPG/WEBP)",
                     "security": auth_sec,
                     "responses": {
                         "200": {
                             "description": "Foto berhasil diunggah",
                             "content": { "application/json": { "example": {
                                 "result": "success",
-                                "url": "https://i.ibb.co.com/example/avatar.png",
+                                "url": "http://localhost:9000/absensiku/avatars/5f8c0c8b3b9b5c002f3e93e5/9b1a2c3d.png?X-Amz-Signature=...",
                                 "msg": "Foto profil berhasil diunggah"
                             }}}
                         },
-                        "400": err_resp("API key kosong atau field image tidak ada", "IMGBB_API_KEY belum dikonfigurasi di environment"),
+                        "400": err_resp("Penyimpanan belum dikonfigurasi atau file tidak valid", "Penyimpanan foto profil (MinIO) belum dikonfigurasi di environment"),
                         "401": unauth_resp()
                     }
                 }
@@ -968,14 +938,13 @@ mod tests {
 
     #[test]
     fn openapi_spec_documents_all_routes_and_exact_error_examples() {
-        let spec = build_openapi_spec();
+        let spec = build_openapi_spec("http://localhost:3000");
         assert_eq!(spec["openapi"], "3.0.3");
         let paths = spec["paths"].as_object().expect("paths object");
         for expected in [
             "/health",
             "/waktu-jakarta",
             "/api/auth/sign-in",
-            "/api/auth/sign-up",
             "/api/auth/me",
             "/api/auth/logout",
             "/api/auth/refresh",

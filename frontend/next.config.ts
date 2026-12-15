@@ -3,6 +3,21 @@ import type { NextConfig } from "next";
 const rustApiUrl = process.env.RUST_API_URL || "http://127.0.0.1:8080";
 
 const nextConfig: NextConfig = {
+  // Jangan mengumumkan framework di header respons.
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

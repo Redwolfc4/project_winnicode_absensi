@@ -16,7 +16,18 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
+
+function toUrl(value: string): URL | undefined {
+  try {
+    return new URL(value);
+  } catch {
+    return undefined;
+  }
+}
+
 export const metadata: Metadata = {
+  metadataBase: toUrl(siteUrl),
   title: "AbsensiKu — PT. Winnicode Garuda Teknologi",
   description:
     "Sistem manajemen absensi, rekap kehadiran, dan progres tugas karyawan & magang (Rust + Next.js + MongoDB).",

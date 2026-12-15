@@ -14,7 +14,6 @@ import { TaskListResponseDtoSchema, fromTaskListResponse } from "../dto/tasks";
 /** Endpoint yang tidak memicu refresh otomatis (kegagalan login bukan karena sesi habis). */
 const NO_REFRESH_PREFIXES = [
   "/api/auth/sign-in",
-  "/api/auth/sign-up",
   "/api/auth/refresh",
   "/api/auth/logout",
   "/api/auth/forget",

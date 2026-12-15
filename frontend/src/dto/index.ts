@@ -4,7 +4,6 @@ export * from "./auth/change-password";
 export * from "./auth/forget";
 export * from "./auth/session";
 export * from "./auth/sign-in";
-export * from "./auth/sign-up";
 export * from "./common";
 export * from "./dashboard";
 export * from "./profile";

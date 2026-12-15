@@ -11,6 +11,7 @@ use serde_json::json;
 use crate::{
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
+    services::storage::{avatar_key, is_storage_key, sniff_image, MAX_PHOTO_BYTES},
     AppState,
 };
 
@@ -62,52 +63,61 @@ pub async fn upload_photo(
     AuthUser(claims): AuthUser,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
-    if state.config.imgbb_api_key.is_empty() {
+    if !state.services.storage.enabled() {
         return Err(AppError::bad_request(
-            "IMGBB_API_KEY belum dikonfigurasi di environment",
+            "Penyimpanan foto profil (MinIO) belum dikonfigurasi di environment",
         ));
     }
     let oid = parse_object_id(&claims.user_id, "User ID")?;
 
-    while let Ok(Some(field)) = multipart.next_field().await {
+    while let Ok(Some(mut field)) = multipart.next_field().await {
         if field.name() == Some("image") {
-            let filename = field.file_name().unwrap_or("avatar.png").to_string();
-            let bytes = field
-                .bytes()
+            // Baca bertahap dengan batas ukuran agar file besar tidak dimuat penuh ke memori.
+            let mut bytes = Vec::new();
+            while let Some(chunk) = field
+                .chunk()
                 .await
-                .map_err(|e| AppError::bad_request(format!("Gagal membaca file: {e}")))?;
-            let part = reqwest::multipart::Part::bytes(bytes.to_vec()).file_name(filename);
-            let form = reqwest::multipart::Form::new().part("image", part);
-            let url = format!(
-                "https://api.imgbb.com/1/upload?key={}",
-                state.config.imgbb_api_key
-            );
-            let resp = state
-                .services
-                .http
-                .post(&url)
-                .multipart(form)
-                .send()
-                .await
-                .map_err(AppError::internal)?;
-            let json_val: serde_json::Value = resp.json().await.map_err(AppError::internal)?;
-            if let Some(img_url) = json_val["data"]["image"]["url"].as_str() {
-                let normalized = img_url.replace("i.ibb.co", "i.ibb.co.com");
-                state
-                    .services
-                    .users
-                    .update_fields(oid, doc! { "photo_profile": &normalized })
-                    .await?;
-                return Ok((
-                    StatusCode::OK,
-                    Json(json!({
-                        "result": "success",
-                        "url": normalized,
-                        "msg": "Foto profil berhasil diunggah"
-                    })),
-                ));
+                .map_err(|e| AppError::bad_request(format!("Gagal membaca file: {e}")))?
+            {
+                if bytes.len() + chunk.len() > MAX_PHOTO_BYTES {
+                    return Err(AppError::bad_request("Ukuran foto maksimal 2 MB"));
+                }
+                bytes.extend_from_slice(&chunk);
             }
-            return Err(AppError::bad_request("Upload ke ImgBB gagal"));
+            // Tipe ditentukan dari isi file (magic byte), bukan nama/Content-Type klien.
+            let (content_type, ext) = sniff_image(&bytes).ok_or_else(|| {
+                AppError::bad_request("Format foto harus PNG, JPG, atau WEBP")
+            })?;
+            let key = avatar_key(&claims.user_id, ext);
+            state
+                .services
+                .storage
+                .put(&key, &bytes, content_type)
+                .await
+                .map_err(|e| {
+                    tracing::error!(error = %e, "gagal mengunggah foto ke MinIO");
+                    AppError::internal("Gagal mengunggah foto ke penyimpanan")
+                })?;
+            // Ganti avatar: hapus objek lama (best-effort), lalu simpan key baru.
+            if let Ok(Some(old)) = state.services.users.find_by_id(oid).await {
+                if is_storage_key(&old.photo_profile) && old.photo_profile != key {
+                    state.services.storage.delete(&old.photo_profile).await;
+                }
+            }
+            state
+                .services
+                .users
+                .update_fields(oid, doc! { "photo_profile": &key })
+                .await?;
+            let url = state.services.storage.photo_url(&key).await;
+            return Ok((
+                StatusCode::OK,
+                Json(json!({
+                    "result": "success",
+                    "url": url,
+                    "msg": "Foto profil berhasil diunggah"
+                })),
+            ));
         }
     }
     Err(AppError::bad_request("Field 'image' tidak ditemukan"))

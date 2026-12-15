@@ -31,9 +31,15 @@ pub async fn send_reset_otp(cfg: &AppConfig, to: &str, otp: &str) -> Result<(), 
         ))
         .map_err(AppError::internal)?;
 
-    let mut transport = AsyncSmtpTransport::<Tokio1Executor>::relay(&cfg.smtp_host)
-        .map_err(AppError::internal)?
-        .port(cfg.smtp_port);
+    // Port 465 memakai TLS langsung (implicit). Port lain (587) memakai STARTTLS yang WAJIB:
+    // jika server tidak menawarkan TLS, pengiriman gagal daripada OTP dikirim plaintext.
+    let builder = if cfg.smtp_port == 465 {
+        AsyncSmtpTransport::<Tokio1Executor>::relay(&cfg.smtp_host)
+    } else {
+        AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&cfg.smtp_host)
+    }
+    .map_err(AppError::internal)?;
+    let mut transport = builder.port(cfg.smtp_port);
     if !cfg.smtp_user.is_empty() {
         transport = transport.credentials(Credentials::new(
             cfg.smtp_user.clone(),

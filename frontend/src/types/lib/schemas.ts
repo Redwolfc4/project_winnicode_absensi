@@ -5,7 +5,6 @@ import type {
   ForgetRequestDto,
   ResetPasswordRequestDto,
   SignInRequestDto,
-  SignUpRequestDto,
 } from "../../dto";
 
 export type PasswordRuleId = (typeof PASSWORD_RULES)[number]["id"];
@@ -14,7 +13,6 @@ export type PasswordRuleId = (typeof PASSWORD_RULES)[number]["id"];
 export type FieldErrors = Record<string, string>;
 
 export type SignInPayload = SignInRequestDto;
-export type SignUpPayload = SignUpRequestDto;
 export type ForgetRequestPayload = ForgetRequestDto;
 export type ResetPasswordPayload = ResetPasswordRequestDto;
 export type AskPayload = AskRequestDto;

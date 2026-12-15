@@ -24,7 +24,6 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
 - **Landing Page (`/`)**: Pengenalan sistem AbsensiKu.
 - **Autentikasi (`/sign-in`, `/sign-in/forget`)**:
   - Login untuk **Admin**, **Sub Admin**, **Karyawan**, dan **Magang**.
-  - Pendaftaran akun baru untuk Karyawan & Magang.
   - Lupa password dengan verifikasi OTP.
   - Pengiriman tiket bantuan / FAQ (`/api/ask`).
 - **Dashboard (`/dashboard`)**:
@@ -32,7 +31,7 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
   - *Admin / Sub Admin:* Manajemen akun Karyawan/Magang (Tambah, Edit, Hapus) dan ekspor data ke CSV (`/api/dashboard/export/csv`).
 - **Riwayat Kehadiran (`/riwayat-kehadiran`)**: Filter berdasarkan tanggal serta edit/hapus status kehadiran (Admin/Sub Admin).
 - **Tugas & Progres (`/task`)**: Pemberian & persetujuan tugas oleh Admin/Sub Admin serta pengiriman progres oleh Karyawan/Magang.
-- **Profil Saya (`/my-profiles`)**: Pembaruan data profil dan upload foto profil via ImgBB (`/api/profiles/upload`).
+- **Profil Saya (`/my-profiles`)**: Pembaruan data profil dan upload foto profil via MinIO (`/api/profiles/upload`).
 - **Ubah Password (`/change-password`)**: Pembaruan password akun.
 - **Kelola Admin (`/kelola-admin`)**: CRUD akun Admin / Sub Admin (khusus Admin Superuser).
 - **Riwayat Bantuan (`/riwayat-bantuan`)**: Pengelolaan tiket bantuan (`Diproses` / `Selesai`).
@@ -70,7 +69,7 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
 - **Rust & Cargo** (`rustup` stable) — untuk menjalankan dan membangun backend `backend/`
 - **Bun** (v1.x+) — untuk menjalankan dan membangun frontend `frontend/`
 - **MongoDB** (Atlas atau lokal) — database `absen`
-- **ImgBB API Key** (opsional) — jika menggunakan fitur upload foto profil
+- **MinIO** (Docker, opsional) — penyimpanan foto profil S3-compatible; jalankan lewat `docker compose -f docker-compose.dev.yml up -d`. Tanpa MinIO, upload foto profil nonaktif.
 
 ---
 
@@ -88,7 +87,11 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
    MONGODB_URL="mongodb+srv://<user>:<password>@<cluster>/"
    MONGODB_DB="absen"
    SECRET_KEY="your-secret-key"
-   IMGBB_API_KEY="your-imgbb-api-key"
+   MINIO_ENDPOINT="http://localhost:9000"
+   MINIO_PUBLIC_ENDPOINT="http://localhost:9000"
+   MINIO_BUCKET="absensiku"
+   MINIO_ACCESS_KEY="minioadmin"
+   MINIO_SECRET_KEY="minioadmin123"
    PORT=8080
    CORS_ORIGIN="http://localhost:3000"
    ```

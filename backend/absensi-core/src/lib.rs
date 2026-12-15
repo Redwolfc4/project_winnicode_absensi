@@ -315,50 +315,12 @@ pub fn pick_delta(diff_minutes: i64) -> Option<i64> {
     bp_ke.filter(|&v| v != 0)
 }
 
-/// Wajib diisi saat daftar: departemen, NIK, nomor HP, dan asal sekolah/universitas.
-/// Aturan format harus sama dengan skema zod di frontend (`SignUpSchema`).
-pub fn validate_signup_profile(
-    departement: &str,
-    nik: &str,
-    no_hp: &str,
-    asal_sekolah: &str,
-) -> Result<(), CoreError> {
-    let invalid = |msg: &str| Err(CoreError::InvalidProfile(msg.to_string()));
-    if departement.trim().is_empty() {
-        return invalid("Departemen wajib diisi");
-    }
-    let nik = nik.trim();
-    if nik.is_empty() {
-        return invalid("NIK wajib diisi");
-    }
-    static NIK_RE: OnceLock<Regex> = OnceLock::new();
-    let nik_re = NIK_RE.get_or_init(|| Regex::new(r"^\d{16}$").expect("valid regex"));
-    if !nik_re.is_match(nik) {
-        return invalid("NIK harus 16 digit angka");
-    }
-    let no_hp = no_hp.trim();
-    if no_hp.is_empty() {
-        return invalid("Nomor HP wajib diisi");
-    }
-    static HP_RE: OnceLock<Regex> = OnceLock::new();
-    let hp_re = HP_RE.get_or_init(|| Regex::new(r"^(\+62|62|0)8\d{7,12}$").expect("valid regex"));
-    let normalized: String = no_hp.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
-    if !hp_re.is_match(&normalized) {
-        return invalid("Format nomor HP tidak valid");
-    }
-    if asal_sekolah.trim().is_empty() {
-        return invalid("Asal sekolah / universitas wajib diisi");
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn legacy_sha256_matches_python_admin123() {
-        // hashlib.sha256(b"admin123").hexdigest()
         assert_eq!(
             legacy_sha256_hex("admin123"),
             "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"
@@ -395,7 +357,6 @@ mod tests {
         let claims = decode_reset_token(&token, "secret-x").unwrap();
         assert_eq!(claims.jti, "jti-123");
         assert!(decode_reset_token(&token, "lain").is_err());
-        // Payload JWT hanya base64: tidak boleh memuat OTP.
         let payload_b64 = token.split('.').nth(1).unwrap();
         let payload = String::from_utf8(URL_SAFE_NO_PAD.decode(payload_b64).unwrap()).unwrap();
         assert!(!payload.contains("otp"));
@@ -448,18 +409,6 @@ mod tests {
         assert_eq!(pick_delta(12), Some(15));
         assert_eq!(pick_delta(-18), Some(-15));
         assert_eq!(pick_delta(-25), None);
-    }
-
-    #[test]
-    fn signup_profile_requires_all_fields() {
-        assert!(validate_signup_profile("IT", "3201012345678901", "081234567890", "UI").is_ok());
-        assert!(validate_signup_profile("IT", "3201012345678901", "+62 812-3456-7890", "UI").is_ok());
-        assert!(validate_signup_profile("", "3201012345678901", "081234567890", "UI").is_err());
-        assert!(validate_signup_profile("IT", "", "081234567890", "UI").is_err());
-        assert!(validate_signup_profile("IT", "320101234567890", "081234567890", "UI").is_err());
-        assert!(validate_signup_profile("IT", "3201012345678901", "", "UI").is_err());
-        assert!(validate_signup_profile("IT", "3201012345678901", "12345", "UI").is_err());
-        assert!(validate_signup_profile("IT", "3201012345678901", "081234567890", "  ").is_err());
     }
 
     #[test]

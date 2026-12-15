@@ -109,6 +109,7 @@ async fn service_sign_in_works_with_mock_repository() {
         resets: Arc::new(MockResetRepo),
         sessions: Arc::new(MockSessionRepo),
         limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        storage: Arc::new(crate::services::storage::Storage::from_config(&test_config())),
         config: test_config(),
         http: reqwest::Client::new(),
     };
@@ -187,6 +188,7 @@ async fn sign_in_accepts_localized_job_values() {
         resets: Arc::new(MockResetRepo),
         sessions: Arc::new(MockSessionRepo),
         limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        storage: Arc::new(crate::services::storage::Storage::from_config(&test_config())),
         config: test_config(),
         http: reqwest::Client::new(),
     };
@@ -210,6 +212,7 @@ async fn change_and_reset_password_enforce_policy() {
         resets: Arc::new(MockResetRepo),
         sessions: Arc::new(MockSessionRepo),
         limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        storage: Arc::new(crate::services::storage::Storage::from_config(&test_config())),
         config: test_config(),
         http: reqwest::Client::new(),
     };
@@ -299,6 +302,7 @@ fn session_service(sessions: Arc<MemSessions>) -> AppServices {
         resets: Arc::new(MockResetRepo),
         sessions,
         limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        storage: Arc::new(crate::services::storage::Storage::from_config(&test_config())),
         config: test_config(),
         http: reqwest::Client::new(),
     }

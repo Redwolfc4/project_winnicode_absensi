@@ -5,6 +5,7 @@ mod docs;
 mod domain;
 mod error;
 mod http;
+mod landing;
 mod repositories;
 mod services;
 mod telemetry;
@@ -45,6 +46,13 @@ async fn main() {
     if let Err(err) = sessions.ensure_indexes().await {
         tracing::warn!(error = %err, "gagal membuat indeks sessions");
     }
+    // Gagal di sini biasanya karena data lama sudah duplikat; bersihkan dulu lalu restart.
+    if let Err(err) = MongoUserRepo::new(db.clone()).ensure_indexes().await {
+        tracing::warn!(error = %err, "gagal membuat indeks unik users.email");
+    }
+    if let Err(err) = MongoAttendanceRepo::new(db.clone()).ensure_indexes().await {
+        tracing::warn!(error = %err, "gagal membuat indeks unik absen_magang (user_id, tanggal_hadir)");
+    }
 
     let services = AppServices {
         users: Arc::new(MongoUserRepo::new(db.clone())),
@@ -54,6 +62,7 @@ async fn main() {
         resets: Arc::new(resets),
         sessions: Arc::new(sessions),
         limiter: Arc::new(services::ratelimit::RateLimiter::default()),
+        storage: Arc::new(services::storage::Storage::from_config(&cfg)),
         config: cfg.clone(),
         http: reqwest::Client::new(),
     };
@@ -71,5 +80,11 @@ async fn main() {
     tracing::info!("Swagger UI available at http://{addr}/apidocs");
     tracing::info!("Backoffice available at http://{addr}/backoffice");
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
-    axum::serve(listener, app).await.expect("serve axum");
+    // ConnectInfo menyediakan IP koneksi untuk limiter per IP.
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .expect("serve axum");
 }

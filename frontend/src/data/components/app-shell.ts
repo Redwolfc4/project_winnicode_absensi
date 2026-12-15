@@ -2,7 +2,7 @@ import type { NavItem } from "../../types/data/components/app-shell";
 
 export type { NavItem, NavKey } from "../../types/data/components/app-shell";
 
-export const DEFAULT_AVATAR_URL = "https://i.ibb.co.com/5Yd94zx/user.png";
+export const DEFAULT_AVATAR_URL = "/avatar-default.png";
 
 export const SIDEBAR_BRAND = {
   mark: "A",

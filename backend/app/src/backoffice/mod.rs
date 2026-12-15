@@ -179,6 +179,7 @@ async fn login(
     let token = state.backoffice.create();
     let mut cookie = Cookie::new(COOKIE, token);
     cookie.set_http_only(true);
+    cookie.set_secure(cfg.is_https());
     cookie.set_same_site(SameSite::Strict);
     cookie.set_path(COOKIE_PATH);
     cookie.set_max_age(time::Duration::hours(8));

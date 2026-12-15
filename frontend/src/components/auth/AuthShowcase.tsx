@@ -6,12 +6,7 @@ import { AUTH_SHOWCASE_SLIDES as SLIDES } from "../../data";
 import { getDictionary } from "../../languages";
 import { isMotionReduced, subscribeMotion } from "../../lib/motion";
 import { useLanguage } from "../../lib/useLanguage";
-import type {
-  AuthShowcaseProps,
-  ShowcaseDir,
-} from "../../types/components/auth/AuthShowcase";
-
-export type { ShowcaseTab } from "../../types/components/auth/AuthShowcase";
+import type { ShowcaseDir } from "../../types/components/auth/AuthShowcase";
 
 const FALLBACK_SRC = "/img/authentication_home.svg";
 const SLIDE_INTERVAL_MS = 6000;
@@ -23,12 +18,11 @@ const dirOf = (from: number, to: number): ShowcaseDir => {
   return delta <= SLIDES.length / 2 ? 1 : -1;
 };
 
-export default function AuthShowcase({ activeTab }: AuthShowcaseProps) {
+export default function AuthShowcase() {
   const language = useLanguage();
   const dict = getDictionary(language);
   const [state, setState] = useState({
-    tab: activeTab,
-    index: activeTab === "signin" ? 0 : 1,
+    index: 0,
     prev: null as number | null,
     dir: 1 as ShowcaseDir,
   });
@@ -36,18 +30,7 @@ export default function AuthShowcase({ activeTab }: AuthShowcaseProps) {
   const [hidden, setHidden] = useState(false);
   const reducedMotion = useSyncExternalStore(subscribeMotion, isMotionReduced, () => false);
   const [failed, setFailed] = useState<boolean[]>(() => SLIDES.map(() => false));
-  const base = activeTab === "signin" ? 0 : 1;
   const current = state.index;
-
-  if (state.tab !== activeTab) {
-    const next = activeTab === "signin" ? 0 : 1;
-    setState({
-      tab: activeTab,
-      index: next,
-      prev: state.index === next ? null : state.index,
-      dir: dirOf(state.index, next),
-    });
-  }
 
   useEffect(() => {
     const sync = () => setHidden(document.hidden);
@@ -67,7 +50,7 @@ export default function AuthShowcase({ activeTab }: AuthShowcaseProps) {
       }));
     }, SLIDE_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [state.index, state.tab, paused, hidden, reducedMotion]);
+  }, [state.index, paused, hidden, reducedMotion]);
 
   useEffect(() => {
     if (state.prev === null) return;
@@ -75,7 +58,7 @@ export default function AuthShowcase({ activeTab }: AuthShowcaseProps) {
       setState((s) => ({ ...s, prev: null }));
     }, SLIDE_ANIMATION_MS);
     return () => window.clearTimeout(timer);
-  }, [state.prev, state.index, state.tab]);
+  }, [state.prev, state.index]);
 
   const goTo = (index: number) => {
     setState((s) =>
@@ -83,7 +66,6 @@ export default function AuthShowcase({ activeTab }: AuthShowcaseProps) {
         ? s
         : {
             ...s,
-            tab: activeTab,
             index,
             prev: s.index,
             dir: dirOf(s.index, index),
@@ -125,7 +107,7 @@ export default function AuthShowcase({ activeTab }: AuthShowcaseProps) {
                 fill
                 sizes="50vw"
                 className="object-cover"
-                loading={index === base ? "eager" : "lazy"}
+                loading={index === 0 ? "eager" : "lazy"}
                 unoptimized={failed[index]}
                 onError={() =>
                   setFailed((prev) =>

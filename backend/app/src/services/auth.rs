@@ -1,6 +1,6 @@
 use absensi_core::{
     cek_tanggal_kerja, constant_time_eq, create_access_jwt, create_reset_token,
-    decode_reset_token, hash_password, is_valid_email, otp_digest, password_needs_upgrade,
+    decode_reset_token, hash_password, otp_digest, password_needs_upgrade,
     sha256_hex, string_to_uuid_like, validate_password_policy, verify_password,
 };
 use bson::{doc, oid::ObjectId};
@@ -43,8 +43,6 @@ use super::{language::canonical_job, AppServices};
 pub struct SignInOutput {
     pub uuid_token: String,
     pub refresh_raw: String,
-    pub csrf_raw: String,
-    pub csrf_cookie_val: String,
     pub user: UserPublic,
 }
 
@@ -173,35 +171,11 @@ impl AppServices {
         let refresh_raw = self
             .issue_session(user_oid, uuid::Uuid::new_v4().to_string(), session_expiry())
             .await?;
-        let csrf_raw = uuid::Uuid::new_v4().to_string();
-        let csrf_cookie_val = string_to_uuid_like(&csrf_raw);
-
         Ok(SignInOutput {
             uuid_token,
             refresh_raw,
-            csrf_raw,
-            csrf_cookie_val,
-            user: user.into(),
+            user: self.to_public_user(user).await,
         })
-    }
-
-    pub async fn sign_up(&self, mut user: UserDoc) -> Result<Option<ObjectId>, AppError> {
-        user.jobs = canonical_job(&user.jobs).to_string();
-        if user.email.trim().is_empty() || user.password.is_empty() || user.nama.trim().is_empty() {
-            return Err(AppError::bad_request(
-                "Nama, email, dan password wajib diisi",
-            ));
-        }
-        if !is_valid_email(&user.email) {
-            return Err(AppError::bad_request("Format email tidak valid"));
-        }
-        if user.jobs != "Magang" && user.jobs != "Karyawan" {
-            return Err(AppError::bad_request("Jobs harus Magang atau Karyawan"));
-        }
-        if self.users.find_by_email(&user.email).await?.is_some() {
-            return Err(AppError::bad_request("Email sudah terdaftar"));
-        }
-        self.users.insert(user).await
     }
 
     /// Membuat refresh token baru dan menyimpan hash-nya dalam satu keluarga sesi.
@@ -304,14 +278,19 @@ impl AppServices {
             ));
         }
         validate_password_policy(new_pw).map_err(|e| AppError::bad_request(e.to_string()))?;
+        // Sesi yang dicuri tidak boleh bisa menebak password lama tanpa batas.
+        let limiter_key = format!("change-password:{user_id}");
+        self.limiter.ensure_allowed(&limiter_key)?;
         let user = self
             .users
             .find_by_id(user_id)
             .await?
             .ok_or_else(|| AppError::unauthorized("User tidak ditemukan"))?;
         if !verify_password(old_pw, &user.password) {
+            self.limiter.record_failure(&limiter_key);
             return Err(AppError::bad_request("Password lama salah"));
         }
+        self.limiter.clear(&limiter_key);
         self.users
             .update_fields(user_id, doc! { "password": hash_password(new_pw) })
             .await

@@ -1,10 +1,21 @@
-use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use std::net::SocketAddr;
+
+use axum::{
+    extract::{ConnectInfo, State},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+    Json,
+};
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
     error::AppError,
-    http::auth::{parse_object_id, AuthUser},
+    http::{
+        auth::{parse_object_id, AuthUser},
+        client_ip::client_ip,
+    },
+    services::ratelimit::ASK_PER_IP,
     AppState,
 };
 
@@ -23,8 +34,16 @@ pub struct UpdateStatusSupportReq {
 
 pub async fn ask(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(body): Json<AskReq>,
 ) -> Result<impl IntoResponse, AppError> {
+    // Endpoint publik: kuota per IP agar tidak membanjiri tiket bantuan.
+    let ip = client_ip(&headers, peer, state.config.trust_proxy);
+    state
+        .services
+        .limiter
+        .hit(&format!("ask-ip:{ip}"), ASK_PER_IP)?;
     let ticket = state
         .services
         .ask_support(&body.name, &body.email, &body.message)

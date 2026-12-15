@@ -101,6 +101,25 @@ pub async fn post_absen(
     Ok((StatusCode::OK, Json(payload)))
 }
 
+/// Role yang ditetapkan dari `jobs`. Sama dengan jalur `kelola-admin/create-account`.
+fn role_for_jobs(jobs: &str) -> i32 {
+    match jobs {
+        "Admin" => 1,
+        "Sub Admin" => 2,
+        _ => 3,
+    }
+}
+
+/// Mencegah superuser terakhir diturunkan atau dihapus (kalau tidak, sistem terkunci).
+async fn ensure_superuser_remains(state: &AppState) -> Result<(), AppError> {
+    if state.services.users.list_by_role(1).await?.len() <= 1 {
+        return Err(AppError::forbidden(
+            "Superuser terakhir tidak bisa diturunkan atau dihapus",
+        ));
+    }
+    Ok(())
+}
+
 pub async fn admin_add_user(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -109,6 +128,13 @@ pub async fn admin_add_user(
     auth.require_admin()?;
     validate_password_policy(&body.password)
         .map_err(|e| AppError::bad_request(e.to_string()))?;
+    let jobs = canonical_job(&body.jobs).to_string();
+    let role = role_for_jobs(&jobs);
+    if role < auth.0.role {
+        return Err(AppError::forbidden(
+            "Anda tidak bisa membuat akun dengan role lebih tinggi dari role Anda",
+        ));
+    }
     let email_lower = body.email.trim().to_lowercase();
     if state.services.users.find_by_email(&email_lower).await?.is_some() {
         return Err(AppError::bad_request("Email sudah terdaftar"));
@@ -122,8 +148,8 @@ pub async fn admin_add_user(
             email: email_lower,
             password: hash_password(&body.password),
             departement: body.departement.trim().to_string(),
-            jobs: canonical_job(&body.jobs).to_string(),
-            role: 3,
+            jobs,
+            role,
             photo_profile: DEFAULT_AVATAR_URL.to_string(),
             nik: body.nik,
             no_hp: body.no_hp,
@@ -150,7 +176,35 @@ pub async fn admin_edit_user(
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
     let oid = parse_object_id(&body.id, "ID user")?;
+    let target = state
+        .services
+        .users
+        .find_by_id(oid)
+        .await?
+        .ok_or_else(|| AppError::bad_request("User tidak ditemukan"))?;
+    // Akun target dan role hasil edit tidak boleh melampaui role pemanggil.
+    if target.role < auth.0.role {
+        return Err(AppError::forbidden(
+            "Anda tidak bisa mengubah akun dengan role lebih tinggi",
+        ));
+    }
+    let new_role = match body.jobs.as_deref() {
+        Some(j) => role_for_jobs(canonical_job(j)),
+        None => target.role,
+    };
+    if new_role < auth.0.role {
+        return Err(AppError::forbidden(
+            "Anda tidak bisa menaikkan akun ke role lebih tinggi",
+        ));
+    }
+    if target.role == 1 && new_role != 1 {
+        ensure_superuser_remains(&state).await?;
+    }
     let mut set_doc = bson::Document::new();
+    if new_role != target.role {
+        // Role ikut jobs; tanpa ini akun tampil sebagai admin tetapi tidak punya hak admin.
+        set_doc.insert("role", new_role);
+    }
     if let Some(v) = body.nama { set_doc.insert("nama", v); }
     if let Some(v) = body.departement { set_doc.insert("departement", v); }
     if let Some(v) = body.jobs { set_doc.insert("jobs", canonical_job(&v).to_string()); }
@@ -177,6 +231,23 @@ pub async fn admin_delete_user(
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
     let oid = parse_object_id(&id, "ID user")?;
+    if parse_object_id(&auth.0.user_id, "User ID")? == oid {
+        return Err(AppError::forbidden("Tidak bisa menghapus akun sendiri"));
+    }
+    let target = state
+        .services
+        .users
+        .find_by_id(oid)
+        .await?
+        .ok_or_else(|| AppError::bad_request("User tidak ditemukan"))?;
+    if target.role < auth.0.role {
+        return Err(AppError::forbidden(
+            "Anda tidak bisa menghapus akun dengan role lebih tinggi",
+        ));
+    }
+    if target.role == 1 {
+        ensure_superuser_remains(&state).await?;
+    }
     state.services.users.delete_by_id(oid).await?;
     Ok((
         StatusCode::OK,
@@ -189,7 +260,7 @@ pub async fn export_csv(
     auth: AuthUser,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
-    let csv = state.services.export_csv().await?;
+    let csv = state.services.export_csv(auth.0.role).await?;
     Ok((
         StatusCode::OK,
         [

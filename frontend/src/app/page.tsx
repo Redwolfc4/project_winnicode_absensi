@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { BRAND } from "../data";
+import { AUTH_SHOWCASE_SLIDES, BRAND } from "../data";
 import { getDictionary, LANGUAGES, type Language } from "../languages";
 import LandingFooter from "../components/landing/LandingFooter";
-import { HeroIllustration } from "../components/landing/LandingHero";
+import ImageCarousel from "../components/landing/ImageCarousel";
 import {
   FaqSection,
   FeatureGrid,
@@ -78,7 +78,11 @@ export default function HomePage() {
               </Link>
             </div>
           </div>
-          <HeroIllustration className="w-full h-auto drop-shadow-xl" />
+          <ImageCarousel
+            slides={AUTH_SHOWCASE_SLIDES}
+            slideLabel={dict.common.slide}
+            className="drop-shadow-xl"
+          />
         </section>
 
         <QuickFacts landing={landing} />

@@ -11,13 +11,21 @@ use crate::{
 use super::{language::canonical_job, AppServices};
 
 impl AppServices {
+    /// Konversi dokumen user ke payload publik dengan URL foto yang sudah
+    /// di-presign bila tersimpan sebagai object key MinIO.
+    pub async fn to_public_user(&self, doc: UserDoc) -> UserPublic {
+        let mut public: UserPublic = doc.into();
+        public.photo_profile = self.storage.photo_url(&public.photo_profile).await;
+        public
+    }
+
     pub async fn get_user_profile(&self, user_id: ObjectId) -> Result<UserPublic, AppError> {
         let user = self
             .users
             .find_by_id(user_id)
             .await?
             .ok_or_else(|| AppError::unauthorized("User tidak ditemukan"))?;
-        Ok(user.into())
+        Ok(self.to_public_user(user).await)
     }
 
     pub async fn create_admin(&self, mut user: UserDoc) -> Result<(), AppError> {
@@ -57,7 +65,7 @@ impl AppServices {
                     }
                 }
             }
-            let public_user: UserPublic = current.into();
+            let public_user = self.to_public_user(current).await;
             Ok(json!({
                 "result": "success",
                 "user": public_user,
@@ -74,15 +82,21 @@ impl AppServices {
                 }
             }))
         } else {
-            let list: Vec<UserPublic> = self
-                .users
-                .list_karyawan_magang()
-                .await?
-                .into_iter()
-                .map(UserPublic::from)
-                .collect();
+            let mask = current.role == 2;
+            let docs = self.users.list_karyawan_magang().await?;
+            let mut list = Vec::with_capacity(docs.len());
+            for doc in docs {
+                let mut u = self.to_public_user(doc).await;
+                // Sub Admin melihat data pribadi peserta dalam bentuk tersamar.
+                if mask {
+                    u.nik = mask_tail(&u.nik);
+                    u.no_hp = mask_tail(&u.no_hp);
+                    u.alamat = String::new();
+                }
+                list.push(u);
+            }
             let total = list.len();
-            let public_user: UserPublic = current.into();
+            let public_user = self.to_public_user(current).await;
             Ok(json!({
                 "result": "success",
                 "user": public_user,
@@ -92,18 +106,23 @@ impl AppServices {
         }
     }
 
-    pub async fn export_csv(&self) -> Result<String, AppError> {
+    pub async fn export_csv(&self, caller_role: i32) -> Result<String, AppError> {
         let list = self.users.list_karyawan_magang().await?;
         let mut csv = String::from(CSV_EXPORT_HEADER);
         for (i, u) in list.iter().enumerate() {
+            let nik = if caller_role == 2 {
+                mask_tail(&u.nik)
+            } else {
+                u.nik.clone()
+            };
             csv.push_str(&format!(
                 "{},{},{},{},{},{},{},{},{},{}\n",
                 i + 1,
-                u.nama.replace(',', " "),
-                u.email,
-                u.jobs,
-                u.departement.replace(',', " "),
-                u.nik,
+                csv_cell(&u.nama),
+                csv_cell(&u.email),
+                csv_cell(&u.jobs),
+                csv_cell(&u.departement),
+                csv_cell(&nik),
                 u.absen.hadir,
                 u.absen.telat,
                 u.absen.tidak_hadir,
@@ -111,5 +130,53 @@ impl AppServices {
             ));
         }
         Ok(csv)
+    }
+}
+
+/// Menyamarkan nilai sensitif: hanya 4 karakter terakhir yang terlihat.
+pub fn mask_tail(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= 4 {
+        return "*".repeat(chars.len());
+    }
+    let visible: String = chars[chars.len() - 4..].iter().collect();
+    format!("{}{visible}", "*".repeat(chars.len() - 4))
+}
+
+/// Sel CSV yang aman: sel yang diawali `=`, `+`, `-`, `@`, tab, atau CR diberi awalan `'`
+/// agar tidak dieksekusi sebagai formula di spreadsheet. Sel dengan koma/kutip/baris baru di-quote.
+pub fn csv_cell(value: &str) -> String {
+    let guard = matches!(
+        value.chars().next(),
+        Some('=' | '+' | '-' | '@' | '\t' | '\r')
+    );
+    let mut cell = if guard {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
+    if guard || cell.contains([',', '"', '\n', '\r']) {
+        cell = format!("\"{}\"", cell.replace('"', "\"\""));
+    }
+    cell
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_cell_neutralises_formulas_and_quotes_commas() {
+        assert_eq!(csv_cell("=HYPERLINK(\"x\")"), "\"'=HYPERLINK(\"\"x\"\")\"");
+        assert_eq!(csv_cell("+1+1"), "\"'+1+1\"");
+        assert_eq!(csv_cell("Budi, S.Kom"), "\"Budi, S.Kom\"");
+        assert_eq!(csv_cell("Andi"), "Andi");
+    }
+
+    #[test]
+    fn mask_tail_keeps_only_last_four() {
+        assert_eq!(mask_tail("3271012345678901"), "************8901");
+        assert_eq!(mask_tail("0812"), "****");
+        assert_eq!(mask_tail(""), "");
     }
 }

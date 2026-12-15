@@ -1,4 +1,4 @@
-pub const DEFAULT_AVATAR_URL: &str = "https://i.ibb.co.com/5Yd94zx/user.png";
+pub const DEFAULT_AVATAR_URL: &str = "/avatar-default.png";
 pub const DEFAULT_WORK_START: &str = "08.00";
 pub const DEFAULT_WORK_END: &str = "17.00";
 

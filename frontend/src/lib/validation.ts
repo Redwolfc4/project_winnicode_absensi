@@ -18,7 +18,7 @@ const PASSWORD_RULE_MESSAGES: Record<PasswordRuleId, string> = {
   symbol: "Password harus mengandung simbol (!@#$%^&*)",
 };
 
-/** Password for any form that creates a new password (sign-up, change, reset). Sign-in stays lenient so legacy accounts keep working. */
+/** Password for any form that creates a new password (change, reset). Sign-in stays lenient so legacy accounts keep working. */
 export const strongPasswordSchema = z.string().superRefine((pw, ctx) => {
   for (const rule of PASSWORD_RULES) {
     if (!rule.test(pw)) {

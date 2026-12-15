@@ -1,5 +1,4 @@
 export * from "./app/sign-in/forget/page";
-export * from "./app/sign-in/page";
 export * from "./components/AccessibilityWidget";
 export * from "./components/AppShell";
 export * from "./components/QueryProvider";

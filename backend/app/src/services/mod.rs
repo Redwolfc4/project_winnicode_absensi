@@ -3,6 +3,7 @@ pub mod auth;
 pub mod language;
 pub mod mail;
 pub mod ratelimit;
+pub mod storage;
 pub mod support;
 pub mod tasks;
 pub mod users;
@@ -30,6 +31,7 @@ pub struct AppServices {
     pub resets: Arc<dyn ResetRepository>,
     pub sessions: Arc<dyn SessionRepository>,
     pub limiter: Arc<RateLimiter>,
+    pub storage: Arc<storage::Storage>,
     pub config: AppConfig,
     pub http: reqwest::Client,
 }

@@ -1,7 +1,5 @@
 export const JOB_ROLES = ["Magang", "Karyawan", "Sub Admin", "Admin"] as const;
 
-export const SIGNUP_JOB_ROLES = ["Magang", "Karyawan"] as const;
-
 export const AUTH_SHOWCASE_SLIDES = [
   {
     src: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1600&q=80",

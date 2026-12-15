@@ -135,6 +135,33 @@ async fn sample_fields(
     Ok((docs.len() as u64, stats))
 }
 
+/// Skema koleksi internal yang diketahui dari model Rust-nya, sebagai fallback
+/// saat koleksi masih kosong sehingga tidak ada dokumen untuk di-sample.
+/// Tipe memakai kosakata yang sama dengan `bson_type`.
+fn known_schema_fields(name: &str) -> Option<Vec<(&'static str, &'static str)>> {
+    match name {
+        "password_resets" => Some(vec![
+            ("_id", "objectId"),
+            ("jti", "string"),
+            ("email", "string"),
+            ("otp_digest", "string"),
+            ("attempts", "int"),
+            ("used", "bool"),
+            ("expires_at", "date"),
+        ]),
+        "sessions" => Some(vec![
+            ("_id", "objectId"),
+            ("token_hash", "string"),
+            ("family_id", "string"),
+            ("user_id", "objectId"),
+            ("session_expires_at", "date"),
+            ("used", "bool"),
+            ("used_at", "date"),
+        ]),
+        _ => None,
+    }
+}
+
 // ---------- Database & koleksi ----------
 
 #[tracing::instrument(skip_all)]
@@ -243,7 +270,7 @@ pub async fn schema(
     let count = coll.estimated_document_count().await.map_err(internal)?;
     let (sample, stats) = sample_fields(&coll).await?;
 
-    let fields: Vec<Value> = stats
+    let mut fields: Vec<Value> = stats
         .iter()
         .map(|(field, stat)| {
             let percent = if sample == 0 { 0 } else { stat.present * 100 / sample };
@@ -256,6 +283,25 @@ pub async fn schema(
             })
         })
         .collect();
+
+    // Koleksi kosong yang skemanya diketahui (mis. password_resets/sessions)
+    // tetap ditampilkan dari model Rust-nya.
+    if fields.is_empty() {
+        if let Some(known) = known_schema_fields(&name) {
+            fields = known
+                .iter()
+                .map(|(field, ty)| {
+                    json!({
+                        "name": field,
+                        "types": [ty],
+                        "present": 0,
+                        "percent": 0,
+                        "example": Value::Null,
+                    })
+                })
+                .collect();
+        }
+    }
 
     let indexes: Vec<IndexModel> = coll
         .list_indexes()
@@ -532,11 +578,20 @@ pub async fn relations(
     for name in &names {
         let coll = state.db.collection::<Document>(name);
         let (_, stats) = sample_fields(&coll).await?;
-        let fields: Vec<String> = stats.keys().cloned().collect();
-        let field_info: Vec<Value> = stats
+        let mut fields: Vec<String> = stats.keys().cloned().collect();
+        let mut field_info: Vec<Value> = stats
             .iter()
             .map(|(f, s)| json!({ "name": f, "types": s.types.iter().collect::<Vec<_>>() }))
             .collect();
+        if fields.is_empty() {
+            if let Some(known) = known_schema_fields(name) {
+                fields = known.iter().map(|(f, _)| f.to_string()).collect();
+                field_info = known
+                    .iter()
+                    .map(|(f, ty)| json!({ "name": f, "types": [ty] }))
+                    .collect();
+            }
+        }
         nodes.push(json!({ "name": name, "fields": field_info }));
         fields_by_collection.push((name.clone(), fields));
     }
@@ -611,6 +666,19 @@ mod tests {
         let oid = "65f36aeb0a1b2c3d4e5f6a7b";
         assert!(matches!(id_filter(oid).get("_id"), Some(Bson::ObjectId(_))));
         assert!(matches!(id_filter("custom-id").get("_id"), Some(Bson::String(_))));
+    }
+
+    #[test]
+    fn known_schema_fields_cover_empty_internal_collections() {
+        let resets = known_schema_fields("password_resets").expect("password_resets dikenal");
+        assert!(resets.iter().any(|(f, ty)| *f == "jti" && *ty == "string"));
+        assert!(resets.iter().any(|(f, ty)| *f == "expires_at" && *ty == "date"));
+
+        let sessions = known_schema_fields("sessions").expect("sessions dikenal");
+        assert!(sessions.iter().any(|(f, ty)| *f == "user_id" && *ty == "objectId"));
+
+        assert!(known_schema_fields("users").is_none());
+        assert!(known_schema_fields("koleksi-asing").is_none());
     }
 
     #[test]

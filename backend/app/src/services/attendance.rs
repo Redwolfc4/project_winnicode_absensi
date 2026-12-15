@@ -65,7 +65,8 @@ impl AppServices {
             let is_hadir = matches!(&status_bson, Bson::String(s) if s == "1")
                 || matches!(&status_bson, Bson::Int32(1));
             let inc_field = if is_hadir { "absen.hadir" } else { "absen.telat" };
-            self.users.inc_absen(oid, inc_field).await?;
+            // Insert dulu: indeks unik (user_id, tanggal_hadir) menolak percobaan paralel,
+            // lalu counter dinaikkan hanya untuk catatan yang benar-benar tersimpan.
             self.attendance
                 .insert(AbsenDoc {
                     id: None,
@@ -77,9 +78,19 @@ impl AppServices {
                     tanggal_hadir: tanggal_str,
                 })
                 .await?;
+            self.users.inc_absen(oid, inc_field).await?;
         } else {
             let rec =
                 latest.ok_or_else(|| AppError::bad_request("Riwayat absen tidak ditemukan"))?;
+            // Keluar hanya untuk absen masuk hari ini; catatan hari sebelumnya tidak boleh ditimpa.
+            let is_today = parse_tanggal_indo_en(&rec.tanggal_hadir)
+                .map(|d| d == today)
+                .unwrap_or(false);
+            if !is_today || rec.waktu_hadir.is_empty() {
+                return Err(AppError::bad_request(
+                    "Anda belum absen masuk hari ini, tidak bisa absen keluar",
+                ));
+            }
             let rec_id = rec
                 .id
                 .ok_or_else(|| AppError::bad_request("ID riwayat absen tidak ditemukan"))?;

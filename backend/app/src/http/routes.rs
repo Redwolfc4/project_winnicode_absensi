@@ -1,5 +1,6 @@
 use axum::{
     http::{header, HeaderValue, Method},
+    middleware,
     routing::{get, post},
     Router,
 };
@@ -7,16 +8,33 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::{
     docs::openapi::{openapi_json, swagger_ui},
-    http::handlers::{admin, attendance, auth, cron, dashboard, health, profiles, support, tasks},
+    http::{
+        handlers::{admin, attendance, auth, cron, dashboard, health, profiles, support, tasks},
+        security,
+    },
     AppState,
 };
 
 pub fn build_routes(state: AppState) -> Router {
+    // Dokumentasi API hanya di-mount bila diaktifkan (default: dev saja, lihat config).
+    let docs = if state.config.enable_api_docs {
+        Router::new()
+            .route("/apidocs", get(swagger_ui))
+            .route("/api/docs", get(swagger_ui))
+            .route("/api/docs/openapi.json", get(openapi_json))
+    } else {
+        Router::new()
+    };
+    let security_state = state.clone();
+
     let origin = state
         .config
         .cors_origin
         .parse::<HeaderValue>()
-        .unwrap_or_else(|_| HeaderValue::from_static("http://localhost:3000"));
+        .unwrap_or_else(|_| {
+            HeaderValue::from_str(&state.config.base_url)
+                .unwrap_or_else(|_| HeaderValue::from_static("http://localhost:3000"))
+        });
 
     let cors = CorsLayer::new()
         .allow_origin(origin)
@@ -31,10 +49,8 @@ pub fn build_routes(state: AppState) -> Router {
         .allow_credentials(true);
 
     Router::new()
-        // Swagger / OpenAPI
-        .route("/apidocs", get(swagger_ui))
-        .route("/api/docs", get(swagger_ui))
-        .route("/api/docs/openapi.json", get(openapi_json))
+        // Landing page (HTML statis dari backend)
+        .route("/landing", get(crate::landing::page))
         // System
         .route("/health", get(health::health))
         .route("/api/health", get(health::health))
@@ -42,7 +58,6 @@ pub fn build_routes(state: AppState) -> Router {
         .route("/api/waktu-jakarta", get(health::waktu_jakarta))
         // Auth
         .route("/api/auth/sign-in", post(auth::sign_in))
-        .route("/api/auth/sign-up", post(auth::sign_up))
         .route("/api/auth/logout", get(auth::logout).post(auth::logout))
         .route("/api/auth/refresh", post(auth::refresh))
         .route("/api/auth/me", get(auth::me))
@@ -96,7 +111,12 @@ pub fn build_routes(state: AppState) -> Router {
         .route("/api/cron_task", get(cron::cron_task))
         // Backoffice (login terpisah): API docs, browser database, CRUD, export, ER
         .merge(crate::backoffice::router())
+        .merge(docs)
         .layer(cors)
+        .layer(middleware::from_fn_with_state(
+            security_state,
+            security::security_headers,
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

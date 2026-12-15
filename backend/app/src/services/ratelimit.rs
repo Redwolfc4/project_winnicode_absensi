@@ -12,6 +12,10 @@ use std::{
 use crate::error::AppError;
 
 pub const MAX_FAILURES: u32 = 5;
+/// Kegagalan login per IP (di luar kunci per akun) sebelum IP dikunci. Melawan password spraying.
+pub const IP_SIGNIN_MAX_FAILURES: u32 = 30;
+/// Pesan bantuan per IP per jendela.
+pub const ASK_PER_IP: u32 = 10;
 pub const FAILURE_WINDOW: Duration = Duration::from_secs(15 * 60);
 pub const LOCK_FOR: Duration = Duration::from_secs(15 * 60);
 const PRUNE_AT: usize = 10_000;
@@ -46,6 +50,19 @@ impl RateLimiter {
 
     /// Catat satu kegagalan (atau satu permintaan yang dihitung).
     pub fn record_failure(&self, key: &str) {
+        self.record_failure_max(key, MAX_FAILURES);
+    }
+
+    /// Hitung satu permintaan dengan kuota `max` per jendela. Permintaan ke-`max` dan seterusnya
+    /// mengunci kunci selama `LOCK_FOR`. Dipakai untuk kuota per IP (misalnya bantuan).
+    pub fn hit(&self, key: &str, max: u32) -> Result<(), AppError> {
+        self.ensure_allowed(key)?;
+        self.record_failure_max(key, max);
+        Ok(())
+    }
+
+    /// Sama seperti `record_failure`, dengan ambang kunci yang bisa diatur.
+    pub fn record_failure_max(&self, key: &str, max: u32) {
         let mut map = self.inner.lock().expect("ratelimit lock");
         let now = Instant::now();
         if map.len() > PRUNE_AT {
@@ -63,7 +80,7 @@ impl RateLimiter {
             entry.failures = 0;
         }
         entry.failures += 1;
-        if entry.failures >= MAX_FAILURES {
+        if entry.failures >= max {
             entry.locked_until = Some(now + LOCK_FOR);
             entry.failures = 0;
             entry.window_start = None;
@@ -97,5 +114,21 @@ mod tests {
 
         limiter.clear(key);
         assert!(limiter.ensure_allowed(key).is_ok());
+    }
+
+    #[test]
+    fn hit_allows_quota_then_locks() {
+        let limiter = RateLimiter::default();
+        let key = "ask-ip:203.0.113.7";
+        for _ in 0..3 {
+            assert!(limiter.hit(key, 3).is_ok());
+        }
+        // Permintaan keempat ditolak walau tidak ada kegagalan sama sekali.
+        assert!(matches!(
+            limiter.hit(key, 3),
+            Err(AppError::TooManyRequests(_))
+        ));
+        // IP lain tidak terpengaruh.
+        assert!(limiter.hit("ask-ip:198.51.100.1", 3).is_ok());
     }
 }
