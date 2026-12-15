@@ -1,4 +1,4 @@
-use absensi_core::hash_password;
+use absensi_core::{hash_password, validate_password_policy};
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;
@@ -111,6 +111,9 @@ pub async fn sign_up(
     State(state): State<AppState>,
     Json(body): Json<SignUpReq>,
 ) -> Result<impl IntoResponse, AppError> {
+    // Policy is checked on the plaintext before it is hashed for storage.
+    validate_password_policy(&body.password)
+        .map_err(|e| AppError::bad_request(e.to_string()))?;
     let inserted_id = state
         .services
         .sign_up(UserDoc {

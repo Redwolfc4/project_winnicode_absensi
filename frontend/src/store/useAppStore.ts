@@ -2,17 +2,9 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Language } from "../languages";
+import type { AppStore } from "../types/store/useAppStore";
 
-interface AppStore {
-  token: string | null;
-  theme: "light" | "dark";
-  language: Language;
-  setToken: (token: string | null) => void;
-  setLanguage: (language: Language) => void;
-  clearAuth: () => void;
-  toggleTheme: () => void;
-}
+export type { AppStore } from "../types/store/useAppStore";
 
 export const useAppStore = create<AppStore>()(
   persist(

@@ -7,6 +7,7 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useAdminsQuery, useMeQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
+import type { MsgResponse } from "../../types/lib/api";
 
 export default function KelolaAdminPage() {
   const router = useRouter();
@@ -33,7 +34,7 @@ export default function KelolaAdminPage() {
 
   const createMutation = useMutation({
     mutationFn: (payload: Record<string, string>) =>
-      apiFetch<{ msg: string }>("/api/kelola-admin/create-account", {
+      apiFetch<MsgResponse>("/api/kelola-admin/create-account", {
         method: "POST",
         body: JSON.stringify(payload),
       }),

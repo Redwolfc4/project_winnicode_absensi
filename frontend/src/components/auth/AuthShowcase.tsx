@@ -1,45 +1,53 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { AUTH_SHOWCASE_SLIDES as SLIDES } from "../../data";
+import { getDictionary } from "../../languages";
+import { isMotionReduced, subscribeMotion } from "../../lib/motion";
+import { useLanguage } from "../../lib/useLanguage";
+import type {
+  AuthShowcaseProps,
+  ShowcaseDir,
+} from "../../types/components/auth/AuthShowcase";
 
-type ShowcaseTab = "signin" | "signup";
-
-const SLIDES = [
-  {
-    src: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1600&q=80",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1600880292203-757bb62b4baf?auto=format&fit=crop&w=1600&q=80",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1600&q=80",
-  },
-] as const;
+export type { ShowcaseTab } from "../../types/components/auth/AuthShowcase";
 
 const FALLBACK_SRC = "/img/authentication_home.svg";
 const SLIDE_INTERVAL_MS = 6000;
+const SLIDE_ANIMATION_MS = 700;
 
-export default function AuthShowcase({ activeTab }: { activeTab: ShowcaseTab }) {
-  const [slideState, setSlideState] = useState({ tab: activeTab, counter: 0 });
+const dirOf = (from: number, to: number): ShowcaseDir => {
+  if (from === to) return 1;
+  const delta = (to - from + SLIDES.length) % SLIDES.length;
+  return delta <= SLIDES.length / 2 ? 1 : -1;
+};
+
+export default function AuthShowcase({ activeTab }: AuthShowcaseProps) {
+  const language = useLanguage();
+  const dict = getDictionary(language);
+  const [state, setState] = useState({
+    tab: activeTab,
+    index: activeTab === "signin" ? 0 : 1,
+    prev: null as number | null,
+    dir: 1 as ShowcaseDir,
+  });
   const [paused, setPaused] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotion = useSyncExternalStore(subscribeMotion, isMotionReduced, () => false);
   const [failed, setFailed] = useState<boolean[]>(() => SLIDES.map(() => false));
   const base = activeTab === "signin" ? 0 : 1;
-  const current = (base + slideState.counter) % SLIDES.length;
+  const current = state.index;
 
-  if (slideState.tab !== activeTab) {
-    setSlideState({ tab: activeTab, counter: 0 });
+  if (state.tab !== activeTab) {
+    const next = activeTab === "signin" ? 0 : 1;
+    setState({
+      tab: activeTab,
+      index: next,
+      prev: state.index === next ? null : state.index,
+      dir: dirOf(state.index, next),
+    });
   }
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setReducedMotion(mediaQuery.matches);
-    sync();
-    mediaQuery.addEventListener("change", sync);
-    return () => mediaQuery.removeEventListener("change", sync);
-  }, []);
 
   useEffect(() => {
     const sync = () => setHidden(document.hidden);
@@ -51,14 +59,40 @@ export default function AuthShowcase({ activeTab }: { activeTab: ShowcaseTab }) 
   useEffect(() => {
     if (paused || hidden || reducedMotion) return;
     const timer = window.setInterval(() => {
-      setSlideState((state) => ({ ...state, counter: state.counter + 1 }));
+      setState((s) => ({
+        ...s,
+        prev: s.index,
+        dir: 1,
+        index: (s.index + 1) % SLIDES.length,
+      }));
     }, SLIDE_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [activeTab, paused, hidden, reducedMotion]);
+  }, [state.index, state.tab, paused, hidden, reducedMotion]);
+
+  useEffect(() => {
+    if (state.prev === null) return;
+    const timer = window.setTimeout(() => {
+      setState((s) => ({ ...s, prev: null }));
+    }, SLIDE_ANIMATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [state.prev, state.index, state.tab]);
+
+  const goTo = (index: number) => {
+    setState((s) =>
+      s.index === index
+        ? s
+        : {
+            ...s,
+            tab: activeTab,
+            index,
+            prev: s.index,
+            dir: dirOf(s.index, index),
+          },
+    );
+  };
 
   return (
     <aside
-      aria-hidden="true"
       className="relative hidden overflow-hidden lg:block"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -68,12 +102,22 @@ export default function AuthShowcase({ activeTab }: { activeTab: ShowcaseTab }) 
         {SLIDES.map((slide, index) => {
           const src = failed[index] ? FALLBACK_SRC : slide.src;
           const isActive = index === current;
+          const isPrev = index === state.prev;
+          const visible = isActive || isPrev;
+          let animClass = "";
+          if (visible && !reducedMotion) {
+            if (isActive) {
+              animClass = state.dir === 1 ? "showcase-in-right" : "showcase-in-left";
+            } else {
+              animClass = state.dir === 1 ? "showcase-out-right" : "showcase-out-left";
+            }
+          }
           return (
             <div
               key={slide.src}
-              className={`absolute inset-0 transition-all duration-700 ease-out motion-reduce:transition-none ${
-                isActive ? "scale-100 opacity-100" : "scale-105 opacity-0"
-              }`}
+              className={`absolute inset-0 ${
+                visible ? "opacity-100" : "opacity-0"
+              } ${animClass} ${isActive ? "z-10" : "z-0"}`}
             >
               <Image
                 src={src}
@@ -95,6 +139,22 @@ export default function AuthShowcase({ activeTab }: { activeTab: ShowcaseTab }) 
           );
         })}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/20 via-transparent to-transparent" />
+        <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
+          {SLIDES.map((slide, index) => (
+            <button
+              key={slide.src}
+              type="button"
+              onClick={() => goTo(index)}
+              aria-label={`${dict.common.slide} ${index + 1}`}
+              aria-current={index === current}
+              className={`h-2 rounded-full shadow-[0_1px_3px_rgba(0,0,0,0.35)] transition-all duration-500 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                index === current
+                  ? "w-6 bg-white"
+                  : "w-2 bg-white/50 hover:bg-white/80"
+              }`}
+            />
+          ))}
+        </div>
       </div>
     </aside>
   );

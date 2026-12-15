@@ -19,7 +19,9 @@ pub struct UserDoc {
     pub id: Option<ObjectId>,
     pub nama: String,
     pub email: String,
-    #[serde(skip_serializing)]
+    // Serialized for MongoDB storage; API responses use UserPublic, which has no password field.
+    // `default` so legacy documents stored without a password still deserialize.
+    #[serde(default)]
     pub password: String,
     #[serde(default)]
     pub departement: String,

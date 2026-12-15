@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isMotionReduced, subscribeMotion } from "../../lib/motion";
+import type {
+  CarouselItemProps,
+  HorizontalScrollSectionProps,
+  SectionHeadingProps,
+} from "../../types/components/landing/HorizontalScrollSection";
 
-const PIN_QUERY = "(min-width: 768px) and (prefers-reduced-motion: no-preference)";
-
-function subscribePin(onChange: () => void) {
-  const mq = window.matchMedia(PIN_QUERY);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-}
-const getPin = () => window.matchMedia(PIN_QUERY).matches;
+// Pin hanya di layar lebar dan saat animasi tidak dimatikan (sistem maupun widget aksesibilitas).
+const subscribePin = subscribeMotion;
+const getPin = () => window.matchMedia("(min-width: 768px)").matches && !isMotionReduced();
 const getPinServer = () => false;
 
-export function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
+export function SectionHeading({ eyebrow, title }: SectionHeadingProps) {
   return (
     <div className="text-center mb-10">
       <p className="text-xs font-semibold uppercase tracking-widest text-[#fa1fa6] mb-3">{eyebrow}</p>
@@ -21,7 +22,7 @@ export function SectionHeading({ eyebrow, title }: { eyebrow: string; title: str
   );
 }
 
-export function CarouselItem({ children }: { children: ReactNode }) {
+export function CarouselItem({ children }: CarouselItemProps) {
   return <div className="w-[min(86vw,27rem)] shrink-0 snap-start [&>*]:h-full">{children}</div>;
 }
 
@@ -36,11 +37,7 @@ export function HorizontalScrollSection({
   eyebrow,
   title,
   children,
-}: {
-  eyebrow: string;
-  title: string;
-  children: ReactNode;
-}) {
+}: HorizontalScrollSectionProps) {
   const outerRef = useRef<HTMLElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);

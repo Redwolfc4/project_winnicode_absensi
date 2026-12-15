@@ -18,6 +18,8 @@ pub enum CoreError {
     Jwt(#[from] jsonwebtoken::errors::Error),
     #[error("Invalid date or time format: {0}")]
     InvalidDateTime(String),
+    #[error("{0}")]
+    InvalidPassword(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -47,6 +49,48 @@ pub fn hash_password(password: &str) -> String {
 /// Verify a plaintext password against a stored SHA-256 hex digest.
 pub fn verify_password(password: &str, stored_hash: &str) -> bool {
     hash_password(password) == stored_hash
+}
+
+/// Password policy for every new password: at least 8 characters containing an
+/// uppercase letter, a lowercase letter, a digit, and a symbol.
+/// Mirrors `PASSWORD_RULES` in the frontend Zod schemas.
+pub fn validate_password_policy(password: &str) -> Result<(), CoreError> {
+    let invalid = |msg: &str| Err(CoreError::InvalidPassword(msg.to_string()));
+    if password.chars().count() < 8 {
+        return invalid("Password minimal 8 karakter");
+    }
+    if !password.chars().any(|c| c.is_ascii_uppercase()) {
+        return invalid("Password harus mengandung huruf besar (A-Z)");
+    }
+    if !password.chars().any(|c| c.is_ascii_lowercase()) {
+        return invalid("Password harus mengandung huruf kecil (a-z)");
+    }
+    if !password.chars().any(|c| c.is_ascii_digit()) {
+        return invalid("Password harus mengandung angka (0-9)");
+    }
+    if !password.chars().any(|c| !c.is_ascii_alphanumeric()) {
+        return invalid("Password harus mengandung simbol (!@#$%^&*)");
+    }
+    Ok(())
+}
+
+/// Basic email shape check: non-empty local/domain parts, one `@`, a dot in the
+/// domain, and no whitespace.
+pub fn is_valid_email(email: &str) -> bool {
+    let email = email.trim();
+    if email.is_empty() || email.chars().any(|c| c.is_whitespace()) {
+        return false;
+    }
+    let mut parts = email.split('@');
+    let (local, domain) = match (parts.next(), parts.next(), parts.next()) {
+        (Some(local), Some(domain), None) => (local, domain),
+        _ => return false,
+    };
+    !local.is_empty()
+        && domain.len() > 1
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
 }
 
 /// Convert a string to the UUID-like URL-safe base64 format used by `absensiMethod.py`.
@@ -266,5 +310,35 @@ mod tests {
         assert_eq!(pick_delta(12), Some(15));
         assert_eq!(pick_delta(-18), Some(-15));
         assert_eq!(pick_delta(-25), None);
+    }
+
+    #[test]
+    fn password_policy_requires_all_rules() {
+        assert!(validate_password_policy("Sandi#2026").is_ok());
+        assert!(validate_password_policy("Abcdef1!").is_ok());
+
+        let cases = [
+            ("Ab1!", "Password minimal 8 karakter"),
+            ("abcdef1!", "Password harus mengandung huruf besar (A-Z)"),
+            ("ABCDEF1!", "Password harus mengandung huruf kecil (a-z)"),
+            ("Abcdefg!", "Password harus mengandung angka (0-9)"),
+            ("Abcdef12", "Password harus mengandung simbol (!@#$%^&*)"),
+        ];
+        for (password, expected_msg) in cases {
+            let err = validate_password_policy(password).unwrap_err();
+            assert_eq!(err.to_string(), expected_msg, "password: {password}");
+        }
+    }
+
+    #[test]
+    fn email_shape_validation() {
+        assert!(is_valid_email("nama@gmail.com"));
+        assert!(is_valid_email("a.b@mail.co.id"));
+        assert!(!is_valid_email(""));
+        assert!(!is_valid_email("tanpa-at.com"));
+        assert!(!is_valid_email("ganda@@mail.com"));
+        assert!(!is_valid_email("nodomain@com"));
+        assert!(!is_valid_email("spasi @mail.com"));
+        assert!(!is_valid_email("@mail.com"));
     }
 }

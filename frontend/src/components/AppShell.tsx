@@ -7,15 +7,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { DEFAULT_AVATAR_URL, NAV_ITEMS, SIDEBAR_BRAND } from "../data";
 import { getDictionary, LANGUAGES, type Language } from "../languages";
-import { apiFetch, UserPublic } from "../lib/api";
+import { apiFetch } from "../lib/api";
 import { useLanguage } from "../lib/useLanguage";
 import { useAppStore } from "../store/useAppStore";
-
-interface AppShellProps {
-  children: React.ReactNode;
-  user: UserPublic | null;
-  title: string;
-}
+import type { AppShellProps } from "../types/components/AppShell";
 
 export default function AppShell({ children, user, title }: AppShellProps) {
   const pathname = usePathname();

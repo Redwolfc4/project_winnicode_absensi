@@ -1,15 +1,13 @@
 import Image from "next/image";
-import type { Dictionary } from "../../languages";
 import {
   BRAND,
   COLLABORATOR_LOGOS,
   STECHX_COMPANY,
   WINNICODE_COMPANY,
 } from "../../data";
+import type { LandingFooterProps } from "../../types/components/landing/LandingFooter";
 
-type FooterText = Dictionary["landing"]["footer"];
-
-export default function LandingFooter({ text }: { text: FooterText }) {
+export default function LandingFooter({ text }: LandingFooterProps) {
   const year = new Date().getFullYear();
   const linkClass =
     "text-slate-600 dark:text-gray-400 hover:text-[#fa1fa6] dark:hover:text-[#ff66c4] transition-colors text-sm";
@@ -85,15 +83,29 @@ export default function LandingFooter({ text }: { text: FooterText }) {
             >
               {STECHX_COMPANY.address}
             </a>
-            <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 dark:border-gray-800">
+            <div className="relative mt-4 h-48 overflow-hidden rounded-xl border border-slate-200 dark:border-gray-800">
               <iframe
                 title={`Peta lokasi ${STECHX_COMPANY.name}`}
-                src={`https://www.google.com/maps?q=${encodeURIComponent(STECHX_COMPANY.address)}&output=embed`}
-                className="h-48 w-full"
+                src={`https://www.google.com/maps?q=${encodeURIComponent(STECHX_COMPANY.address)}&z=17&output=embed`}
+                className="-mt-10 h-60 w-full"
                 loading="lazy"
-                allowFullScreen
                 referrerPolicy="no-referrer-when-downgrade"
               />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-full"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-9 w-9 drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]"
+                  fill="#ff66c4"
+                  stroke="#ffffff"
+                  strokeWidth="1.4"
+                >
+                  <path d="M12 22s-7-5.6-7-11.2C5 6.9 8.1 4 12 4s7 2.9 7 6.8C19 16.4 12 22 12 22Z" />
+                  <circle cx="12" cy="10.6" r="2.7" fill="#ffffff" stroke="none" />
+                </svg>
+              </span>
             </div>
           </div>
         </div>

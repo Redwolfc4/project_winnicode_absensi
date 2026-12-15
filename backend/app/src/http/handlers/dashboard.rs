@@ -1,4 +1,4 @@
-use absensi_core::hash_password;
+use absensi_core::{hash_password, validate_password_policy};
 use axum::{
     extract::{Path, State},
     http::{header, StatusCode},
@@ -103,6 +103,8 @@ pub async fn admin_add_user(
     Json(body): Json<AdminAddUserReq>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
+    validate_password_policy(&body.password)
+        .map_err(|e| AppError::bad_request(e.to_string()))?;
     let email_lower = body.email.trim().to_lowercase();
     if state.services.users.find_by_email(&email_lower).await?.is_some() {
         return Err(AppError::bad_request("Email sudah terdaftar"));

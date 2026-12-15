@@ -5,55 +5,78 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { getDictionary } from "../../../languages";
 import { apiFetch } from "../../../lib/api";
+import { ForgetRequestSchema, ResetPasswordSchema, toFieldErrors } from "../../../lib/schemas";
 import { useLanguage } from "../../../lib/useLanguage";
+import FormField, { fieldInputClass } from "../../../components/ui/FormField";
+import PasswordChecklist from "../../../components/ui/PasswordChecklist";
+import { toast } from "sonner";
+import type { ForgetStep } from "../../../types/app/sign-in/forget/page";
+import type { ForgetResponse, OtpResponse } from "../../../types/lib/api";
+import type { FieldErrors } from "../../../types/lib/schemas";
 
 export default function ForgetPasswordPage() {
   const router = useRouter();
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.forget;
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<ForgetStep>(1);
   const [email, setEmail] = useState("");
   const [jobs, setJobs] = useState("Magang");
   const [token, setToken] = useState("");
   const [otp, setOtp] = useState("");
   const [passwordBaru, setPasswordBaru] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const clearFieldError = (field: string) =>
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
 
   const handleRequestOtp = async (e: FormEvent) => {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
+    setFieldErrors({});
+    const parsed = ForgetRequestSchema.safeParse({ email, jobs });
+    if (!parsed.success) {
+      setFieldErrors(toFieldErrors(parsed.error));
+      return;
+    }
     try {
-      const res = await apiFetch<{ token: string; msg: string; otp_preview?: string }>(
+      const res = await apiFetch<ForgetResponse>(
         "/api/auth/forget",
         {
           method: "POST",
-          body: JSON.stringify({ email, jobs }),
+          body: JSON.stringify(parsed.data),
         }
       );
       setToken(res.token);
-      setMsg(`${res.msg}${res.otp_preview ? ` (${t.otpDev}: ${res.otp_preview})` : ""}`);
+      toast.success(res.msg, {
+        description: res.otp_preview ? `${t.otpDev}: ${res.otp_preview}` : undefined,
+      });
       setStep(2);
     } catch (e) {
-      setErr((e as Error).message);
+      toast.error((e as Error).message);
     }
   };
 
   const handleReset = async (e: FormEvent) => {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
+    setFieldErrors({});
+    const parsed = ResetPasswordSchema.safeParse({ otp, password_baru: passwordBaru });
+    if (!parsed.success) {
+      setFieldErrors(toFieldErrors(parsed.error));
+      return;
+    }
     try {
-      const res = await apiFetch<{ msg: string }>("/api/auth/forget/otp", {
+      const res = await apiFetch<OtpResponse>("/api/auth/forget/otp", {
         method: "POST",
-        body: JSON.stringify({ token, otp, password_baru: passwordBaru }),
+        body: JSON.stringify({ token, ...parsed.data }),
       });
-      setMsg(res.msg);
+      toast.success(res.msg);
       setTimeout(() => router.push("/sign-in"), 1200);
     } catch (e) {
-      setErr((e as Error).message);
+      toast.error((e as Error).message);
     }
   };
 
@@ -65,35 +88,34 @@ export default function ForgetPasswordPage() {
           {step === 1 ? t.step1Desc : t.step2Desc}
         </p>
 
-        {msg && (
-          <div className="mb-4 rounded-xl bg-emerald-50 text-emerald-700 p-3 text-sm">
-            {msg}
-          </div>
-        )}
-        {err && (
-          <div className="mb-4 rounded-xl bg-rose-50 text-rose-700 p-3 text-sm">
-            {err}
-          </div>
-        )}
-
         {step === 1 ? (
           <form onSubmit={handleRequestOtp} className="space-y-4">
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t.emailPlaceholder}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2.5 text-sm"
-            />
-            <select
-              value={jobs}
-              onChange={(e) => setJobs(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm"
-            >
-              <option value="Magang">Magang</option>
-              <option value="Karyawan">Karyawan</option>
-            </select>
+            <FormField label={dict.common.email} htmlFor="forget-email" required error={fieldErrors.email}>
+              <input
+                id="forget-email"
+                type="email"
+                required
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? "forget-email-helper" : undefined}
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
+                placeholder={t.emailPlaceholder}
+                className={fieldInputClass(!!fieldErrors.email)}
+              />
+            </FormField>
+            <FormField label={dict.signIn.roleLabel} htmlFor="forget-jobs" required error={fieldErrors.jobs}>
+              <select
+                id="forget-jobs"
+                aria-invalid={!!fieldErrors.jobs}
+                aria-describedby={fieldErrors.jobs ? "forget-jobs-helper" : undefined}
+                value={jobs}
+                onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
+                className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900")}
+              >
+                <option value="Magang">Magang</option>
+                <option value="Karyawan">Karyawan</option>
+              </select>
+            </FormField>
             <button
               type="submit"
               className="w-full rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] text-white py-2.5 text-sm font-semibold transition"
@@ -103,22 +125,36 @@ export default function ForgetPasswordPage() {
           </form>
         ) : (
           <form onSubmit={handleReset} className="space-y-4">
-            <input
-              type="text"
-              required
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder={t.otpPlaceholder}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2.5 text-sm"
-            />
-            <input
-              type="password"
-              required
-              value={passwordBaru}
-              onChange={(e) => setPasswordBaru(e.target.value)}
-              placeholder={t.newPasswordPlaceholder}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2.5 text-sm"
-            />
+            <FormField label={t.otpLabel} htmlFor="reset-otp" required error={fieldErrors.otp}>
+              <input
+                id="reset-otp"
+                type="text"
+                inputMode="numeric"
+                required
+                aria-invalid={!!fieldErrors.otp}
+                aria-describedby={fieldErrors.otp ? "reset-otp-helper" : undefined}
+                value={otp}
+                onChange={(e) => { setOtp(e.target.value); clearFieldError("otp"); }}
+                placeholder={t.otpPlaceholder}
+                className={fieldInputClass(!!fieldErrors.otp)}
+              />
+            </FormField>
+            <FormField label={t.newPasswordLabel} htmlFor="reset-password" required error={fieldErrors.password_baru}>
+              <>
+                <input
+                  id="reset-password"
+                  type="password"
+                  required
+                  aria-invalid={!!fieldErrors.password_baru}
+                  aria-describedby={fieldErrors.password_baru ? "reset-password-helper" : undefined}
+                  value={passwordBaru}
+                  onChange={(e) => { setPasswordBaru(e.target.value); clearFieldError("password_baru"); }}
+                  placeholder={t.newPasswordPlaceholder}
+                  className={fieldInputClass(!!fieldErrors.password_baru)}
+                />
+                <PasswordChecklist password={passwordBaru} labels={dict.signIn.passwordRules} />
+              </>
+            </FormField>
             <button
               type="submit"
               className="w-full rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] text-white py-2.5 text-sm font-semibold transition"

@@ -1,6 +1,6 @@
 use absensi_core::{
-    cek_tanggal_kerja, create_jwt, create_otp_jwt, decode_otp_jwt, hash_password,
-    string_to_uuid_like, verify_password,
+    cek_tanggal_kerja, create_jwt, create_otp_jwt, decode_otp_jwt, hash_password, is_valid_email,
+    string_to_uuid_like, validate_password_policy, verify_password,
 };
 use bson::{doc, oid::ObjectId};
 use rand::Rng;
@@ -125,6 +125,9 @@ impl AppServices {
                 "Nama, email, dan password wajib diisi",
             ));
         }
+        if !is_valid_email(&user.email) {
+            return Err(AppError::bad_request("Format email tidak valid"));
+        }
         if user.jobs != "Magang" && user.jobs != "Karyawan" {
             return Err(AppError::bad_request("Jobs harus Magang atau Karyawan"));
         }
@@ -146,6 +149,7 @@ impl AppServices {
                 "Password baru dan konfirmasi tidak cocok",
             ));
         }
+        validate_password_policy(new_pw).map_err(|e| AppError::bad_request(e.to_string()))?;
         let user = self
             .users
             .find_by_id(user_id)
@@ -183,6 +187,7 @@ impl AppServices {
         if new_pw.is_empty() {
             return Err(AppError::bad_request("Password baru tidak boleh kosong"));
         }
+        validate_password_policy(new_pw).map_err(|e| AppError::bad_request(e.to_string()))?;
         let claims = decode_otp_jwt(token, &self.config.secret_key)
             .map_err(|_| AppError::bad_request("Token OTP tidak valid atau kadaluarsa"))?;
         if claims.otp != otp.trim() {

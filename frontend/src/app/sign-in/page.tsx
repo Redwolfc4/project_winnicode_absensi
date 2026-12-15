@@ -1,18 +1,24 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { JOB_ROLES, SIGNUP_JOB_ROLES } from "../../data";
+import { BRAND, JOB_ROLES, SIGNUP_JOB_ROLES } from "../../data";
 import { getDictionary } from "../../languages";
 import { apiFetch } from "../../lib/api";
-import { SignInSchema, SignUpSchema } from "../../lib/schemas";
+import { SignInSchema, SignUpSchema, toFieldErrors } from "../../lib/schemas";
 import { useLanguage } from "../../lib/useLanguage";
 import { useAppStore } from "../../store/useAppStore";
-import ResponseAlert from "../../components/ResponseAlert";
+import FormField, { fieldInputClass } from "../../components/ui/FormField";
+import PasswordChecklist from "../../components/ui/PasswordChecklist";
+import { toast } from "sonner";
 import AuthShowcase from "../../components/auth/AuthShowcase";
 import SupportChatBubble from "../../components/SupportChatBubble";
+import type { SignInTab } from "../../types/app/sign-in/page";
+import type { SignInResponse, SignUpResponse } from "../../types/lib/api";
+import type { FieldErrors, SignInPayload, SignUpPayload } from "../../types/lib/schemas";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -20,8 +26,15 @@ export default function SignInPage() {
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.signIn;
-  const [tab, setTab] = useState<"signin" | "signup">("signin");
-  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [tab, setTab] = useState<SignInTab>("signin");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const clearFieldError = (field: string) =>
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,8 +47,8 @@ export default function SignInPage() {
   const [asalSekolah, setAsalSekolah] = useState("");
 
   const signInMutation = useMutation({
-    mutationFn: (payload: { email: string; password: string; jobs: string }) =>
-      apiFetch<{ token?: string; msg?: string }>("/api/auth/sign-in", {
+    mutationFn: (payload: SignInPayload) =>
+      apiFetch<SignInResponse>("/api/auth/sign-in", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
@@ -43,28 +56,29 @@ export default function SignInPage() {
       if (res.token) setToken(res.token);
       router.push("/dashboard");
     },
-    onError: (err: Error) => setMessage({ type: "err", text: err.message }),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const signUpMutation = useMutation({
-    mutationFn: (payload: Record<string, unknown>) =>
-      apiFetch<{ msg?: string }>("/api/auth/sign-up", {
+    mutationFn: (payload: SignUpPayload) =>
+      apiFetch<SignUpResponse>("/api/auth/sign-up", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
     onSuccess: (res) => {
-      setMessage({ type: "ok", text: res.msg || t.signUpSuccess });
+      toast.success(t.signUpSuccess, { description: res.msg });
+      setFieldErrors({});
       setTab("signin");
     },
-    onError: (err: Error) => setMessage({ type: "err", text: err.message }),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const handleSignIn = (e: FormEvent) => {
     e.preventDefault();
-    setMessage(null);
+    setFieldErrors({});
     const parsed = SignInSchema.safeParse({ email, password, jobs });
     if (!parsed.success) {
-      setMessage({ type: "err", text: parsed.error.issues[0]?.message || dict.common.invalidInput });
+      setFieldErrors(toFieldErrors(parsed.error));
       return;
     }
     signInMutation.mutate(parsed.data);
@@ -72,7 +86,7 @@ export default function SignInPage() {
 
   const handleSignUp = (e: FormEvent) => {
     e.preventDefault();
-    setMessage(null);
+    setFieldErrors({});
     const parsed = SignUpSchema.safeParse({
       nama,
       email,
@@ -84,27 +98,28 @@ export default function SignInPage() {
       asal_sekolah: asalSekolah,
     });
     if (!parsed.success) {
-      setMessage({ type: "err", text: parsed.error.issues[0]?.message || dict.common.invalidInput });
+      setFieldErrors(toFieldErrors(parsed.error));
       return;
     }
     signUpMutation.mutate(parsed.data);
   };
 
   const busy = signInMutation.isPending || signUpMutation.isPending;
-  const response =
-    message && { type: message.type === "ok" ? "success" : "error", message: message.text } as const;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4 sm:p-6 lg:grid lg:grid-cols-2 lg:items-stretch lg:p-0">
       <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-7 lg:self-center lg:justify-self-center">
-        <div className="flex items-center justify-between mb-6">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#ff66c4] text-white font-bold">
-              A
-            </span>
-            <span className="font-bold text-lg">AbsensiKu</span>
+        <div className="mb-6 flex justify-center">
+          <Link href="/" aria-label={BRAND.name} className="inline-flex">
+            <Image
+              src={BRAND.wordmarkSrc}
+              alt={BRAND.name}
+              width={1586}
+              height={446}
+              loading="eager"
+              className="h-10 w-auto sm:h-11"
+            />
           </Link>
-          <span className="text-xs text-slate-400">Rust + Next.js</span>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mb-4 text-xs font-semibold">
@@ -114,7 +129,7 @@ export default function SignInPage() {
               type="button"
               onClick={() => {
                 setTab(tabKey);
-                setMessage(null);
+                setFieldErrors({});
               }}
               className={`py-2 rounded-lg transition ${
                 tab === tabKey
@@ -127,47 +142,48 @@ export default function SignInPage() {
           ))}
         </div>
 
-        <ResponseAlert response={response ?? null} />
-
         {tab === "signin" && (
           <form onSubmit={handleSignIn} className="space-y-4">
-            <div>
-              <label htmlFor="signin-email" className="block text-xs font-semibold mb-1.5">{dict.common.email}</label>
+            <FormField label={dict.common.email} htmlFor="signin-email" required error={fieldErrors.email}>
               <input
                 id="signin-email"
                 type="email"
                 required
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? "signin-email-helper" : undefined}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
                 placeholder={t.emailPlaceholder}
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff66c4]"
+                className={fieldInputClass(!!fieldErrors.email)}
               />
-            </div>
-            <div>
-              <label htmlFor="signin-password" className="block text-xs font-semibold mb-1.5">{dict.common.password}</label>
+            </FormField>
+            <FormField label={dict.common.password} htmlFor="signin-password" required error={fieldErrors.password}>
               <input
                 id="signin-password"
                 type="password"
                 required
+                aria-invalid={!!fieldErrors.password}
+                aria-describedby={fieldErrors.password ? "signin-password-helper" : undefined}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => { setPassword(e.target.value); clearFieldError("password"); }}
                 placeholder={t.passwordPlaceholder}
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff66c4]"
+                className={fieldInputClass(!!fieldErrors.password)}
               />
-            </div>
-            <div>
-              <label htmlFor="signin-jobs" className="block text-xs font-semibold mb-1.5">{t.roleLabel}</label>
+            </FormField>
+            <FormField label={t.roleLabel} htmlFor="signin-jobs" required error={fieldErrors.jobs}>
               <select
                 id="signin-jobs"
+                aria-invalid={!!fieldErrors.jobs}
+                aria-describedby={fieldErrors.jobs ? "signin-jobs-helper" : undefined}
                 value={jobs}
-                onChange={(e) => setJobs(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#ff66c4]"
+                onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
+                className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900")}
               >
                 {JOB_ROLES.map((r) => (
                   <option key={r} value={r}>{r}</option>
                 ))}
               </select>
-            </div>
+            </FormField>
             <button
               type="submit"
               disabled={busy}
@@ -188,71 +204,111 @@ export default function SignInPage() {
 
         {tab === "signup" && (
           <form onSubmit={handleSignUp} className="space-y-3">
-            <input
-              type="text"
-              required
-              value={nama}
-              onChange={(e) => setNama(e.target.value)}
-              placeholder={t.fullNamePlaceholder}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
-            />
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={dict.common.email}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
-            />
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t.passwordMinPlaceholder}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={jobs === "Karyawan" ? "Karyawan" : "Magang"}
-                onChange={(e) => setJobs(e.target.value)}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
-              >
-                {SIGNUP_JOB_ROLES.map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
+            <FormField label={dict.common.name} htmlFor="signup-nama" required error={fieldErrors.nama}>
               <input
+                id="signup-nama"
                 type="text"
-                value={departement}
-                onChange={(e) => setDepartement(e.target.value)}
-                placeholder={t.departmentPlaceholder}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                required
+                aria-invalid={!!fieldErrors.nama}
+                aria-describedby={fieldErrors.nama ? "signup-nama-helper" : undefined}
+                value={nama}
+                onChange={(e) => { setNama(e.target.value); clearFieldError("nama"); }}
+                placeholder={t.fullNamePlaceholder}
+                className={fieldInputClass(!!fieldErrors.nama)}
               />
+            </FormField>
+            <FormField label={dict.common.email} htmlFor="signup-email" required error={fieldErrors.email}>
+              <input
+                id="signup-email"
+                type="email"
+                required
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? "signup-email-helper" : undefined}
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
+                placeholder={t.emailPlaceholder}
+                className={fieldInputClass(!!fieldErrors.email)}
+              />
+            </FormField>
+            <FormField label={dict.common.password} htmlFor="signup-password" required error={fieldErrors.password}>
+              <>
+                <input
+                  id="signup-password"
+                  type="password"
+                  required
+                  aria-invalid={!!fieldErrors.password}
+                  aria-describedby={fieldErrors.password ? "signup-password-helper" : undefined}
+                  value={password}
+                  onChange={(e) => { setPassword(e.target.value); clearFieldError("password"); }}
+                  placeholder={t.passwordMinPlaceholder}
+                  className={fieldInputClass(!!fieldErrors.password)}
+                />
+                <PasswordChecklist password={password} labels={t.passwordRules} />
+              </>
+            </FormField>
+            <div className="grid grid-cols-2 gap-2">
+              <FormField label={t.roleLabel} htmlFor="signup-jobs" required error={fieldErrors.jobs}>
+                <select
+                  id="signup-jobs"
+                  aria-invalid={!!fieldErrors.jobs}
+                  aria-describedby={fieldErrors.jobs ? "signup-jobs-helper" : undefined}
+                  value={jobs === "Karyawan" ? "Karyawan" : "Magang"}
+                  onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
+                  className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900")}
+                >
+                  {SIGNUP_JOB_ROLES.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField label={dict.common.department} htmlFor="signup-departement">
+                <input
+                  id="signup-departement"
+                  type="text"
+                  value={departement}
+                  onChange={(e) => setDepartement(e.target.value)}
+                  placeholder={t.departmentPlaceholder}
+                  className={fieldInputClass()}
+                />
+              </FormField>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={nik}
-                onChange={(e) => setNik(e.target.value)}
-                placeholder={t.nikPlaceholder}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                value={noHp}
-                onChange={(e) => setNoHp(e.target.value)}
-                placeholder={t.phonePlaceholder}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-              />
+              <FormField label={t.nikLabel} htmlFor="signup-nik" error={fieldErrors.nik}>
+                <input
+                  id="signup-nik"
+                  type="text"
+                  inputMode="numeric"
+                  aria-invalid={!!fieldErrors.nik}
+                  aria-describedby={fieldErrors.nik ? "signup-nik-helper" : undefined}
+                  value={nik}
+                  onChange={(e) => { setNik(e.target.value); clearFieldError("nik"); }}
+                  placeholder={t.nikPlaceholder}
+                  className={fieldInputClass(!!fieldErrors.nik)}
+                />
+              </FormField>
+              <FormField label={t.phoneLabel} htmlFor="signup-nohp" error={fieldErrors.no_hp}>
+                <input
+                  id="signup-nohp"
+                  type="tel"
+                  aria-invalid={!!fieldErrors.no_hp}
+                  aria-describedby={fieldErrors.no_hp ? "signup-nohp-helper" : undefined}
+                  value={noHp}
+                  onChange={(e) => { setNoHp(e.target.value); clearFieldError("no_hp"); }}
+                  placeholder={t.phonePlaceholder}
+                  className={fieldInputClass(!!fieldErrors.no_hp)}
+                />
+              </FormField>
             </div>
-            <input
-              type="text"
-              value={asalSekolah}
-              onChange={(e) => setAsalSekolah(e.target.value)}
-              placeholder={t.schoolPlaceholder}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
-            />
+            <FormField label={t.schoolLabel} htmlFor="signup-asal">
+              <input
+                id="signup-asal"
+                type="text"
+                value={asalSekolah}
+                onChange={(e) => setAsalSekolah(e.target.value)}
+                placeholder={t.schoolPlaceholder}
+                className={fieldInputClass()}
+              />
+            </FormField>
             <button
               type="submit"
               disabled={busy}
@@ -260,6 +316,7 @@ export default function SignInPage() {
             >
               {busy ? t.submittingSignUp : t.submitSignUp}
             </button>
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">{t.signUpNote}</p>
           </form>
         )}
       </div>

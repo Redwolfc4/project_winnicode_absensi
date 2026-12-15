@@ -14,13 +14,14 @@ services:
     build:
       context: ./backend
     restart: unless-stopped
+    # Secret & konfigurasi production dimuat dari .env.prod (ter-ignore git).
+    # Gagal jalan bila file tidak ada — tidak ada fallback secret lagi.
+    env_file:
+      - .env.prod
     environment:
+      # Nilai internal Docker ini selalu menang atas .env.prod.
       MONGODB_URL: mongodb://mongo:27017
-      MONGODB_DB: ${MONGODB_DB:-absen}
-      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-production}
-      IMGBB_API_KEY: ${IMGBB_API_KEY:-}
       PORT: "8080"
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
     depends_on:
       mongo:
         condition: service_healthy

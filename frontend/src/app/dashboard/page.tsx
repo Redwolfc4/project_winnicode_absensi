@@ -7,6 +7,7 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useDashboardQuery, type UserPublic } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
+import type { MsgOptionalResponse } from "../../types/lib/api";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -37,7 +38,7 @@ export default function DashboardPage() {
 
   const absenMutation = useMutation({
     mutationFn: (payload: { user_id: string; status_hadir: string; action: "Masuk" | "Keluar" }) =>
-      apiFetch<{ msg?: string }>("/api/dashboard/absen", {
+      apiFetch<MsgOptionalResponse>("/api/dashboard/absen", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
@@ -50,7 +51,7 @@ export default function DashboardPage() {
 
   const addUserMutation = useMutation({
     mutationFn: (payload: Record<string, string>) =>
-      apiFetch<{ msg?: string }>("/api/dashboard/admin/add", {
+      apiFetch<MsgOptionalResponse>("/api/dashboard/admin/add", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
@@ -67,7 +68,7 @@ export default function DashboardPage() {
 
   const editUserMutation = useMutation({
     mutationFn: (u: UserPublic) =>
-      apiFetch<{ msg?: string }>("/api/dashboard/admin/edit", {
+      apiFetch<MsgOptionalResponse>("/api/dashboard/admin/edit", {
         method: "POST",
         body: JSON.stringify({
           id: u.id,
@@ -88,7 +89,7 @@ export default function DashboardPage() {
 
   const deleteUserMutation = useMutation({
     mutationFn: (id: string) =>
-      apiFetch<{ msg?: string }>(`/api/dashboard/admin/delete/${id}`, {
+      apiFetch<MsgOptionalResponse>(`/api/dashboard/admin/delete/${id}`, {
         method: "POST",
       }),
     onSuccess: (res) => {

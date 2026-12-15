@@ -1,4 +1,9 @@
 import type { ReactNode } from "react";
+import type {
+  ArtIndexProps,
+  FrameProps,
+  SceneProps,
+} from "../../types/components/landing/LandingArt";
 
 const SURFACE = "fill-white stroke-slate-200 dark:fill-slate-900 dark:stroke-slate-700";
 const BAR = "fill-slate-200 dark:fill-slate-700";
@@ -10,7 +15,7 @@ const AMBER = "#fbbf24";
 const ROSE = "#fb7185";
 const SKY = "#38bdf8";
 
-function Frame({ label, children }: { label: string; children: ReactNode }) {
+function Frame({ label, children }: FrameProps) {
   return (
     <svg
       viewBox="0 0 320 180"
@@ -25,7 +30,7 @@ function Frame({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function ClockScene({ label }: { label: string }) {
+function ClockScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <circle cx="110" cy="88" r="48" fill="none" strokeWidth="8" className="stroke-slate-200 dark:stroke-slate-700" />
@@ -42,7 +47,7 @@ function ClockScene({ label }: { label: string }) {
   );
 }
 
-function ChartScene({ label }: { label: string }) {
+function ChartScene({ label }: SceneProps) {
   const bars = [
     { x: 60, h: 84, c: EMERALD },
     { x: 110, h: 52, c: AMBER },
@@ -61,7 +66,7 @@ function ChartScene({ label }: { label: string }) {
   );
 }
 
-function TaskScene({ label }: { label: string }) {
+function TaskScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <rect x="50" y="24" width="220" height="132" rx="14" strokeWidth="2" className={SURFACE} />
@@ -80,7 +85,7 @@ function TaskScene({ label }: { label: string }) {
   );
 }
 
-function HelpScene({ label }: { label: string }) {
+function HelpScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <rect x="40" y="30" width="150" height="48" rx="14" strokeWidth="2" className={SURFACE} />
@@ -95,7 +100,7 @@ function HelpScene({ label }: { label: string }) {
   );
 }
 
-function CalendarScene({ label }: { label: string }) {
+function CalendarScene({ label }: SceneProps) {
   const marks: Record<string, string> = {
     "2,0": EMERALD, "3,0": EMERALD, "4,0": EMERALD, "1,1": EMERALD, "2,1": AMBER,
     "3,1": EMERALD, "4,1": EMERALD, "0,2": EMERALD, "1,2": ROSE, "2,2": EMERALD, "3,2": SKY,
@@ -120,7 +125,7 @@ function CalendarScene({ label }: { label: string }) {
   );
 }
 
-function ExportScene({ label }: { label: string }) {
+function ExportScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <rect x="36" y="28" width="176" height="124" rx="12" strokeWidth="2" className={SURFACE} />
@@ -140,7 +145,7 @@ function ExportScene({ label }: { label: string }) {
   );
 }
 
-function ProfileScene({ label }: { label: string }) {
+function ProfileScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <rect x="70" y="24" width="180" height="132" rx="14" strokeWidth="2" className={SURFACE} />
@@ -156,7 +161,7 @@ function ProfileScene({ label }: { label: string }) {
   );
 }
 
-function SecureScene({ label }: { label: string }) {
+function SecureScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <path d="M130 28l56 20v40c0 30-24 48-56 58-32-10-56-28-56-58V48z" strokeWidth="4" stroke={PINK} className="fill-white dark:fill-slate-900" />
@@ -172,12 +177,12 @@ function SecureScene({ label }: { label: string }) {
 
 const FEATURE_SCENES = [ClockScene, ChartScene, TaskScene, HelpScene, CalendarScene, ExportScene, ProfileScene, SecureScene];
 
-export function FeatureArt({ index, label }: { index: number; label: string }) {
+export function FeatureArt({ index, label }: ArtIndexProps) {
   const Scene = FEATURE_SCENES[index];
   return Scene ? <Scene label={label} /> : null;
 }
 
-function AdminScene({ label }: { label: string }) {
+function AdminScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <path d="M160 62v28M160 90H90v26M160 90v26M160 90h70v26" fill="none" strokeWidth="3" className="stroke-slate-300 dark:stroke-slate-600" />
@@ -190,7 +195,7 @@ function AdminScene({ label }: { label: string }) {
   );
 }
 
-function SubAdminScene({ label }: { label: string }) {
+function SubAdminScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <rect x="64" y="30" width="130" height="128" rx="12" strokeWidth="2" className={SURFACE} />
@@ -207,7 +212,7 @@ function SubAdminScene({ label }: { label: string }) {
   );
 }
 
-function StaffScene({ label }: { label: string }) {
+function StaffScene({ label }: SceneProps) {
   return (
     <Frame label={label}>
       <circle cx="160" cy="36" r="15" fill={PINK} />
@@ -223,14 +228,14 @@ function StaffScene({ label }: { label: string }) {
 
 const ROLE_SCENES = [AdminScene, SubAdminScene, StaffScene];
 
-export function RoleArt({ index, label }: { index: number; label: string }) {
+export function RoleArt({ index, label }: ArtIndexProps) {
   const Scene = ROLE_SCENES[index];
   return Scene ? <Scene label={label} /> : null;
 }
 
 const STATUS_COLORS = [EMERALD, AMBER, ROSE, SKY];
 
-export function StatusArt({ index, label }: { index: number; label: string }) {
+export function StatusArt({ index, label }: ArtIndexProps) {
   const color = STATUS_COLORS[index] ?? EMERALD;
   return (
     <svg viewBox="0 0 240 64" role="img" aria-label={label} className="block w-full h-auto" xmlns="http://www.w3.org/2000/svg">

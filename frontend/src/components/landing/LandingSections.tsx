@@ -1,8 +1,6 @@
-import type { Dictionary } from "../../languages";
 import { FeatureArt, RoleArt, StatusArt } from "./LandingArt";
 import { CarouselItem, HorizontalScrollSection, SectionHeading } from "./HorizontalScrollSection";
-
-type Landing = Dictionary["landing"];
+import type { LandingSectionProps } from "../../types/components/landing/LandingSections";
 
 const CARD =
   "rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm";
@@ -10,7 +8,7 @@ const BODY = "text-sm text-slate-600 dark:text-slate-400 leading-relaxed";
 
 const STATUS_BARS = ["bg-emerald-400", "bg-amber-400", "bg-rose-400", "bg-sky-400"];
 
-export function QuickFacts({ landing }: { landing: Landing }) {
+export function QuickFacts({ landing }: LandingSectionProps) {
   return (
     <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
       {landing.quickFacts.map((f) => (
@@ -23,7 +21,7 @@ export function QuickFacts({ landing }: { landing: Landing }) {
   );
 }
 
-export function FeatureGrid({ landing }: { landing: Landing }) {
+export function FeatureGrid({ landing }: LandingSectionProps) {
   return (
     <HorizontalScrollSection eyebrow={landing.featuresEyebrow} title={landing.featuresTitle}>
       {landing.features.map((f, i) => (
@@ -41,7 +39,7 @@ export function FeatureGrid({ landing }: { landing: Landing }) {
   );
 }
 
-export function StepsSection({ landing }: { landing: Landing }) {
+export function StepsSection({ landing }: LandingSectionProps) {
   return (
     <HorizontalScrollSection eyebrow={landing.stepsEyebrow} title={landing.stepsTitle}>
       {landing.steps.map((s, i) => (
@@ -59,7 +57,7 @@ export function StepsSection({ landing }: { landing: Landing }) {
   );
 }
 
-export function RolesSection({ landing }: { landing: Landing }) {
+export function RolesSection({ landing }: LandingSectionProps) {
   return (
     <HorizontalScrollSection eyebrow={landing.rolesEyebrow} title={landing.rolesTitle}>
       {landing.roles.map((r, i) => (
@@ -85,7 +83,7 @@ export function RolesSection({ landing }: { landing: Landing }) {
   );
 }
 
-export function StatusSection({ landing }: { landing: Landing }) {
+export function StatusSection({ landing }: LandingSectionProps) {
   return (
     <HorizontalScrollSection eyebrow={landing.statusesEyebrow} title={landing.statusesTitle}>
       {landing.statuses.map((s, i) => (
@@ -104,7 +102,7 @@ export function StatusSection({ landing }: { landing: Landing }) {
   );
 }
 
-export function StackSection({ landing }: { landing: Landing }) {
+export function StackSection({ landing }: LandingSectionProps) {
   return (
     <section className="mt-24 rounded-3xl bg-slate-900 dark:bg-slate-900/70 border border-slate-800 text-white p-8 md:p-12">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
@@ -126,7 +124,7 @@ export function StackSection({ landing }: { landing: Landing }) {
   );
 }
 
-export function FaqSection({ landing }: { landing: Landing }) {
+export function FaqSection({ landing }: LandingSectionProps) {
   return (
     <section className="mt-24">
       <SectionHeading eyebrow={landing.faqEyebrow} title={landing.faqTitle} />

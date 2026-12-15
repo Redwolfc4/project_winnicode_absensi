@@ -7,6 +7,7 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useMeQuery, useTasksQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
+import type { MsgResponse } from "../../types/lib/api";
 
 export default function TaskPage() {
   const router = useRouter();
@@ -33,7 +34,7 @@ export default function TaskPage() {
 
   const addMutation = useMutation({
     mutationFn: (payload: Record<string, string>) =>
-      apiFetch<{ msg: string }>("/api/tasks/add", {
+      apiFetch<MsgResponse>("/api/tasks/add", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
@@ -67,7 +68,7 @@ export default function TaskPage() {
 
   const submitProgressMutation = useMutation({
     mutationFn: (payload: { id: string; progress_link: string; progress_note: string }) =>
-      apiFetch<{ msg: string }>("/api/tasks/user/update", {
+      apiFetch<MsgResponse>("/api/tasks/user/update", {
         method: "POST",
         body: JSON.stringify(payload),
       }),

@@ -1,4 +1,4 @@
-type HeroProps = { className?: string };
+import type { HeroProps } from "../../types/components/landing/LandingHero";
 
 export function HeroIllustration({ className }: HeroProps) {
   return (

@@ -1,8 +1,8 @@
 export const BRAND = {
   shortMark: "A",
   name: "AbsensiKu",
-  logoSrc: "/img/logo.png",
-  wordmarkSrc: "/img/absensiku-logo-trimmed.png",
+  logoSrc: "/img/logo.webp",
+  wordmarkSrc: "/img/absensiku-logo-trimmed.webp",
 } as const;
 
 export const STECHX_COMPANY = {
@@ -17,7 +17,7 @@ export const STECHX_COMPANY = {
 
 export const WINNICODE_COMPANY = {
   name: "PT. Winnicode Garuda Teknologi",
-  logoSrc: "/images/winnicode-logo.png",
+  logoSrc: "/images/winnicode-logo.webp",
 } as const;
 
 export const COLLABORATOR_LOGOS = {

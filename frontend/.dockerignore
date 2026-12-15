@@ -9,3 +9,5 @@ coverage/
 .env.*
 *.md
 *.tsbuildinfo
+scripts/
+**/scripts/

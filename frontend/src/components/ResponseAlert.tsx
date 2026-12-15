@@ -1,13 +1,8 @@
-export interface ResponseState {
-  type: "success" | "error";
-  message: string;
-}
+import type { ResponseAlertProps } from "../types/components/ResponseAlert";
 
-export default function ResponseAlert({
-  response,
-}: {
-  response: ResponseState | null;
-}) {
+export type { ResponseState } from "../types/components/ResponseAlert";
+
+export default function ResponseAlert({ response }: ResponseAlertProps) {
   if (!response) return null;
 
   const isSuccess = response.type === "success";

@@ -6,7 +6,12 @@ import { getDictionary } from "../languages";
 import { apiFetch } from "../lib/api";
 import { AskSchema } from "../lib/schemas";
 import { useLanguage } from "../lib/useLanguage";
+import type { AskPayload } from "../types/lib/schemas";
+import type { AskResponse } from "../types/lib/api";
+import type { ChatMessage } from "../types/components/SupportChatBubble";
 import ResponseAlert from "./ResponseAlert";
+import BaseModal from "./ui/BaseModal";
+import { useFloatingDrag } from "./useFloatingDrag";
 
 function ChatIcon() {
   return (
@@ -51,7 +56,7 @@ export default function SupportChatBubble() {
   const t = dict.signIn;
 
   const [open, setOpen] = useState(false);
-  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [message, setMessage] = useState<ChatMessage | null>(null);
   const [askName, setAskName] = useState("");
   const [askEmail, setAskEmail] = useState("");
   const [askMsg, setAskMsg] = useState("");
@@ -59,9 +64,11 @@ export default function SupportChatBubble() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
 
+  const drag = useFloatingDrag();
+
   const askMutation = useMutation({
-    mutationFn: (payload: { name: string; email: string; message: string }) =>
-      apiFetch<{ no_ticket?: string; msg?: string }>("/api/ask", {
+    mutationFn: (payload: AskPayload) =>
+      apiFetch<AskResponse>("/api/ask", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
@@ -72,22 +79,8 @@ export default function SupportChatBubble() {
     onError: (err: Error) => setMessage({ type: "err", text: err.message }),
   });
 
-  const close = () => {
-    setOpen(false);
-    triggerRef.current?.focus();
-  };
-
   useEffect(() => {
-    if (!open) return;
-    firstFieldRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    if (open) firstFieldRef.current?.focus();
   }, [open]);
 
   const handleAsk = (event: FormEvent) => {
@@ -121,37 +114,31 @@ export default function SupportChatBubble() {
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!drag.consumeClick()) setOpen((value) => !value);
+        }}
+        {...drag.pointerHandlers}
+        style={drag.buttonStyle}
         aria-label={open ? dict.common.close : t.tabAsk}
         aria-expanded={open}
         aria-controls="support-chat-panel"
-        className="fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#ff66c4] text-white shadow-xl transition hover:bg-[#fa1fa6] focus:outline-none focus:ring-2 focus:ring-[#ff66c4] focus:ring-offset-2 dark:focus:ring-offset-slate-950"
+        className="fixed bottom-5 right-5 z-50 flex h-14 w-14 touch-none select-none cursor-grab active:cursor-grabbing items-center justify-center rounded-full bg-[#ff66c4] text-white shadow-xl transition hover:bg-[#fa1fa6] focus:outline-none focus:ring-2 focus:ring-[#ff66c4] focus:ring-offset-2 dark:focus:ring-offset-slate-950"
       >
         {open ? <CloseIcon /> : <ChatIcon />}
       </button>
 
-      {open && (
-        <div
-          id="support-chat-panel"
-          role="dialog"
-          aria-labelledby="support-chat-title"
-          className="fixed bottom-24 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
-        >
-          <div className="flex items-center justify-between bg-gradient-to-r from-[#ff66c4] to-[#fa1fa6] px-4 py-3 text-white">
-            <h2 id="support-chat-title" className="text-sm font-bold">
-              {t.tabAsk}
-            </h2>
-            <button
-              type="button"
-              onClick={close}
-              aria-label={dict.common.close}
-              className="rounded-lg p-1.5 transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white"
-            >
-              <CloseIcon />
-            </button>
-          </div>
-
-          <div className="max-h-[70vh] space-y-3 overflow-y-auto p-4">
+      <BaseModal
+        id="support-chat-panel"
+        open={open}
+        onClose={() => setOpen(false)}
+        triggerRef={triggerRef}
+        title={t.tabAsk}
+        closeLabel={dict.common.close}
+        style={drag.panelStyleFor(384)}
+        className="bottom-24 right-4 w-[calc(100vw-2rem)] max-w-sm"
+        returnFocus={false}
+      >
+          <div className="max-h-[70vh] space-y-3 overflow-y-auto">
             <div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-slate-100 px-3.5 py-2.5 text-sm leading-relaxed text-slate-700 dark:bg-slate-800 dark:text-slate-200">
               {t.chatIntro}
             </div>
@@ -196,8 +183,7 @@ export default function SupportChatBubble() {
               </button>
             </form>
           </div>
-        </div>
-      )}
+      </BaseModal>
     </>
   );
 }

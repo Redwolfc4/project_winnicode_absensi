@@ -1,23 +1,12 @@
-export type NavKey =
-  | "dashboard"
-  | "attendance"
-  | "tasks"
-  | "profile"
-  | "changePassword"
-  | "manageAdmins"
-  | "supportHistory";
+import type { NavItem } from "../../types/data/components/app-shell";
 
-export interface NavItem {
-  href: string;
-  labelKey: NavKey;
-  allowedRoles?: number[];
-}
+export type { NavItem, NavKey } from "../../types/data/components/app-shell";
 
 export const DEFAULT_AVATAR_URL = "https://i.ibb.co.com/5Yd94zx/user.png";
 
 export const SIDEBAR_BRAND = {
   mark: "A",
-  logoSrc: "/img/logo.png",
+  logoSrc: "/img/logo.webp",
   name: "AbsensiKu",
   subtitle: "PT. Winnicode Garuda Teknologi",
 };

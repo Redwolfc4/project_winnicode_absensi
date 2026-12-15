@@ -6,3 +6,5 @@ target/
 .env.*
 *.md
 **/*.rs.bk
+scripts/
+**/scripts/

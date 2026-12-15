@@ -1,4 +1,4 @@
-use absensi_core::{now_jakarta, parse_tanggal_indo_en};
+use absensi_core::{is_valid_email, now_jakarta, parse_tanggal_indo_en};
 use bson::oid::ObjectId;
 use serde_json::{json, Value};
 
@@ -26,6 +26,9 @@ impl AppServices {
             return Err(AppError::bad_request(
                 "Nama, email, dan password wajib diisi",
             ));
+        }
+        if !is_valid_email(&user.email) {
+            return Err(AppError::bad_request("Format email tidak valid"));
         }
         if self.users.find_by_email(&user.email).await?.is_some() {
             return Err(AppError::bad_request("Email sudah terdaftar"));

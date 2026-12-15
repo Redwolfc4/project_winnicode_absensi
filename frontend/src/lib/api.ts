@@ -9,6 +9,15 @@ import {
 } from "./schemas";
 
 export type { AbsenRecord, FaqItem, TaskItem, UserPublic } from "./schemas";
+export type {
+  AskResponse,
+  ForgetResponse,
+  MsgOptionalResponse,
+  MsgResponse,
+  OtpResponse,
+  SignInResponse,
+  SignUpResponse,
+} from "../types/lib/api";
 
 export async function apiFetch<T = Record<string, unknown>>(
   path: string,

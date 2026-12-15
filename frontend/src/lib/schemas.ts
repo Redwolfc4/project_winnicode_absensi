@@ -1,4 +1,56 @@
 import { z } from "zod";
+import type { FieldErrors, PasswordRuleId } from "../types/lib/schemas";
+
+export type {
+  AbsenRecord,
+  AskPayload,
+  ChangePasswordPayload,
+  FaqItem,
+  FieldErrors,
+  ForgetRequestPayload,
+  PasswordRuleId,
+  ResetPasswordPayload,
+  SignInPayload,
+  SignUpPayload,
+  TaskItem,
+  UserPublic,
+} from "../types/lib/schemas";
+
+/** Single source of truth for password rules — shared by Zod validation, the live checklist UI, and mirrored by `validate_password_policy` in absensi-core. */
+export const PASSWORD_RULES = [
+  { id: "length", test: (pw: string) => pw.length >= 8 },
+  { id: "uppercase", test: (pw: string) => /[A-Z]/.test(pw) },
+  { id: "lowercase", test: (pw: string) => /[a-z]/.test(pw) },
+  { id: "number", test: (pw: string) => /[0-9]/.test(pw) },
+  { id: "symbol", test: (pw: string) => /[^A-Za-z0-9]/.test(pw) },
+] as const;
+
+const PASSWORD_RULE_MESSAGES: Record<PasswordRuleId, string> = {
+  length: "Password minimal 8 karakter",
+  uppercase: "Password harus mengandung huruf besar (A-Z)",
+  lowercase: "Password harus mengandung huruf kecil (a-z)",
+  number: "Password harus mengandung angka (0-9)",
+  symbol: "Password harus mengandung simbol (!@#$%^&*)",
+};
+
+/** Password for any form that creates a new password (sign-up, change, reset). Sign-in stays lenient so legacy accounts keep working. */
+export const strongPasswordSchema = z.string().superRefine((pw, ctx) => {
+  for (const rule of PASSWORD_RULES) {
+    if (!rule.test(pw)) {
+      ctx.addIssue({ code: "custom", message: PASSWORD_RULE_MESSAGES[rule.id] });
+    }
+  }
+});
+
+/** First Zod message per field, for inline field errors instead of one banner. */
+export function toFieldErrors(error: z.ZodError): FieldErrors {
+  const errors: FieldErrors = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "form");
+    if (!errors[key]) errors[key] = issue.message;
+  }
+  return errors;
+}
 
 export const AbsenCountsSchema = z.object({
   hadir: z.number(),
@@ -70,14 +122,36 @@ export const SignInSchema = z.object({
 });
 
 export const SignUpSchema = z.object({
-  nama: z.string().min(2, "Nama minimal 2 karakter"),
-  email: z.string().email("Format email tidak valid"),
-  password: z.string().min(6, "Password minimal 6 karakter"),
+  nama: z.string().trim().min(2, "Nama minimal 2 karakter"),
+  email: z.string().trim().email("Format email tidak valid"),
+  password: strongPasswordSchema,
   jobs: z.enum(["Karyawan", "Magang"]),
   departement: z.string().optional(),
-  nik: z.string().optional(),
-  no_hp: z.string().optional(),
+  nik: z
+    .string()
+    .optional()
+    .refine((v) => !v || /^\d{16}$/.test(v), "NIK harus 16 digit angka"),
+  no_hp: z
+    .string()
+    .optional()
+    .refine(
+      (v) => !v || /^(\+62|62|0)8\d{7,12}$/.test(v.replace(/[\s-]/g, "")),
+      "Format nomor HP tidak valid",
+    ),
   asal_sekolah: z.string().optional(),
+});
+
+export const ForgetRequestSchema = z.object({
+  email: z.string().trim().email("Format email tidak valid"),
+  jobs: z.enum(["Magang", "Karyawan"]),
+});
+
+export const ResetPasswordSchema = z.object({
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Kode OTP harus 6 digit angka"),
+  password_baru: strongPasswordSchema,
 });
 
 export const AskSchema = z.object({
@@ -89,16 +163,11 @@ export const AskSchema = z.object({
 export const ChangePasswordSchema = z
   .object({
     password_lama: z.string().min(1, "Password lama wajib diisi"),
-    password_baru: z.string().min(6, "Password baru minimal 6 karakter"),
+    password_baru: strongPasswordSchema,
     konfirmasi_password: z.string().min(1, "Konfirmasi password wajib diisi"),
   })
   .refine((d) => d.password_baru === d.konfirmasi_password, {
     message: "Password baru dan konfirmasi tidak cocok",
     path: ["konfirmasi_password"],
   });
-
-export type UserPublic = z.infer<typeof UserPublicSchema>;
-export type AbsenRecord = z.infer<typeof AbsenRecordSchema>;
-export type TaskItem = z.infer<typeof TaskItemSchema>;
-export type FaqItem = z.infer<typeof FaqItemSchema>;
 

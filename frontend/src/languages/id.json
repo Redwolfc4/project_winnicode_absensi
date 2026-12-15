@@ -13,7 +13,8 @@
     "processing": "Memproses...",
     "light": "Terang",
     "dark": "Gelap",
-    "close": "Tutup"
+    "close": "Tutup",
+    "slide": "Slide"
   },
   "shell": {
     "primaryNav": "Navigasi utama",
@@ -239,7 +240,7 @@
     "nikPlaceholder": "NIK",
     "phonePlaceholder": "No. HP",
     "schoolPlaceholder": "Asal Sekolah / Universitas",
-    "passwordMinPlaceholder": "Password (min. 6 karakter)",
+    "passwordMinPlaceholder": "Buat password baru",
     "submitSignUp": "Buat Akun",
     "submittingSignUp": "Mendaftar...",
     "forgotPassword": "Lupa password?",
@@ -249,7 +250,18 @@
     "submitAsk": "Kirim Tiket Bantuan",
     "submittingAsk": "Mengirim...",
     "signUpSuccess": "Pendaftaran berhasil!",
-    "ticketLabel": "Tiket"
+    "ticketLabel": "Tiket",
+    "nikLabel": "NIK",
+    "phoneLabel": "Nomor HP",
+    "schoolLabel": "Asal Sekolah / Universitas",
+    "signUpNote": "Akun yang dibuat akan diaktifkan oleh Admin maksimal 24 jam. Pastikan data yang diisi benar.",
+    "passwordRules": {
+      "length": "Minimal 8 karakter",
+      "uppercase": "Mengandung huruf besar (A-Z)",
+      "lowercase": "Mengandung huruf kecil (a-z)",
+      "number": "Mengandung angka (0-9)",
+      "symbol": "Mengandung simbol (!@#$%^&*)"
+    }
   },
   "forget": {
     "title": "Lupa Password",
@@ -261,7 +273,9 @@
     "sendOtp": "Kirim OTP",
     "resetPassword": "Reset Password",
     "back": "Kembali ke halaman Masuk",
-    "otpDev": "OTP Dev"
+    "otpDev": "OTP Dev",
+    "otpLabel": "Kode OTP",
+    "newPasswordLabel": "Password Baru"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -354,9 +368,12 @@
   "changePassword": {
     "title": "Ubah Password",
     "oldPlaceholder": "Password Lama",
-    "newPlaceholder": "Password Baru (min. 6 karakter)",
+    "newPlaceholder": "Password Baru",
     "confirmPlaceholder": "Konfirmasi Password Baru",
-    "submit": "Perbarui Password"
+    "submit": "Perbarui Password",
+    "oldLabel": "Password Lama",
+    "newLabel": "Password Baru",
+    "confirmLabel": "Konfirmasi Password Baru"
   },
   "admins": {
     "title": "Kelola Admin",
@@ -375,5 +392,21 @@
     "processing": "Diproses",
     "done": "Selesai",
     "empty": "Belum ada tiket bantuan."
+  },
+  "a11y": {
+    "open": "Buka opsi aksesibilitas",
+    "close": "Tutup opsi aksesibilitas",
+    "title": "Aksesibilitas",
+    "sizeLegend": "Ukuran teks",
+    "sizeNormal": "Normal",
+    "sizeLarge": "Besar",
+    "sizeXLarge": "Sangat besar",
+    "themeLegend": "Tampilan",
+    "themeSystem": "Sistem",
+    "themeLight": "Terang",
+    "themeDark": "Gelap",
+    "motionLabel": "Matikan animasi",
+    "motionDesc": "Hentikan transisi, gerakan kartu, dan geser halus.",
+    "reset": "Atur ulang"
   }
 }

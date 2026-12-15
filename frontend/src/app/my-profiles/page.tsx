@@ -8,6 +8,7 @@ import { getDictionary } from "../../languages";
 import { apiFetch, useProfileQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import { useAppStore } from "../../store/useAppStore";
+import type { MsgResponse } from "../../types/lib/api";
 
 export default function MyProfilesPage() {
   const router = useRouter();
@@ -62,7 +63,7 @@ export default function MyProfilesPage() {
 
   const saveMutation = useMutation({
     mutationFn: () =>
-      apiFetch<{ msg: string }>("/api/profiles", {
+      apiFetch<MsgResponse>("/api/profiles", {
         method: "POST",
         body: JSON.stringify({
           nama: valNama,

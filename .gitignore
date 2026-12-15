@@ -14,10 +14,9 @@ build/
 frontend/build/
 *.tsbuildinfo
 
-# Environment files (keep .env_copy)
+# Environment files
 .env
 .env.*
-!.env_copy
 !.env.example
 
 # Python / Legacy
@@ -34,3 +33,11 @@ Thumbs.db
 *.md
 !README.md
 !Readme.md
+
+# Local scripts (never commit)
+/scripts/
+scripts/
+
+# Playwright MCP artifacts (snapshots & console logs)
+/.playwright-mcp/
+.playwright-mcp/

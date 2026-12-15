@@ -16,6 +16,7 @@ import {
   StepsSection,
 } from "../components/landing/LandingSections";
 import SupportChatBubble from "../components/SupportChatBubble";
+import LanguageSelect from "../components/landing/LanguageSelect";
 import { useLanguage } from "../lib/useLanguage";
 import { useAppStore } from "../store/useAppStore";
 
@@ -37,18 +38,12 @@ export default function HomePage() {
           className="h-14 w-auto sm:h-16 lg:h-20"
         />
         <div className="ml-auto flex items-center gap-3">
-          <select
+          <LanguageSelect
             value={language}
-            onChange={(e) => setLanguage(e.target.value as Language)}
-            aria-label={dict.shell.language}
-            className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs"
-          >
-            {LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.label}
-              </option>
-            ))}
-          </select>
+            options={LANGUAGES}
+            onChange={(code) => setLanguage(code as Language)}
+            label={dict.shell.language}
+          />
           <Link
             href="/sign-in"
             className="whitespace-nowrap rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] text-white px-3.5 sm:px-5 py-2.5 text-xs sm:text-sm font-semibold shadow-sm transition"
@@ -61,9 +56,6 @@ export default function HomePage() {
       <main className="mx-2 px-6 pb-4 flex-1 min-w-0">
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 items-center py-14 md:py-20">
           <div>
-            <span className="inline-block rounded-full bg-pink-100 text-[#fa1fa6] dark:bg-pink-950/60 dark:text-pink-300 px-3.5 py-1 text-xs font-semibold mb-5">
-              {landing.badge}
-            </span>
             <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight leading-[1.1] mb-6">
               {landing.titlePrefix}
               <span className="text-[#ff66c4] whitespace-nowrap">{landing.titleHighlight}</span>

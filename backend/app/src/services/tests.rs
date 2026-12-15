@@ -173,3 +173,42 @@ async fn sign_in_accepts_localized_job_values() {
         assert_eq!(out.user.jobs, "Admin");
     }
 }
+
+#[tokio::test]
+async fn change_and_reset_password_enforce_policy() {
+    let svc = AppServices {
+        users: Arc::new(MockUserRepo),
+        attendance: Arc::new(MockAttendanceRepo),
+        tasks: Arc::new(MockTaskRepo),
+        support: Arc::new(MockSupportRepo),
+        config: AppConfig::from_env(),
+        http: reqwest::Client::new(),
+    };
+
+    // Weak new passwords are rejected by the policy before any repository access.
+    let err = svc
+        .change_password(ObjectId::new(), "lama", "abc", "abc")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AppError::BadRequest(ref m) if m == "Password minimal 8 karakter"));
+
+    let err = svc
+        .reset_password_with_otp("token", "123456", "abcdefgh")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AppError::BadRequest(ref m) if m == "Password harus mengandung huruf besar (A-Z)"));
+
+    // A password passing the policy proceeds: reset then fails on the OTP token,
+    // change then fails because the mock repository has no such user.
+    let err = svc
+        .reset_password_with_otp("token", "123456", "Sandi#2026")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AppError::BadRequest(ref m) if m.contains("Token OTP")));
+
+    let err = svc
+        .change_password(ObjectId::new(), "lama", "Sandi#2026", "Sandi#2026")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AppError::Unauthorized(_)));
+}

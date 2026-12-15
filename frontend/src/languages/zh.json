@@ -13,7 +13,8 @@
     "processing": "处理中...",
     "light": "浅色",
     "dark": "深色",
-    "close": "关闭"
+    "close": "关闭",
+    "slide": "幻灯片"
   },
   "shell": {
     "primaryNav": "主导航",
@@ -239,7 +240,7 @@
     "nikPlaceholder": "身份证号",
     "phonePlaceholder": "电话号码",
     "schoolPlaceholder": "学校 / 大学",
-    "passwordMinPlaceholder": "密码（至少 6 个字符）",
+    "passwordMinPlaceholder": "创建新密码",
     "submitSignUp": "创建账户",
     "submittingSignUp": "注册中...",
     "forgotPassword": "忘记密码？",
@@ -249,7 +250,18 @@
     "submitAsk": "发送帮助工单",
     "submittingAsk": "发送中...",
     "signUpSuccess": "注册成功！",
-    "ticketLabel": "工单"
+    "ticketLabel": "工单",
+    "nikLabel": "NIK（身份证号）",
+    "phoneLabel": "电话号码",
+    "schoolLabel": "学校 / 大学",
+    "signUpNote": "新账户将在 24 小时内由管理员激活。请确保填写的信息正确。",
+    "passwordRules": {
+      "length": "至少 8 个字符",
+      "uppercase": "包含大写字母 (A-Z)",
+      "lowercase": "包含小写字母 (a-z)",
+      "number": "包含数字 (0-9)",
+      "symbol": "包含符号 (!@#$%^&*)"
+    }
   },
   "forget": {
     "title": "忘记密码",
@@ -261,7 +273,9 @@
     "sendOtp": "发送验证码",
     "resetPassword": "重置密码",
     "back": "返回登录页面",
-    "otpDev": "开发验证码"
+    "otpDev": "开发验证码",
+    "otpLabel": "验证码",
+    "newPasswordLabel": "新密码"
   },
   "dashboard": {
     "title": "仪表盘",
@@ -354,9 +368,12 @@
   "changePassword": {
     "title": "修改密码",
     "oldPlaceholder": "旧密码",
-    "newPlaceholder": "新密码（至少 6 个字符）",
+    "newPlaceholder": "新密码",
     "confirmPlaceholder": "确认新密码",
-    "submit": "更新密码"
+    "submit": "更新密码",
+    "oldLabel": "旧密码",
+    "newLabel": "新密码",
+    "confirmLabel": "确认新密码"
   },
   "admins": {
     "title": "管理员管理",
@@ -375,5 +392,21 @@
     "processing": "处理中",
     "done": "已完成",
     "empty": "暂无帮助工单。"
+  },
+  "a11y": {
+    "open": "打开无障碍选项",
+    "close": "关闭无障碍选项",
+    "title": "无障碍",
+    "sizeLegend": "文字大小",
+    "sizeNormal": "标准",
+    "sizeLarge": "较大",
+    "sizeXLarge": "最大",
+    "themeLegend": "外观",
+    "themeSystem": "跟随系统",
+    "themeLight": "浅色",
+    "themeDark": "深色",
+    "motionLabel": "关闭动画",
+    "motionDesc": "停止过渡效果、卡片移动和平滑滚动。",
+    "reset": "重置"
   }
 }

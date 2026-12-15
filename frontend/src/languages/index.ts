@@ -1,10 +1,9 @@
 import id from "./id.json";
 import en from "./en.json";
 import zh from "./zh.json";
+import type { Dictionary, Language } from "../types/languages";
 
-export type Language = "id" | "en" | "zh";
-
-export type Dictionary = typeof id;
+export type { Dictionary, Language } from "../types/languages";
 
 export const LANGUAGES: { code: Language; label: string }[] = [
   { code: "id", label: "ID" },

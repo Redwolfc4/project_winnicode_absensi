@@ -13,7 +13,8 @@
     "processing": "Processing...",
     "light": "Light",
     "dark": "Dark",
-    "close": "Close"
+    "close": "Close",
+    "slide": "Slide"
   },
   "shell": {
     "primaryNav": "Main navigation",
@@ -239,7 +240,7 @@
     "nikPlaceholder": "NIK",
     "phonePlaceholder": "Phone No.",
     "schoolPlaceholder": "School / University Origin",
-    "passwordMinPlaceholder": "Password (min. 6 characters)",
+    "passwordMinPlaceholder": "Create a new password",
     "submitSignUp": "Create Account",
     "submittingSignUp": "Registering...",
     "forgotPassword": "Forgot password?",
@@ -249,7 +250,18 @@
     "submitAsk": "Send Help Ticket",
     "submittingAsk": "Sending...",
     "signUpSuccess": "Registration successful!",
-    "ticketLabel": "Ticket"
+    "ticketLabel": "Ticket",
+    "nikLabel": "NIK",
+    "phoneLabel": "Phone Number",
+    "schoolLabel": "School / University",
+    "signUpNote": "New accounts are activated by an Admin within 24 hours. Please make sure your information is correct.",
+    "passwordRules": {
+      "length": "At least 8 characters",
+      "uppercase": "Contains an uppercase letter (A-Z)",
+      "lowercase": "Contains a lowercase letter (a-z)",
+      "number": "Contains a number (0-9)",
+      "symbol": "Contains a symbol (!@#$%^&*)"
+    }
   },
   "forget": {
     "title": "Forgot Password",
@@ -261,7 +273,9 @@
     "sendOtp": "Send OTP",
     "resetPassword": "Reset Password",
     "back": "Back to Sign In page",
-    "otpDev": "OTP Dev"
+    "otpDev": "OTP Dev",
+    "otpLabel": "OTP Code",
+    "newPasswordLabel": "New Password"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -354,9 +368,12 @@
   "changePassword": {
     "title": "Change Password",
     "oldPlaceholder": "Old Password",
-    "newPlaceholder": "New Password (min. 6 characters)",
+    "newPlaceholder": "New Password",
     "confirmPlaceholder": "Confirm New Password",
-    "submit": "Update Password"
+    "submit": "Update Password",
+    "oldLabel": "Old Password",
+    "newLabel": "New Password",
+    "confirmLabel": "Confirm New Password"
   },
   "admins": {
     "title": "Manage Admins",
@@ -375,5 +392,21 @@
     "processing": "Processing",
     "done": "Done",
     "empty": "No support tickets yet."
+  },
+  "a11y": {
+    "open": "Open accessibility options",
+    "close": "Close accessibility options",
+    "title": "Accessibility",
+    "sizeLegend": "Text size",
+    "sizeNormal": "Normal",
+    "sizeLarge": "Large",
+    "sizeXLarge": "Extra large",
+    "themeLegend": "Appearance",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "motionLabel": "Turn off animations",
+    "motionDesc": "Stops transitions, card movement, and smooth scrolling.",
+    "reset": "Reset"
   }
 }

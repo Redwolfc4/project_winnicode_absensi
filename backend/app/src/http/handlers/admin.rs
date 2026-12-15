@@ -1,4 +1,4 @@
-use absensi_core::hash_password;
+use absensi_core::{hash_password, validate_password_policy};
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use serde::Deserialize;
 use serde_json::json;
@@ -57,6 +57,8 @@ pub async fn create_admin(
     Json(body): Json<CreateAdminReq>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_superuser()?;
+    validate_password_policy(&body.password)
+        .map_err(|e| AppError::bad_request(e.to_string()))?;
     let jobs = canonical_job(&body.jobs).to_string();
     let role = if jobs == "Admin" { 1 } else { 2 };
     state
