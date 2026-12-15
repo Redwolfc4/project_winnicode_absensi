@@ -85,9 +85,10 @@ pub async fn get_departments(
 pub async fn get_stats(
     State(state): State<AppState>,
     auth: AuthUser,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
-    Ok((StatusCode::OK, Json(state.services.dashboard_stats().await?)))
+    Ok((StatusCode::OK, Json(state.services.dashboard_stats(&params).await?)))
 }
 
 /// WebSocket statistik dashboard. Tanpa pub/sub: tiap koneksi mengecek database berkala dan hanya
@@ -95,10 +96,11 @@ pub async fn get_stats(
 pub async fn stats_socket(
     State(state): State<AppState>,
     auth: AuthUser,
+    Query(params): Query<HashMap<String, String>>,
     ws: WebSocketUpgrade,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
-    Ok(ws.on_upgrade(move |socket| push_stats(socket, state)))
+    Ok(ws.on_upgrade(move |socket| push_stats(socket, state, params)))
 }
 
 const STATS_POLL: std::time::Duration = std::time::Duration::from_secs(5);
@@ -106,7 +108,7 @@ const STATS_POLL: std::time::Duration = std::time::Duration::from_secs(5);
 /// dan diautentikasi lagi.
 const STATS_MAX_LIFETIME: std::time::Duration = std::time::Duration::from_secs(600);
 
-async fn push_stats(mut socket: WebSocket, state: AppState) {
+async fn push_stats(mut socket: WebSocket, state: AppState, params: std::collections::HashMap<String, String>) {
     let deadline = tokio::time::Instant::now() + STATS_MAX_LIFETIME;
     let mut tick = tokio::time::interval(STATS_POLL);
     let mut last = String::new();
@@ -121,7 +123,7 @@ async fn push_stats(mut socket: WebSocket, state: AppState) {
                 _ => continue,
             },
         }
-        let Ok(stats) = state.services.dashboard_stats().await else { continue };
+        let Ok(stats) = state.services.dashboard_stats(&params).await else { continue };
         let payload = stats.to_string();
         if force || payload != last {
             if socket.send(Message::Text(payload.clone().into())).await.is_err() {
@@ -139,7 +141,7 @@ pub async fn get_dashboard(
     Query(params): Query<HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
     let oid = parse_object_id(&claims.user_id, "User ID")?;
-    let query = PageQuery::from_params(&params, &["jobs", "department"]);
+    let query = PageQuery::from_params(&params, &["jobs", "department", "start", "end"]);
     let include_admins = params.get("scope").is_some_and(|s| s == "all");
     let payload = state.services.get_dashboard(oid, &query, include_admins).await?;
     Ok((StatusCode::OK, Json(payload)))

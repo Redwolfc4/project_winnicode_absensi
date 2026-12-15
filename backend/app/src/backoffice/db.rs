@@ -23,8 +23,6 @@ use crate::{error::AppError, services::cache::group_for_table, AppState};
 const EXPORT_MAX_ROWS: i64 = 100_000;
 /// Tabel internal sqlx yang tidak ditampilkan.
 const HIDDEN_TABLES: &[&str] = &["_sqlx_migrations"];
-const SCHEMA_MANAGED_MSG: &str =
-    "Skema dikelola lewat migrasi SQL (backend/app/migrations), bukan dari backoffice";
 
 fn internal<E: std::fmt::Display>(err: E) -> AppError {
     AppError::Internal(err.to_string())
@@ -55,7 +53,10 @@ async fn count_table(pool: &PgPool, name: &str) -> Result<i64, AppError> {
 
 struct Column {
     name: String,
+    /// Tipe Postgres apa adanya (`information_schema.columns.data_type`), mis. "text", "jsonb".
     data_type: String,
+    nullable: bool,
+    default: Option<String>,
 }
 
 struct TableInfo {
@@ -87,8 +88,9 @@ async fn table_info(pool: &PgPool, name: &str) -> Result<TableInfo, AppError> {
     if !table_names(pool).await?.iter().any(|n| n == name) {
         return Err(AppError::bad_request("Tabel tidak ditemukan"));
     }
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT column_name::text, data_type::text FROM information_schema.columns \
+    let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT column_name::text, data_type::text, is_nullable::text, column_default::text \
+         FROM information_schema.columns \
          WHERE table_schema = current_schema() AND table_name = $1 ORDER BY ordinal_position",
     )
     .bind(name)
@@ -108,25 +110,15 @@ async fn table_info(pool: &PgPool, name: &str) -> Result<TableInfo, AppError> {
         name: name.to_string(),
         columns: rows
             .into_iter()
-            .map(|(name, data_type)| Column { name, data_type })
+            .map(|(name, data_type, nullable, default)| Column {
+                name,
+                data_type,
+                nullable: nullable == "YES",
+                default,
+            })
             .collect(),
         pk: if pks.len() == 1 { pks.into_iter().next() } else { None },
     })
-}
-
-/// Nama tipe yang ditampilkan UI (kosakata dibuat mirip versi sebelumnya).
-fn friendly_type(data_type: &str) -> &'static str {
-    match data_type {
-        "text" | "character varying" | "character" => "string",
-        "integer" | "smallint" => "int",
-        "bigint" => "long",
-        "boolean" => "bool",
-        "double precision" | "real" | "numeric" => "double",
-        "jsonb" | "json" => "json",
-        "ARRAY" => "array",
-        t if t.starts_with("timestamp") || t == "date" => "date",
-        _ => "other",
-    }
 }
 
 /// Nilai id dari JSON: string biasa atau extended JSON `{"$oid": "..."}`.
@@ -265,19 +257,22 @@ pub async fn database_info(
     for name in &tables {
         objects += count_table(&state.db, name).await?;
     }
-    let (name, size): (String, i64) =
-        sqlx::query_as("SELECT current_database()::text, pg_database_size(current_database())")
-            .fetch_one(&state.db)
-            .await
-            .map_err(internal)?;
+    let (name, size, version): (String, i64, String) = sqlx::query_as(
+        "SELECT current_database()::text, pg_database_size(current_database()), \
+                split_part(version(), ' on ', 1)",
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(internal)?;
     Ok(Json(json!({
         "name": name,
-        "stats": { "collections": tables.len(), "objects": objects, "dataSize": size },
+        "version": version,
+        "stats": { "tables": tables.len(), "rows": objects, "dataSize": size },
     })))
 }
 
 #[tracing::instrument(skip_all)]
-pub async fn list_collections(
+pub async fn list_tables(
     State(state): State<AppState>,
     jar: CookieJar,
 ) -> Result<Json<Value>, AppError> {
@@ -285,45 +280,14 @@ pub async fn list_collections(
     let mut items = Vec::new();
     for name in table_names(&state.db).await? {
         let count = count_table(&state.db, &name).await?;
-        items.push(json!({ "name": name, "count": count }));
+        let size: i64 = sqlx::query_scalar("SELECT pg_total_relation_size(($1)::regclass)")
+            .bind(quote_ident(&name))
+            .fetch_one(&state.db)
+            .await
+            .map_err(internal)?;
+        items.push(json!({ "name": name, "count": count, "size": size }));
     }
     Ok(Json(json!({ "items": items })))
-}
-
-#[derive(Deserialize)]
-pub struct CreateCollectionReq {
-    pub name: String,
-}
-
-#[tracing::instrument(skip_all)]
-pub async fn create_collection(
-    State(state): State<AppState>,
-    jar: CookieJar,
-    headers: HeaderMap,
-    Json(_body): Json<CreateCollectionReq>,
-) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar).await?;
-    require_write_header(&headers)?;
-    Err(AppError::bad_request(SCHEMA_MANAGED_MSG))
-}
-
-#[derive(Deserialize)]
-pub struct ConfirmQuery {
-    #[serde(default)]
-    pub confirm: String,
-}
-
-#[tracing::instrument(skip_all)]
-pub async fn drop_collection(
-    State(state): State<AppState>,
-    jar: CookieJar,
-    headers: HeaderMap,
-    Path(_name): Path<String>,
-    Query(_q): Query<ConfirmQuery>,
-) -> Result<Json<Value>, AppError> {
-    require_session(&state, &jar).await?;
-    require_write_header(&headers)?;
-    Err(AppError::bad_request(SCHEMA_MANAGED_MSG))
 }
 
 // ---------- Schema ----------
@@ -338,6 +302,20 @@ pub async fn schema(
     let table = table_info(&state.db, &name).await?;
     let total = count_rows(&state.db, &table, Map::new()).await?;
 
+    // Kolom -> kolom tujuan untuk foreign key tabel ini.
+    let fk_rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT a.attname::text, c.confrelid::regclass::text, fa.attname::text \
+         FROM pg_constraint c \
+         JOIN LATERAL unnest(c.conkey, c.confkey) AS k(attnum, fattnum) ON TRUE \
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum \
+         JOIN pg_attribute fa ON fa.attrelid = c.confrelid AND fa.attnum = k.fattnum \
+         WHERE c.contype = 'f' AND c.conrelid = ($1)::regclass",
+    )
+    .bind(quote_ident(&table.name))
+    .fetch_all(&state.db)
+    .await
+    .map_err(internal)?;
+
     let mut fields = Vec::with_capacity(table.columns.len());
     for column in &table.columns {
         let ident = quote_ident(&column.name);
@@ -351,23 +329,28 @@ pub async fn schema(
         .map_err(internal)?;
         fields.push(json!({
             "name": column.name,
-            "types": [friendly_type(&column.data_type)],
+            "type": column.data_type,
+            "nullable": column.nullable,
+            "default": column.default,
+            "pk": table.pk.as_deref() == Some(column.name.as_str()),
+            "fk": fk_rows.iter().find(|(c, _, _)| c == &column.name)
+                .map(|(_, t, f)| json!({ "table": t, "column": f })),
             "present": present,
             "percent": if total == 0 { 0 } else { present * 100 / total },
             "example": example,
         }));
     }
 
-    let index_rows: Vec<(String, bool, Vec<String>)> = sqlx::query_as(
+    let index_rows: Vec<(String, bool, Vec<String>, bool)> = sqlx::query_as(
         "SELECT i.relname::text, ix.indisunique, \
-                array_agg(a.attname::text ORDER BY k.ord) \
+                array_agg(a.attname::text ORDER BY k.ord), ix.indisprimary \
          FROM pg_class t \
          JOIN pg_index ix ON ix.indrelid = t.oid \
          JOIN pg_class i ON i.oid = ix.indexrelid \
          CROSS JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) \
          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum \
          WHERE t.relname = $1 AND t.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema()) \
-         GROUP BY i.relname, ix.indisunique ORDER BY i.relname",
+         GROUP BY i.relname, ix.indisunique, ix.indisprimary ORDER BY i.relname",
     )
     .bind(&table.name)
     .fetch_all(&state.db)
@@ -375,18 +358,40 @@ pub async fn schema(
     .map_err(internal)?;
     let indexes: Vec<Value> = index_rows
         .into_iter()
-        .map(|(name, unique, cols)| {
-            let keys: Map<String, Value> = cols.into_iter().map(|c| (c, json!(1))).collect();
-            json!({ "name": name, "keys": keys, "unique": unique })
+        .map(|(name, unique, columns, primary)| {
+            json!({ "name": name, "columns": columns, "unique": unique, "primary": primary })
         })
         .collect();
+
+    let constraint_rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT conname::text, \
+                CASE contype WHEN 'p' THEN 'PRIMARY KEY' WHEN 'f' THEN 'FOREIGN KEY' \
+                             WHEN 'u' THEN 'UNIQUE' WHEN 'c' THEN 'CHECK' ELSE contype::text END, \
+                pg_get_constraintdef(oid) \
+         FROM pg_constraint WHERE conrelid = ($1)::regclass ORDER BY contype, conname",
+    )
+    .bind(quote_ident(&table.name))
+    .fetch_all(&state.db)
+    .await
+    .map_err(internal)?;
+    let constraints: Vec<Value> = constraint_rows
+        .into_iter()
+        .map(|(name, kind, definition)| json!({ "name": name, "type": kind, "definition": definition }))
+        .collect();
+    let size: i64 = sqlx::query_scalar("SELECT pg_total_relation_size(($1)::regclass)")
+        .bind(quote_ident(&table.name))
+        .fetch_one(&state.db)
+        .await
+        .map_err(internal)?;
 
     Ok(Json(json!({
         "name": table.name,
         "count": total,
-        "sample": total,
+        "size": size,
+        "pk": table.pk,
         "fields": fields,
         "indexes": indexes,
+        "constraints": constraints,
     })))
 }
 
@@ -406,7 +411,7 @@ fn default_limit() -> i64 {
 }
 
 #[tracing::instrument(skip_all)]
-pub async fn list_documents(
+pub async fn list_rows(
     State(state): State<AppState>,
     jar: CookieJar,
     Path(name): Path<String>,
@@ -423,7 +428,7 @@ pub async fn list_documents(
 }
 
 #[tracing::instrument(skip_all)]
-pub async fn insert_document(
+pub async fn insert_row(
     State(state): State<AppState>,
     jar: CookieJar,
     headers: HeaderMap,
@@ -468,7 +473,7 @@ pub async fn insert_document(
 }
 
 #[tracing::instrument(skip_all)]
-pub async fn replace_document(
+pub async fn replace_row(
     State(state): State<AppState>,
     jar: CookieJar,
     headers: HeaderMap,
@@ -508,7 +513,7 @@ pub async fn replace_document(
 }
 
 #[tracing::instrument(skip_all)]
-pub async fn delete_document(
+pub async fn delete_row(
     State(state): State<AppState>,
     jar: CookieJar,
     headers: HeaderMap,
@@ -647,7 +652,7 @@ pub async fn relations(
         nodes.push(json!({
             "name": name,
             "fields": table.columns.iter()
-                .map(|c| json!({ "name": c.name, "types": [friendly_type(&c.data_type)] }))
+                .map(|c| json!({ "name": c.name, "type": c.data_type }))
                 .collect::<Vec<_>>(),
         }));
         columns_by_table.push((name.clone(), table.columns.into_iter().map(|c| c.name).collect()));
@@ -700,7 +705,7 @@ mod tests {
             name: "users".into(),
             columns: ["id", "nama", "email"]
                 .iter()
-                .map(|n| Column { name: n.to_string(), data_type: "text".into() })
+                .map(|n| Column { name: n.to_string(), data_type: "text".into(), nullable: true, default: None })
                 .collect(),
             pk: Some("id".into()),
         }
@@ -776,13 +781,5 @@ mod tests {
         assert_eq!(row["nama"], "Rina");
         let no_pk = with_id(json!({ "a": 1 }), None);
         assert!(no_pk.get("_id").is_none());
-    }
-
-    #[test]
-    fn postgres_types_get_friendly_names() {
-        assert_eq!(friendly_type("text"), "string");
-        assert_eq!(friendly_type("timestamp with time zone"), "date");
-        assert_eq!(friendly_type("jsonb"), "json");
-        assert_eq!(friendly_type("ARRAY"), "array");
     }
 }

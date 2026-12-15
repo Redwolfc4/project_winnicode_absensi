@@ -464,5 +464,15 @@
     "add": "添加",
     "filterRole": "角色",
     "filterDepartment": "部门"
+  },
+  "dateRange": {
+    "start": "开始",
+    "end": "结束",
+    "today": "今天",
+    "thisWeek": "本周",
+    "thisMonth": "本月",
+    "last30Days": "过去30天",
+    "reset": "重置",
+    "presetGroup": "快捷日期范围"
   }
 }

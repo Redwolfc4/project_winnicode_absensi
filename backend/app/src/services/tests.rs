@@ -82,6 +82,8 @@ impl AttendanceRepository for MockAttendanceRepo {
     async fn insert(&self, _: AbsenDoc) -> Result<(), AppError> { Ok(()) }
     async fn update_checkout(&self, _: ObjectId, _: ObjectId, _: &str, _: Bson, _: Document) -> Result<(), AppError> { Ok(()) }
     async fn daily_summary(&self, _: i64) -> Result<Vec<crate::domain::repositories::DayStat>, AppError> { Ok(vec![]) }
+    async fn daily_summary_range(&self, _: &[String], _: Option<&[ObjectId]>) -> Result<Vec<crate::domain::repositories::DayStat>, AppError> { Ok(vec![]) }
+    async fn counts_by_user(&self, _: &[ObjectId], _: &[String]) -> Result<std::collections::HashMap<ObjectId, [i64; 4]>, AppError> { Ok(std::collections::HashMap::new()) }
     async fn insert_with_counter(&self, _: AbsenDoc, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn update_status(&self, _: ObjectId, _: i32) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }

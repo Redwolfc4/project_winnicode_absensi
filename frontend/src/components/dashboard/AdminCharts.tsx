@@ -1,7 +1,7 @@
 "use client";
 
 import { getDictionary } from "../../languages";
-import { useDashboardStats } from "../../lib/useDashboardStats";
+import { useDashboardStats, type DashboardStatsParams } from "../../lib/useDashboardStats";
 import { useLanguage } from "../../lib/useLanguage";
 import DonutChart from "../charts/DonutChart";
 import StackedBarChart, { type ChartSeries } from "../charts/StackedBarChart";
@@ -9,9 +9,11 @@ import StackedBarChart, { type ChartSeries } from "../charts/StackedBarChart";
 const COLORS = { hadir: "#10b981", telat: "#f59e0b", tidak_hadir: "#f43f5e", libur: "#0ea5e9" } as const;
 
 /** KPI + grafik kehadiran admin. Data datang lewat WebSocket; `onChange` menyegarkan tabel saat data berubah. */
-export default function AdminCharts({ onChange }: { onChange: () => void }) {
+export default function AdminCharts({ params, onChange }: { params: DashboardStatsParams; onChange: () => void }) {
   const t = getDictionary(useLanguage()).dashboard.charts;
-  const { stats, live } = useDashboardStats(true, onChange);
+  const { stats, live } = useDashboardStats(true, params, onChange);
+  const fmtDay = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "");
+  const rangeLabel = params.start && params.end ? ` (${fmtDay(params.start)} – ${fmtDay(params.end)})` : "";
 
   const series: ChartSeries[] = (["hadir", "telat", "tidak_hadir", "libur"] as const).map((key) => ({
     key,
@@ -55,7 +57,7 @@ export default function AdminCharts({ onChange }: { onChange: () => void }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className={`${card} lg:col-span-2`}>
-          <h3 className="mb-3 text-sm font-semibold">{t.trendTitle}</h3>
+          <h3 className="mb-3 text-sm font-semibold">{t.trendTitle}{rangeLabel}</h3>
           <StackedBarChart points={points} series={series} emptyText={t.noData} />
         </div>
         <div className={card}>

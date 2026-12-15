@@ -4,6 +4,8 @@
 //! diterjemahkan ke `UPDATE ... SET kolom = $n` dengan DAFTAR KOLOM TETAP per tabel
 //! (nama kolom tidak pernah berasal dari input, jadi aman dari SQL injection).
 
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use bson::{oid::ObjectId, Bson, Document};
 use serde_json::Value;
@@ -487,10 +489,6 @@ pub(crate) fn absen_from_row(r: &PgRow) -> Result<AbsenDoc, AppError> {
     })
 }
 
-fn absen_from_rows(rows: Vec<PgRow>) -> Result<Vec<AbsenDoc>, AppError> {
-    rows.iter().map(absen_from_row).collect()
-}
-
 #[derive(Clone)]
 pub struct PgAttendanceRepo {
     pool: PgPool,
@@ -606,6 +604,76 @@ impl AttendanceRepository for PgAttendanceRepo {
             })
             .collect();
         out.reverse();
+        Ok(out)
+    }
+
+    async fn daily_summary_range(
+        &self,
+        dates: &[String],
+        only_users: Option<&[ObjectId]>,
+    ) -> Result<Vec<DayStat>, AppError> {
+        if dates.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut qb = QueryBuilder::<Postgres>::new(
+            "SELECT tanggal_hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '1') AS hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '2') AS telat, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '3') AS tidak_hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '4') AS libur \
+             FROM absen_magang WHERE tanggal_hadir = ANY(",
+        );
+        qb.push_bind(dates.to_vec()).push(")");
+        if let Some(ids) = only_users {
+            if ids.is_empty() {
+                return Ok(vec![]);
+            }
+            let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+            qb.push(" AND user_id = ANY(").push_bind(hex).push(")");
+        }
+        qb.push(" GROUP BY tanggal_hadir ORDER BY MAX(id)");
+        let rows = qb.build().fetch_all(&self.pool).await?;
+        Ok(rows
+            .iter()
+            .map(|r| DayStat {
+                date: r.get("tanggal_hadir"),
+                hadir: r.get("hadir"),
+                telat: r.get("telat"),
+                tidak_hadir: r.get("tidak_hadir"),
+                libur: r.get("libur"),
+            })
+            .collect())
+    }
+
+    async fn counts_by_user(
+        &self,
+        user_ids: &[ObjectId],
+        dates: &[String],
+    ) -> Result<HashMap<ObjectId, [i64; 4]>, AppError> {
+        let mut out: HashMap<ObjectId, [i64; 4]> = HashMap::new();
+        if user_ids.is_empty() || dates.is_empty() {
+            return Ok(out);
+        }
+        let hex: Vec<String> = user_ids.iter().map(|i| i.to_hex()).collect();
+        let rows = sqlx::query(
+            "SELECT user_id, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '1') AS hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '2') AS telat, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '3') AS tidak_hadir, \
+               COUNT(*) FILTER (WHERE (status_hadir #>> '{}') = '4') AS libur \
+             FROM absen_magang WHERE user_id = ANY($1) AND tanggal_hadir = ANY($2) \
+             GROUP BY user_id",
+        )
+        .bind(hex)
+        .bind(dates.to_vec())
+        .fetch_all(&self.pool)
+        .await?;
+        for r in &rows {
+            let uid: String = r.get("user_id");
+            if let Ok(oid) = ObjectId::parse_str(&uid) {
+                out.insert(oid, [r.get("hadir"), r.get("telat"), r.get("tidak_hadir"), r.get("libur")]);
+            }
+        }
         Ok(out)
     }
 

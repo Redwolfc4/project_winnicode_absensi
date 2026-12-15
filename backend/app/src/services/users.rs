@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::absensi_core::{is_valid_email, now_jakarta, parse_tanggal_indo_en};
 use bson::oid::ObjectId;
 use serde_json::{json, Value};
@@ -5,13 +7,13 @@ use serde_json::{json, Value};
 use crate::{
     data::constants::CSV_EXPORT_HEADER,
     domain::{
-        models::{UserDoc, UserPublic},
+        models::{AbsenCounts, UserDoc, UserPublic},
         paging::PageQuery,
     },
     error::AppError,
 };
 
-use super::{language::canonical_job, AppServices};
+use super::{attendance::{parse_date_param, range_date_labels}, language::canonical_job, AppServices};
 
 impl AppServices {
     /// Konversi dokumen user ke payload publik dengan URL foto yang sudah
@@ -97,9 +99,27 @@ impl AppServices {
             } else {
                 self.users.search_staff(query).await?
             };
+            // Rentang tanggal filter (start/end): counter Hadir/Telat/Alpa dihitung ulang
+            // hanya untuk hari dalam rentang; tanpa rentang tetap counter semua masa.
+            let range_counts: Option<HashMap<ObjectId, [i64; 4]>> = match (
+                parse_date_param(query.filters.get("start")),
+                parse_date_param(query.filters.get("end")),
+            ) {
+                (Some(s), Some(e)) if s <= e => {
+                    let labels = range_date_labels(s, e);
+                    let ids: Vec<ObjectId> = page.items.iter().filter_map(|u| u.id).collect();
+                    Some(self.attendance.counts_by_user(&ids, &labels).await?)
+                }
+                _ => None,
+            };
             let mut list = Vec::with_capacity(page.items.len());
             for doc in page.items {
+                let doc_id = doc.id;
                 let mut u = self.to_public_user(doc).await;
+                if let Some(counts) = &range_counts {
+                    let c = doc_id.and_then(|id| counts.get(&id)).copied().unwrap_or([0; 4]);
+                    u.absen = AbsenCounts { hadir: c[0], telat: c[1], tidak_hadir: c[2], libur: c[3] };
+                }
                 // Sub Admin melihat data pribadi peserta dalam bentuk tersamar.
                 if mask {
                     u.nik = mask_tail(&u.nik);

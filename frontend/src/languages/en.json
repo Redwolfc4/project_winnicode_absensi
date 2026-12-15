@@ -464,5 +464,15 @@
     "add": "Add",
     "filterRole": "Role",
     "filterDepartment": "Department"
+  },
+  "dateRange": {
+    "start": "Start",
+    "end": "End",
+    "today": "Today",
+    "thisWeek": "This week",
+    "thisMonth": "This month",
+    "last30Days": "Last 30 days",
+    "reset": "Reset",
+    "presetGroup": "Quick date range presets"
   }
 }

@@ -1,4 +1,4 @@
-//! Backoffice: panel internal untuk melihat API, menjelajah database, dan CRUD koleksi.
+//! Backoffice: panel internal untuk melihat API, menjelajah database, dan CRUD tabel.
 //!
 //! - Login terpisah (BACKOFFICE_USERNAME + BACKOFFICE_PASSWORD_SHA256), bukan akun aplikasi.
 //! - Sesi disimpan di memori server dan dikirim sebagai cookie HttpOnly + SameSite=Strict.
@@ -18,7 +18,7 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
-    routing::{delete, get, post, put},
+    routing::{get, post, put},
     Json, Router,
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -162,21 +162,17 @@ pub fn router() -> Router<AppState> {
         .route("/backoffice/api/login", post(login))
         .route("/backoffice/api/logout", post(logout))
         .route("/backoffice/api/database", get(db::database_info))
+        .route("/backoffice/api/tables", get(db::list_tables))
+        .route("/backoffice/api/tables/{name}/schema", get(db::schema))
         .route(
-            "/backoffice/api/collections",
-            get(db::list_collections).post(db::create_collection),
-        )
-        .route("/backoffice/api/collections/{name}", delete(db::drop_collection))
-        .route("/backoffice/api/collections/{name}/schema", get(db::schema))
-        .route(
-            "/backoffice/api/collections/{name}/documents",
-            get(db::list_documents).post(db::insert_document),
+            "/backoffice/api/tables/{name}/rows",
+            get(db::list_rows).post(db::insert_row),
         )
         .route(
-            "/backoffice/api/collections/{name}/documents/{id}",
-            put(db::replace_document).delete(db::delete_document),
+            "/backoffice/api/tables/{name}/rows/{id}",
+            put(db::replace_row).delete(db::delete_row),
         )
-        .route("/backoffice/api/collections/{name}/export", get(db::export))
+        .route("/backoffice/api/tables/{name}/export", get(db::export))
         .route("/backoffice/api/relations", get(db::relations))
 }
 

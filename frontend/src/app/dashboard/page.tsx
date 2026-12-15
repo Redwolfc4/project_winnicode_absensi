@@ -9,6 +9,7 @@ import AdminCharts from "../../components/dashboard/AdminCharts";
 import DataTable from "../../components/ui/DataTable";
 import Pagination from "../../components/ui/Pagination";
 import TableFilterBar from "../../components/ui/TableFilterBar";
+import DateRangePicker, { defaultLast30Range, type DateRange } from "../../components/ui/DateRangePicker";
 import type { DataTableColumn } from "../../types/components/ui/table";
 import AttendanceCapture, {
   type AttendanceCaptureResult,
@@ -27,13 +28,27 @@ export default function DashboardPage() {
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.dashboard;
+  const [range, setRange] = useState<DateRange>(() => defaultLast30Range());
   const table = useServerTable({
     key: "dashboard",
     fetcher: fetchDashboard,
     total: (r) => r.total ?? 0,
+    initialFilters: { start: range.start, end: range.end },
   });
   const { data } = table;
   const filters = useUserFilters(table.filters, ["Magang", "Karyawan"]);
+  const handleRangeChange = (r: DateRange) => {
+    setRange(r);
+    table.setFilter("start", r.start);
+    table.setFilter("end", r.end);
+  };
+  const statsParams = {
+    start: range.start,
+    end: range.end,
+    q: table.search,
+    jobs: table.filters.jobs ?? "",
+    department: table.filters.department ?? "",
+  };
   const isLoading = table.query.isLoading;
   const isError = table.query.isError;
 
@@ -181,16 +196,21 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          <AdminCharts onChange={() => void invalidateDashboard()} />
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 [&>div:last-child]:mb-0">
+            <DateRangePicker value={range} onChange={handleRangeChange} />
+            <div className="mt-3">
+              <TableFilterBar
+                search={table.search}
+                onSearchChange={table.setSearch}
+                filters={filters}
+                onFilterChange={table.setFilter}
+              />
+            </div>
+          </div>
+          <AdminCharts params={statsParams} onChange={() => void invalidateDashboard()} />
           <p className="text-sm text-slate-500">
             {t.totalEmployees}: <strong>{table.totalRows}</strong>
           </p>
-          <TableFilterBar
-            search={table.search}
-            onSearchChange={table.setSearch}
-            filters={filters}
-            onFilterChange={table.setFilter}
-          />
           <DataTable
             columns={columns}
             data={data?.interns ?? []}

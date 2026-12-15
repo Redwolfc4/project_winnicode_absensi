@@ -15,6 +15,8 @@ interface Options<R> {
   /** Mengambil total baris (yang cocok dengan search/filter) dari respons. */
   total: (response: R) => number;
   defaultSort?: { sortBy: string; direction: SortDirection };
+  /** Filter awal (mis. rentang tanggal default); kosong bila tidak diisi. */
+  initialFilters?: Record<string, string>;
   enabled?: boolean;
 }
 
@@ -22,10 +24,10 @@ interface Options<R> {
  * State dan fetch untuk tabel server-side: search (debounce), filter, sort, dan paginasi
  * semuanya dikirim sebagai parameter ke API. Tidak ada filter/sort/slice di client.
  */
-export function useServerTable<R>({ key, fetcher, total, defaultSort, enabled = true }: Options<R>) {
+export function useServerTable<R>({ key, fetcher, total, defaultSort, initialFilters, enabled = true }: Options<R>) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [filters, setFilters] = useState<Record<string, string>>(initialFilters ?? {});
   const [sortBy, setSortBy] = useState<string | null>(defaultSort?.sortBy ?? null);
   const [sortDirection, setSortDirection] = useState<SortDirection | null>(defaultSort?.direction ?? null);
   const [page, setPage] = useState(1);

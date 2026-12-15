@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { apiFetch } from "./api";
 
@@ -19,6 +19,14 @@ export const DashboardStatsSchema = z.object({
 });
 export type DashboardStats = z.infer<typeof DashboardStatsSchema>;
 
+export interface DashboardStatsParams {
+  start?: string;
+  end?: string;
+  q?: string;
+  jobs?: string;
+  department?: string;
+}
+
 const RETRY_MS = 5000;
 const FALLBACK_POLL_MS = 15000;
 
@@ -27,13 +35,22 @@ const FALLBACK_POLL_MS = 15000;
  * diambil lewat REST berkala dan soket dicoba lagi. `onChange` dipanggil saat server mengirim data baru
  * (mis. untuk menyegarkan tabel).
  */
-export function useDashboardStats(enabled: boolean, onChange?: () => void) {
+export function useDashboardStats(enabled: boolean, params: DashboardStatsParams, onChange?: () => void) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [live, setLive] = useState(false);
   const onChangeRef = useRef(onChange);
   useEffect(() => {
     onChangeRef.current = onChange;
   });
+
+  const qs = useMemo(() => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v) p.set(k, v);
+    }
+    return p.toString();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.start, params.end, params.q, params.jobs, params.department]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -52,7 +69,7 @@ export function useDashboardStats(enabled: boolean, onChange?: () => void) {
     };
 
     const fetchOnce = () =>
-      apiFetch("/api/dashboard/stats", {}, DashboardStatsSchema).then(
+      apiFetch(`/api/dashboard/stats${qs ? `?${qs}` : ""}`, {}, DashboardStatsSchema).then(
         (d) => apply(d),
         () => undefined,
       );
@@ -60,7 +77,7 @@ export function useDashboardStats(enabled: boolean, onChange?: () => void) {
     const connect = () => {
       if (closed) return;
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      socket = new WebSocket(`${proto}//${location.host}/api/dashboard/ws`);
+      socket = new WebSocket(`${proto}//${location.host}/api/dashboard/ws${qs ? `?${qs}` : ""}`);
       socket.onopen = () => {
         setLive(true);
         clearInterval(poll);
@@ -89,7 +106,7 @@ export function useDashboardStats(enabled: boolean, onChange?: () => void) {
       clearInterval(poll);
       socket?.close();
     };
-  }, [enabled]);
+  }, [enabled, qs]);
 
   return { stats, live };
 }

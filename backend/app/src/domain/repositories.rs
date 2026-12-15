@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use bson::{oid::ObjectId, Bson, Document};
 
@@ -64,6 +66,19 @@ pub trait AttendanceRepository: Send + Sync {
     async fn find_latest_by_user(&self, user_id: ObjectId) -> Result<Option<AbsenDoc>, AppError>;
     /// Rekap jumlah absen per tanggal untuk `days` tanggal terakhir yang punya catatan (lama → baru).
     async fn daily_summary(&self, days: i64) -> Result<Vec<DayStat>, AppError>;
+    /// Rekap per tanggal untuk daftar tanggal tertentu (label tersimpan); `only_users`
+    /// membatasi ke akun tertentu (`None` = semua akun).
+    async fn daily_summary_range(
+        &self,
+        dates: &[String],
+        only_users: Option<&[ObjectId]>,
+    ) -> Result<Vec<DayStat>, AppError>;
+    /// Hitungan status per user untuk daftar tanggal tertentu: [hadir, telat, tidak_hadir, libur].
+    async fn counts_by_user(
+        &self,
+        user_ids: &[ObjectId],
+        dates: &[String],
+    ) -> Result<HashMap<ObjectId, [i64; 4]>, AppError>;
     /// `only_user` membatasi ke riwayat satu akun (peserta); `None` = semua (admin).
     /// Mengembalikan baris absen beserta nama, jabatan, dan departemen pemiliknya.
     async fn search(

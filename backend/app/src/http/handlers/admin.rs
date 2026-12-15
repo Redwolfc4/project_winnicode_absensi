@@ -1,20 +1,16 @@
 use crate::absensi_core::{hash_password, validate_password_policy};
 use axum::{
-    extract::{Query, State},
+    extract::State,
     http::StatusCode,
     response::IntoResponse,
     Json,
 };
-use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
     data::constants::DEFAULT_AVATAR_URL,
-    domain::{
-        models::{AbsenCounts, UserDoc},
-        paging::PageQuery,
-    },
+    domain::models::{AbsenCounts, UserDoc},
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
     services::{language::canonical_job, rbac as svc},

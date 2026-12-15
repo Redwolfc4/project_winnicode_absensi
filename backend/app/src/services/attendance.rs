@@ -1,12 +1,18 @@
 use crate::absensi_core::{
     cek_tanggal_kerja_at, face_distance, haversine_m, now_jakarta, parse_tanggal_indo_en,
 };
+use std::collections::{BTreeMap, HashMap};
+
 use bson::{oid::ObjectId, Bson};
-use chrono::NaiveTime;
+use chrono::{Duration, NaiveDate, NaiveTime};
 use serde_json::{json, Value};
 
 use crate::{
-    domain::{models::AbsenDoc, paging::PageQuery, repositories::AttendanceRow},
+    domain::{
+        models::AbsenDoc,
+        paging::PageQuery,
+        repositories::{AttendanceRow, DayStat},
+    },
     error::AppError,
 };
 
@@ -24,6 +30,23 @@ pub struct AbsenEvidence {
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
     pub accuracy_m: Option<f64>,
+}
+
+/// Parse parameter tanggal `YYYY-MM-DD`; nilai buruk = None (param diabaikan list lain).
+pub(crate) fn parse_date_param(v: Option<&String>) -> Option<NaiveDate> {
+    v.and_then(|s| NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok())
+}
+
+/// Label tanggal tersimpan (`"%d %B %Y"` huruf kecil) untuk setiap hari dalam rentang
+/// inklusif `start..=end`, maksimum 366 hari.
+pub(crate) fn range_date_labels(start: NaiveDate, end: NaiveDate) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut d = start;
+    while d <= end && out.len() < 366 {
+        out.push(d.format("%d %B %Y").to_string().to_lowercase());
+        d += Duration::days(1);
+    }
+    out
 }
 
 impl AppServices {
@@ -231,14 +254,80 @@ impl AppServices {
     }
 
     /// Ringkasan untuk grafik dashboard admin: tren harian, total periode, dan hari terakhir.
-    pub async fn dashboard_stats(&self) -> Result<Value, AppError> {
-        const DAYS: i64 = 14;
-        let days = self.attendance.daily_summary(DAYS).await?;
-        let staff = self.users.search_staff(&PageQuery::default()).await?.total;
-        let sum = |f: fn(&crate::domain::repositories::DayStat) -> i64| days.iter().map(f).sum::<i64>();
+    /// Parameter opsional `start`/`end` (YYYY-MM-DD, inklusif), `q`, `jobs`, `department`
+    /// menyaring akun yang dihitung; tanpa rentang berperilaku seperti dulu (14 hari terakhir).
+    pub async fn dashboard_stats(&self, params: &HashMap<String, String>) -> Result<Value, AppError> {
+        let q = params.get("q").cloned().unwrap_or_default();
+        let mut filters: BTreeMap<String, String> = BTreeMap::new();
+        for k in ["jobs", "department"] {
+            if let Some(v) = params.get(k).map(|s| s.trim()) {
+                if !v.is_empty() {
+                    filters.insert(k.to_string(), v.to_string());
+                }
+            }
+        }
+        let has_user_filter = !q.trim().is_empty() || !filters.is_empty();
+        let base_query = PageQuery {
+            q: q.clone(),
+            sort_by: None,
+            desc: false,
+            page: 1,
+            per_page: 100,
+            filters: filters.clone(),
+        };
+        // Akun yang ikut dihitung: tanpa filter = semua; dengan filter = hasil pencarian yang sama
+        // dengan tabel (search + jobs + department), dikumpulkan per halaman 100.
+        let (staff_total, only_users): (i64, Option<Vec<ObjectId>>) = if has_user_filter {
+            let mut ids: Vec<ObjectId> = Vec::new();
+            let mut total: i64 = 0;
+            let mut page_no: u32 = 1;
+            loop {
+                let mut pq = base_query.clone();
+                pq.page = page_no;
+                let res = self.users.search_staff(&pq).await?;
+                total = res.total;
+                ids.extend(res.items.iter().filter_map(|u| u.id));
+                if ids.len() as i64 >= total || res.items.is_empty() {
+                    break;
+                }
+                page_no += 1;
+            }
+            (total, Some(ids))
+        } else {
+            (self.users.search_staff(&PageQuery::default()).await?.total, None)
+        };
+
+        let start = parse_date_param(params.get("start"));
+        let end = parse_date_param(params.get("end"));
+        let days: Vec<DayStat> = match (start, end) {
+            (Some(s), Some(e)) if s <= e => {
+                let labels = range_date_labels(s, e);
+                let by_date: HashMap<String, DayStat> = self
+                    .attendance
+                    .daily_summary_range(&labels, only_users.as_deref())
+                    .await?
+                    .into_iter()
+                    .map(|d| (d.date.clone(), d))
+                    .collect();
+                labels
+                    .iter()
+                    .map(|l| {
+                        by_date.get(l).cloned().unwrap_or(DayStat {
+                            date: l.clone(),
+                            hadir: 0,
+                            telat: 0,
+                            tidak_hadir: 0,
+                            libur: 0,
+                        })
+                    })
+                    .collect()
+            }
+            _ => self.attendance.daily_summary(14).await?,
+        };
+        let sum = |f: fn(&DayStat) -> i64| days.iter().map(f).sum::<i64>();
         Ok(json!({
             "result": "success",
-            "staff_total": staff,
+            "staff_total": staff_total,
             "days": days,
             "totals": {
                 "hadir": sum(|d| d.hadir),

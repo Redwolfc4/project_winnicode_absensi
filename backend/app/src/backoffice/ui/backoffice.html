@@ -110,8 +110,7 @@
   </header>
   <div class="shell">
     <aside>
-      <button class="primary" id="newCollBtn">+ Koleksi baru</button>
-      <input id="collSearch" placeholder="Cari koleksi…" aria-label="Cari koleksi">
+      <input id="collSearch" placeholder="Cari tabel…" aria-label="Cari tabel">
       <div class="list" id="collList"></div>
     </aside>
     <main>
@@ -129,7 +128,7 @@
 (() => {
   "use strict";
   const BASE = "/backoffice/api";
-  const state = { collections: [], current: null, tab: "data", skip: 0, limit: 25, filter: "", total: 0, items: [], schema: null, relations: null };
+  const state = { tables: [], current: null, tab: "data", skip: 0, limit: 25, filter: "", total: 0, items: [], schema: null, relations: null };
 
   // ---------- helpers ----------
   const $ = (sel) => document.querySelector(sel);
@@ -208,41 +207,27 @@
   });
 
   // ---------- sidebar ----------
-  async function loadCollections() {
-    const data = await api("/collections");
-    state.collections = data.items;
-    renderCollections();
+  async function loadTables() {
+    const data = await api("/tables");
+    state.tables = data.items;
+    renderTables();
     const db = await api("/database");
     const s = db.stats || {};
-    $("#dbInfo").textContent = `${db.name} · ${s.collections ?? 0} koleksi · ${s.objects ?? 0} dokumen · ${fmtBytes(s.dataSize)}`;
+    $("#dbInfo").textContent = `${db.name} · ${db.version || "PostgreSQL"} · ${s.tables ?? 0} tabel · ${s.rows ?? 0} baris · ${fmtBytes(s.dataSize)}`;
   }
-  function renderCollections() {
+  function renderTables() {
     const q = $("#collSearch").value.trim().toLowerCase();
     const list = clear($("#collList"));
-    for (const c of state.collections.filter((c) => c.name.toLowerCase().includes(q))) {
+    for (const c of state.tables.filter((c) => c.name.toLowerCase().includes(q))) {
       list.append(h("div", {
         class: "coll" + (state.current === c.name ? " active" : ""),
         role: "button", tabindex: "0",
         on: { click: () => selectCollection(c.name), keydown: (e) => { if (e.key === "Enter") selectCollection(c.name); } },
       }, h("span", { class: "mono" }, c.name), h("span", { class: "count" }, String(c.count))));
     }
-    if (!list.children.length) list.append(h("p", { class: "muted" }, "Tidak ada koleksi."));
+    if (!list.children.length) list.append(h("p", { class: "muted" }, "Tidak ada tabel."));
   }
-  $("#collSearch").addEventListener("input", renderCollections);
-  $("#newCollBtn").addEventListener("click", () => {
-    openDialog({
-      title: "Koleksi baru",
-      fields: [{ name: "name", label: "Nama koleksi", placeholder: "contoh: catatan" }],
-      confirm: "Buat",
-      onConfirm: async (v) => {
-        await api("/collections", { method: "POST", body: { name: v.name } });
-        toast("Koleksi dibuat");
-        await loadCollections();
-        selectCollection(v.name.trim());
-      },
-    });
-  });
-
+  $("#collSearch").addEventListener("input", renderTables);
   // ---------- tabs ----------
   document.querySelectorAll(".tabs [data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   function setTab(tab) {
@@ -255,12 +240,12 @@
     state.skip = 0;
     state.filter = "";
     state.schema = null;
-    renderCollections();
+    renderTables();
     render();
   }
   function render() {
     if (state.tab === "er") return renderER();
-    if (!state.current) return clear($("#view")).append(h("p", { class: "muted" }, "Pilih koleksi di sidebar, atau buat koleksi baru."));
+    if (!state.current) return clear($("#view")).append(h("p", { class: "muted" }, "Pilih tabel di sidebar."));
     if (state.tab === "structure") return renderStructure();
     return renderData();
   }
@@ -269,20 +254,19 @@
   async function renderData() {
     const view = clear($("#view"));
     const name = state.current;
-    const filterInput = h("input", { class: "filter mono", placeholder: '{"jobs":"Magang"}  (filter JSON, kosong = semua)', value: state.filter, "aria-label": "Filter JSON" });
+    const filterInput = h("input", { class: "filter mono", placeholder: '{"jobs":"Magang"}  (filter kolom = nilai (JSON), kosong = semua)', value: state.filter, "aria-label": "Filter JSON" });
     const exportSel = h("select", { "aria-label": "Format export" }, h("option", { value: "json" }, "JSON"), h("option", { value: "ndjson" }, "NDJSON"), h("option", { value: "csv" }, "CSV"));
     const exportLink = h("a", { href: "#", target: "_blank", rel: "noopener" }, h("button", {}, "Export"));
     const updateExport = () => {
       const p = new URLSearchParams({ format: exportSel.value, filter: state.filter });
-      exportLink.href = `${BASE}/collections/${encodeURIComponent(name)}/export?${p}`;
+      exportLink.href = `${BASE}/tables/${encodeURIComponent(name)}/export?${p}`;
     };
     exportSel.addEventListener("change", updateExport);
     const searchBtn = h("button", { class: "primary", on: { click: () => { state.filter = filterInput.value.trim(); state.skip = 0; loadItems(); } } }, "Cari");
-    const addBtn = h("button", { on: { click: () => openDoc(null) } }, "+ Dokumen");
-    const dropBtn = h("button", { class: "danger", on: { click: () => setTab("structure") } }, "Hapus koleksi…");
+    const addBtn = h("button", { on: { click: () => openDoc(null) } }, "+ Baris");
     filterInput.addEventListener("keydown", (e) => { if (e.key === "Enter") searchBtn.click(); });
     view.append(
-      h("div", { class: "toolbar" }, filterInput, searchBtn, addBtn, exportSel, exportLink, dropBtn),
+      h("div", { class: "toolbar" }, filterInput, searchBtn, addBtn, exportSel, exportLink),
       h("div", { id: "tableHost" }, h("p", { class: "muted" }, "Memuat…")),
       h("div", { class: "pager", id: "pager" }),
     );
@@ -295,7 +279,7 @@
     const params = new URLSearchParams({ skip: state.skip, limit: state.limit });
     if (state.filter) params.set("filter", state.filter);
     try {
-      const data = await api(`/collections/${encodeURIComponent(name)}/documents?${params}`);
+      const data = await api(`/tables/${encodeURIComponent(name)}/rows?${params}`);
       state.items = data.items;
       state.total = data.total;
       drawTable();
@@ -306,7 +290,7 @@
   }
   function drawTable() {
     const host = clear($("#tableHost"));
-    if (!state.items.length) { host.append(h("p", { class: "muted" }, state.filter ? "Tidak ada dokumen yang cocok dengan filter." : "Koleksi ini kosong.")); return; }
+    if (!state.items.length) { host.append(h("p", { class: "muted" }, state.filter ? "Tidak ada baris yang cocok dengan filter." : "Tabel ini kosong.")); return; }
     const cols = [];
     for (const doc of state.items) for (const k of Object.keys(doc)) if (!cols.includes(k)) cols.push(k);
     const shown = cols.slice(0, 12);
@@ -333,88 +317,73 @@
   function openDoc(doc) {
     const isNew = !doc;
     const seed = isNew ? { } : doc;
-    const area = h("textarea", { class: "json", spellcheck: "false", "aria-label": "Isi dokumen JSON" });
+    const area = h("textarea", { class: "json", spellcheck: "false", "aria-label": "Isi baris JSON" });
     area.value = JSON.stringify(seed, null, 2);
     openModal({
-      title: isNew ? "Dokumen baru" : `Edit dokumen ${idOf(doc)}`,
-      body: [h("p", { class: "muted", style: "margin:0" }, "Isi dokumen dalam JSON. Tipe khusus pakai extended JSON, misalnya {\"$oid\": \"…\"} atau {\"$date\": \"2026-01-01T00:00:00Z\"}."), area],
+      title: isNew ? "Baris baru" : `Edit baris ${idOf(doc)}`,
+      body: [h("p", { class: "muted", style: "margin:0" }, "Isi baris dalam JSON: nama kolom → nilai. Kolom jsonb/array ditulis sebagai JSON; kolom waktu sebagai teks ISO 8601. Kunci utama boleh ditulis sebagai _id."), area],
       actions: [
         { label: "Batal" },
         ...(isNew ? [] : [{ label: "Hapus", danger: true, run: async (close) => { close(); await deleteDoc(idOf(doc)); } }]),
         { label: "Simpan", primary: true, keepOpen: true, run: async (close) => {
           let body;
           try { body = JSON.parse(area.value); } catch (e) { toast("JSON tidak valid: " + e.message, true); return; }
-          if (isNew) await api(`/collections/${encodeURIComponent(state.current)}/documents`, { method: "POST", body });
-          else await api(`/collections/${encodeURIComponent(state.current)}/documents/${encodeURIComponent(idOf(doc))}`, { method: "PUT", body });
+          if (isNew) await api(`/tables/${encodeURIComponent(state.current)}/rows`, { method: "POST", body });
+          else await api(`/tables/${encodeURIComponent(state.current)}/rows/${encodeURIComponent(idOf(doc))}`, { method: "PUT", body });
           close();
-          toast(isNew ? "Dokumen ditambahkan" : "Dokumen disimpan");
+          toast(isNew ? "Baris ditambahkan" : "Baris disimpan");
           loadItems();
-          loadCollections();
+          loadTables();
         } },
       ],
     });
   }
   async function deleteDoc(id) {
-    if (!confirm("Hapus dokumen ini? Tindakan ini tidak bisa dibatalkan.")) return;
+    if (!confirm("Hapus baris ini? Tindakan ini tidak bisa dibatalkan.")) return;
     try {
-      await api(`/collections/${encodeURIComponent(state.current)}/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
-      toast("Dokumen dihapus");
+      await api(`/tables/${encodeURIComponent(state.current)}/rows/${encodeURIComponent(id)}`, { method: "DELETE" });
+      toast("Baris dihapus");
       loadItems();
-      loadCollections();
+      loadTables();
     } catch (err) { toast(err.message, true); }
   }
 
   // ---------- structure ----------
+  const tbl = (heads, rows) => h("div", { class: "table-wrap", style: "max-height:none" }, h("table", {},
+    h("thead", {}, h("tr", {}, ...heads.map((c) => h("th", {}, c)))), h("tbody", {}, ...rows)));
   async function renderStructure() {
     const view = clear($("#view"));
-    view.append(h("p", { class: "muted" }, "Memuat schema…"));
+    view.append(h("p", { class: "muted" }, "Memuat struktur…"));
     try {
-      const s = await api(`/collections/${encodeURIComponent(state.current)}/schema`);
+      const s = await api(`/tables/${encodeURIComponent(state.current)}/schema`);
       state.schema = s;
+      const badge = (t, cls) => h("span", { class: "chip" + (cls ? " " + cls : "") }, t);
       clear(view).append(
         h("div", { class: "section" },
-          h("h3", {}, `${s.name} · ${s.count} dokumen`),
-          h("p", { class: "muted", style: "margin:0" }, `Properti dihitung dari ${s.sample} dokumen pertama.`)),
+          h("h3", {}, `${s.name} · ${s.count} baris · ${fmtBytes(s.size)}`),
+          h("p", { class: "muted", style: "margin:0" }, s.pk ? `Kunci utama: ${s.pk}` : "Tidak ada kunci utama tunggal (baris tidak bisa diedit/dihapus dari sini).")),
         h("div", { class: "section" },
-          h("h3", {}, "Properti (field)"),
-          h("div", { class: "table-wrap", style: "max-height:none" }, h("table", {},
-            h("thead", {}, h("tr", {}, ...["Field", "Tipe", "Terisi", "Contoh"].map((c) => h("th", {}, c)))),
-            h("tbody", {}, ...s.fields.map((f) => h("tr", {},
-              h("td", { class: "mono" }, f.name),
-              h("td", {}, ...f.types.map((t) => h("span", { class: "chip" }, t))),
-              h("td", {}, `${f.percent}%`),
-              h("td", { class: "cell mono" }, cellText(f.example))))),
-          ))),
+          h("h3", {}, "Kolom"),
+          tbl(["Kolom", "Tipe", "Null", "Default", "Kunci", "Terisi", "Contoh"], s.fields.map((f) => h("tr", {},
+            h("td", { class: "mono" }, f.name),
+            h("td", {}, badge(f.type)),
+            h("td", {}, f.nullable ? "ya" : "tidak"),
+            h("td", { class: "cell mono" }, f.default ?? ""),
+            h("td", {}, f.pk ? badge("PK") : null, f.fk ? badge(`FK → ${f.fk.table}.${f.fk.column}`) : null),
+            h("td", {}, `${f.percent}%`),
+            h("td", { class: "cell mono" }, cellText(f.example)))))),
+        h("div", { class: "section" },
+          h("h3", {}, "Constraint"),
+          s.constraints.length
+            ? tbl(["Nama", "Jenis", "Definisi"], s.constraints.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", {}, c.type), h("td", { class: "cell mono" }, c.definition))))
+            : h("p", { class: "muted" }, "Tidak ada constraint.")),
         h("div", { class: "section" },
           h("h3", {}, "Indeks"),
           s.indexes.length
-            ? h("div", { class: "table-wrap", style: "max-height:none" }, h("table", {},
-                h("thead", {}, h("tr", {}, ...["Nama", "Kunci", "Unik"].map((c) => h("th", {}, c)))),
-                h("tbody", {}, ...s.indexes.map((i) => h("tr", {}, h("td", { class: "mono" }, i.name), h("td", { class: "mono" }, JSON.stringify(i.keys)), h("td", {}, i.unique ? "ya" : "tidak"))))))
-            : h("p", { class: "muted" }, "Tidak ada indeks selain _id.")),
-        h("div", { class: "section" },
-          h("h3", { style: "color:var(--danger)" }, "Zona berbahaya"),
-          h("p", { class: "muted", style: "margin-top:0" }, "Menghapus koleksi juga menghapus seluruh dokumennya secara permanen."),
-          h("button", { class: "danger", on: { click: () => dropCollection() } }, "Hapus koleksi ini")),
+            ? tbl(["Nama", "Kolom", "Unik", "Primary"], s.indexes.map((i) => h("tr", {}, h("td", { class: "mono" }, i.name), h("td", { class: "mono" }, i.columns.join(", ")), h("td", {}, i.unique ? "ya" : "tidak"), h("td", {}, i.primary ? "ya" : "tidak"))))
+            : h("p", { class: "muted" }, "Tidak ada indeks."))
       );
     } catch (err) { toast(err.message, true); }
-  }
-  function dropCollection() {
-    const name = state.current;
-    openDialog({
-      title: `Hapus koleksi ${name}`,
-      fields: [{ name: "confirm", label: `Ketik "${name}" untuk konfirmasi`, placeholder: name }],
-      confirm: "Hapus permanen",
-      danger: true,
-      onConfirm: async (v) => {
-        if (v.confirm !== name) throw new Error("Nama konfirmasi tidak sama");
-        await api(`/collections/${encodeURIComponent(name)}?confirm=${encodeURIComponent(v.confirm)}`, { method: "DELETE" });
-        toast("Koleksi dihapus");
-        state.current = null;
-        await loadCollections();
-        render();
-      },
-    });
   }
 
   // ---------- ER diagram ----------
@@ -429,9 +398,9 @@
   }
   function drawER(view, data) {
     clear(view);
-    view.append(h("p", { class: "muted" }, "Seret tabel untuk memindahkannya. Klik tabel untuk memeriksa relasi field-nya. Garis putus-putus = tebakan dari nama field _id."));
+    view.append(h("p", { class: "muted" }, "Seret tabel untuk memindahkannya. Klik tabel untuk memeriksa relasinya. Garis penuh = foreign key; garis putus-putus = tebakan dari nama kolom *_id (tanpa FK)."));
     const nodes = data.nodes;
-    if (!nodes.length) { view.append(h("p", { class: "muted" }, "Belum ada koleksi.")); return; }
+    if (!nodes.length) { view.append(h("p", { class: "muted" }, "Belum ada tabel.")); return; }
     const W = 240, GAP_X = 80, GAP_Y = 60, HEADER = 26, ROW = 16, MAX_FIELDS = 10;
     const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length)));
     const pos = {};
@@ -470,9 +439,9 @@
       panel.append(h("p", { class: "muted" }, "Field:"));
       for (const f of node.fields) {
         const target = outEdges.find((e) => e.field === f.name);
-        panel.append(h("div", {}, `${f.name} : ${f.types.join("|")}${target ? `  →  ${target.to}` : ""}`));
+        panel.append(h("div", {}, `${f.name} : ${f.type}${target ? `  →  ${target.to}` : ""}`));
       }
-      if (!node.fields.length) panel.append(h("div", { class: "muted" }, "(belum ada dokumen — skema tidak diketahui)"));
+      if (!node.fields.length) panel.append(h("div", { class: "muted" }, "(tidak ada kolom)"));
       panel.append(h("p", { class: "muted" }, "Relasi keluar:"));
       if (outEdges.length) outEdges.forEach((e) => panel.append(h("div", {}, `${e.field} → ${e.to}${e.guessed ? " (tebakan)" : ""}`)));
       else panel.append(h("div", { class: "muted" }, "-"));
@@ -531,10 +500,10 @@
       shown.forEach((f, i) => {
         const ty = p.y + HEADER + 10 + (i + 1) * ROW - 4;
         g.append(el("text", { x: p.x + 10, y: ty, fill: "currentColor", "font-size": 12, "font-family": "ui-monospace, monospace" }, `${f.name}`));
-        g.append(el("text", { x: p.x + W - 10, y: ty, fill: "#94a3b8", "font-size": 11, "text-anchor": "end" }, f.types.join("|")));
+        g.append(el("text", { x: p.x + W - 10, y: ty, fill: "#94a3b8", "font-size": 11, "text-anchor": "end" }, f.type));
       });
       if (n.fields.length > MAX_FIELDS) g.append(el("text", { x: p.x + 10, y: p.y + HEADER + 10 + (MAX_FIELDS + 1) * ROW - 4, fill: "#94a3b8", "font-size": 11 }, `+${n.fields.length - MAX_FIELDS} field lain`));
-      if (!n.fields.length) g.append(el("text", { x: p.x + 10, y: p.y + HEADER + 16, fill: "#94a3b8", "font-size": 11 }, "(kosong — belum ada dokumen)"));
+      if (!n.fields.length) g.append(el("text", { x: p.x + 10, y: p.y + HEADER + 16, fill: "#94a3b8", "font-size": 11 }, "(tidak ada kolom)"));
 
       let drag = null;
       g.addEventListener("pointerdown", (e) => {
@@ -629,8 +598,8 @@
     }
     if (!session.authenticated) return showLogin();
     showApp();
-    try { await loadCollections(); } catch (err) { toast(err.message, true); }
-    if (!state.current && state.collections.length) selectCollection(state.collections[0].name);
+    try { await loadTables(); } catch (err) { toast(err.message, true); }
+    if (!state.current && state.tables.length) selectCollection(state.tables[0].name);
     else render();
   }
   boot();

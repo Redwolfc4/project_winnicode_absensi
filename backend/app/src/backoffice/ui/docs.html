@@ -35,7 +35,7 @@
 <div class="wrap">
   <section class="hero">
     <h1>Dokumentasi API AbsensiKu</h1>
-    <p>Backend Rust (Axum + MongoDB). Semua endpoint berada di bawah <code>/api</code>. Panel internal ada di <code>/backoffice</code>.</p>
+    <p>Backend Rust (Axum + PostgreSQL). Semua endpoint berada di bawah <code>/api</code>. Panel internal ada di <code>/backoffice</code>.</p>
     <div class="links">
       <a href="/apidocs">Buka Swagger UI</a>
       <a href="/api/docs/openapi.json" class="ghost">openapi.json</a>
@@ -48,7 +48,7 @@
   <div class="card"><table>
     <tr><th>Akun</th><th>Login</th><th>Cakupan</th></tr>
     <tr><td><b>Pengguna aplikasi</b></td><td><code>POST /api/auth/sign-in</code></td><td>Dashboard, absensi, tugas, profil.</td></tr>
-    <tr><td><b>Backoffice</b></td><td><code>POST /backoffice/api/login</code></td><td>Database, koleksi, dokumen, export, relasi. Terpisah dari akun aplikasi, diatur lewat <code>BACKOFFICE_USERNAME</code> dan <code>BACKOFFICE_PASSWORD_SHA256</code>.</td></tr>
+    <tr><td><b>Backoffice</b></td><td><code>POST /backoffice/api/login</code></td><td>Penampil database PostgreSQL: tabel, baris, struktur kolom/constraint/indeks, export, relasi. Terpisah dari akun aplikasi, diatur lewat <code>BACKOFFICE_USERNAME</code> dan <code>BACKOFFICE_PASSWORD_SHA256</code>.</td></tr>
   </table></div>
 
   <h2>Endpoint aplikasi</h2>
@@ -68,7 +68,7 @@
     <tr><td><span class="m GET">GET</span></td><td><code>/api/riwayat-kehadiran</code></td><td>Riwayat kehadiran</td></tr>
     <tr><td><span class="m POST">POST</span></td><td><code>/api/riwayat-kehadiran/edit</code>, <code>/delete</code></td><td>Ubah dan hapus riwayat</td></tr>
     <tr><td><span class="m GET">GET</span> / <span class="m POST">POST</span></td><td><code>/api/tasks</code>, <code>/api/tasks/add</code>, <code>/edit</code>, <code>/delete</code>, <code>/user/update</code></td><td>Tugas dan progres</td></tr>
-    <tr><td><span class="m GET">GET</span> / <span class="m POST">POST</span></td><td><code>/api/kelola-admin</code>, <code>/create-account</code>, <code>/delete</code></td><td>Kelola akun admin</td></tr>
+    <tr><td><span class="m POST">POST</span></td><td><code>/api/kelola-admin/create-account</code>, <code>/delete</code></td><td>Buat/hapus akun admin</td></tr>
     <tr><td><span class="m GET">GET</span> / <span class="m POST">POST</span></td><td><code>/api/profiles</code>, <code>/api/profiles/upload</code></td><td>Profil dan foto</td></tr>
     <tr><td><span class="m POST">POST</span></td><td><code>/api/ask</code></td><td>Kirim tiket bantuan</td></tr>
     <tr><td><span class="m GET">GET</span> / <span class="m POST">POST</span></td><td><code>/api/riwayat-bantuan</code>, <code>/api/update-status-bantuan</code></td><td>Riwayat dan status tiket</td></tr>
@@ -83,14 +83,13 @@
     <tr><td><span class="m POST">POST</span></td><td><code>/backoffice/api/logout</code></td><td>Akhiri sesi</td></tr>
     <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/session</code></td><td>Status login dan konfigurasi</td></tr>
     <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/database</code></td><td>Statistik database (dbStats)</td></tr>
-    <tr><td><span class="m GET">GET</span> / <span class="m POST">POST</span></td><td><code>/backoffice/api/collections</code></td><td>Daftar koleksi dengan jumlah dokumen; buat koleksi <code>{"name"}</code></td></tr>
-    <tr><td><span class="m DELETE">DELETE</span></td><td><code>/backoffice/api/collections/{name}?confirm={name}</code></td><td>Hapus koleksi (nama konfirmasi wajib sama)</td></tr>
-    <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/collections/{name}/schema</code></td><td>Properti (field, tipe, persentase terisi, contoh) dan indeks</td></tr>
-    <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/collections/{name}/documents?skip&amp;limit&amp;filter</code></td><td>Daftar dokumen dengan paging; filter berupa JSON</td></tr>
-    <tr><td><span class="m POST">POST</span></td><td><code>/backoffice/api/collections/{name}/documents</code></td><td>Tambah dokumen</td></tr>
-    <tr><td><span class="m PUT">PUT</span></td><td><code>/backoffice/api/collections/{name}/documents/{id}</code></td><td>Ganti dokumen</td></tr>
-    <tr><td><span class="m DELETE">DELETE</span></td><td><code>/backoffice/api/collections/{name}/documents/{id}</code></td><td>Hapus dokumen</td></tr>
-    <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/collections/{name}/export?format=json|ndjson|csv&amp;filter</code></td><td>Export hingga 100.000 dokumen</td></tr>
+    <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/tables</code></td><td>Daftar tabel dengan jumlah baris dan ukuran</td></tr>
+    <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/tables/{name}/schema</code></td><td>Properti (field, tipe, persentase terisi, contoh) dan indeks</td></tr>
+    <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/tables/{name}/rows?skip&amp;limit&amp;filter</code></td><td>Daftar baris dengan paging; filter berupa JSON {"kolom":"nilai"}</td></tr>
+    <tr><td><span class="m POST">POST</span></td><td><code>/backoffice/api/tables/{name}/rows</code></td><td>Tambah baris</td></tr>
+    <tr><td><span class="m PUT">PUT</span></td><td><code>/backoffice/api/tables/{name}/rows/{id}</code></td><td>Ubah baris</td></tr>
+    <tr><td><span class="m DELETE">DELETE</span></td><td><code>/backoffice/api/tables/{name}/rows/{id}</code></td><td>Hapus baris</td></tr>
+    <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/tables/{name}/export?format=json|ndjson|csv&amp;filter</code></td><td>Export hingga 100.000 baris</td></tr>
     <tr><td><span class="m GET">GET</span></td><td><code>/backoffice/api/relations</code></td><td>Node dan edge untuk diagram ER</td></tr>
   </table></div>
 
@@ -99,10 +98,10 @@
   -d '{"username":"backoffice","password":"***"}' \
   http://localhost:8080/backoffice/api/login
 
-curl -b jar.txt "http://localhost:8080/backoffice/api/collections/users/documents?limit=5&amp;filter=%7B%22jobs%22%3A%22Magang%22%7D"
+curl -b jar.txt "http://localhost:8080/backoffice/api/tables/users/rows?limit=5&amp;filter=%7B%22jobs%22%3A%22Magang%22%7D"
 
 curl -b jar.txt -H "X-Backoffice-Request: 1" -o users.csv \
-  "http://localhost:8080/backoffice/api/collections/users/export?format=csv"</pre>
+  "http://localhost:8080/backoffice/api/tables/users/export?format=csv"</pre>
 
   <h2>Konfigurasi</h2>
   <div class="card"><table>

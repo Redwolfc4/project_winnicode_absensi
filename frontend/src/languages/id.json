@@ -464,5 +464,15 @@
     "add": "Tambah",
     "filterRole": "Peran",
     "filterDepartment": "Departemen"
+  },
+  "dateRange": {
+    "start": "Mulai",
+    "end": "Selesai",
+    "today": "Hari ini",
+    "thisWeek": "Minggu ini",
+    "thisMonth": "Bulan ini",
+    "last30Days": "30 hari terakhir",
+    "reset": "Reset",
+    "presetGroup": "Pilihan cepat rentang tanggal"
   }
 }
