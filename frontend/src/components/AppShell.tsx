@@ -16,7 +16,7 @@ export default function AppShell({ children, user, title }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { theme, toggleTheme, clearAuth, setLanguage } = useAppStore();
+  const { theme, toggleTheme, setLanguage } = useAppStore();
   const language = useLanguage();
   const dict = getDictionary(language);
 
@@ -34,7 +34,6 @@ export default function AppShell({ children, user, title }: AppShellProps) {
     } catch {
       // ignore network errors on logout
     }
-    clearAuth();
     queryClient.clear();
     router.push("/sign-in");
   };
@@ -101,14 +100,14 @@ export default function AppShell({ children, user, title }: AppShellProps) {
           {user && (
             <div className="flex items-center gap-3">
               <img
-                src={user.photo_profile || DEFAULT_AVATAR_URL}
-                alt={user.nama}
+                src={user.photoUrl || DEFAULT_AVATAR_URL}
+                alt={user.name}
                 className="h-9 w-9 rounded-full object-cover border border-pink-200"
               />
               <div className="min-w-0">
-                <p className="text-sm font-semibold truncate">{user.nama}</p>
+                <p className="text-sm font-semibold truncate">{user.name}</p>
                 <p className="text-xs text-slate-500 truncate">
-                  {user.jobs} {user.departement ? `· ${user.departement}` : ""}
+                  {user.jobTitle} {user.department ? `· ${user.department}` : ""}
                 </p>
               </div>
             </div>

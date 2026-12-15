@@ -6,13 +6,13 @@ import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useMeQuery } from "../../lib/api";
-import { ChangePasswordSchema, toFieldErrors } from "../../lib/schemas";
+import { toFieldErrors } from "../../lib/validation";
 import { useLanguage } from "../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
 import PasswordChecklist from "../../components/ui/PasswordChecklist";
 import { toast } from "sonner";
-import type { MsgResponse } from "../../types/lib/api";
-import type { ChangePasswordPayload, FieldErrors } from "../../types/lib/schemas";
+import { ApiMessageDtoSchema, ChangePasswordRequestSchema, fromApiMessage, type ChangePasswordRequestDto } from "../../dto";
+import type { FieldErrors } from "../../types/lib/schemas";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -37,13 +37,15 @@ export default function ChangePasswordPage() {
   }, [isError, router]);
 
   const mutation = useMutation({
-    mutationFn: (payload: ChangePasswordPayload) =>
-      apiFetch<MsgResponse>("/api/auth/change-password", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: ChangePasswordRequestDto) =>
+      fromApiMessage(
+        await apiFetch("/api/auth/change-password", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      toast.success(res.msg);
+      toast.success(res.message ?? "");
       setFieldErrors({});
       setPasswordLama("");
       setPasswordBaru("");
@@ -55,7 +57,7 @@ export default function ChangePasswordPage() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setFieldErrors({});
-    const parsed = ChangePasswordSchema.safeParse({
+    const parsed = ChangePasswordRequestSchema.safeParse({
       password_lama: passwordLama,
       password_baru: passwordBaru,
       konfirmasi_password: konfirmasi,
@@ -68,7 +70,7 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <AppShell user={data?.user || null} title={t.title}>
+    <AppShell user={data || null} title={t.title}>
       <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
         <form onSubmit={handleSubmit} className="space-y-4">
           <FormField label={t.oldLabel} htmlFor="old-password" required error={fieldErrors.password_lama}>

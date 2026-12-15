@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use bson::{oid::ObjectId, Bson, Document};
 
 use crate::{
-    domain::models::{AbsenDoc, FaqDoc, TaskDoc, UserDoc},
+    domain::models::{AbsenDoc, FaqDoc, ResetDoc, SessionDoc, TaskDoc, UserDoc},
     error::AppError,
 };
 
@@ -50,6 +50,7 @@ pub trait AttendanceRepository: Send + Sync {
 
 #[async_trait]
 pub trait TaskRepository: Send + Sync {
+    async fn find_by_id(&self, id: ObjectId) -> Result<Option<TaskDoc>, AppError>;
     async fn list_by_user_or_email(
         &self,
         user_id: ObjectId,
@@ -75,3 +76,22 @@ pub trait SupportRepository: Send + Sync {
     async fn delete_by_id(&self, id: ObjectId) -> Result<(), AppError>;
 }
 
+
+#[async_trait]
+pub trait ResetRepository: Send + Sync {
+    async fn insert(&self, doc: ResetDoc) -> Result<(), AppError>;
+    async fn find_by_jti(&self, jti: &str) -> Result<Option<ResetDoc>, AppError>;
+    async fn increment_attempts(&self, jti: &str) -> Result<i32, AppError>;
+    /// Menandai token terpakai. Mengembalikan true hanya untuk pemanggil yang benar-benar mengubahnya.
+    async fn mark_used(&self, jti: &str) -> Result<bool, AppError>;
+}
+
+#[async_trait]
+pub trait SessionRepository: Send + Sync {
+    async fn insert(&self, doc: SessionDoc) -> Result<(), AppError>;
+    async fn find_by_hash(&self, token_hash: &str) -> Result<Option<SessionDoc>, AppError>;
+    /// Menandai refresh token terpakai. True hanya untuk pemanggil yang benar-benar mengubahnya.
+    async fn mark_used(&self, token_hash: &str) -> Result<bool, AppError>;
+    /// Mencabut seluruh keluarga sesi (logout, atau dugaan pencurian token).
+    async fn delete_family(&self, family_id: &str) -> Result<(), AppError>;
+}

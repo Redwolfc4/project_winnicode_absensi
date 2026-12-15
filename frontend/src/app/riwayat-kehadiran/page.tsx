@@ -8,6 +8,11 @@ import { getDictionary } from "../../languages";
 import { apiFetch, useAttendanceQuery, useMeQuery } from "../../lib/api";
 import { ATTENDANCE_STATUS_VALUES } from "../../data";
 import { useLanguage } from "../../lib/useLanguage";
+import { ApiMessageDtoSchema } from "../../dto/common";
+import {
+  type DeleteAttendanceRequestDto,
+  type UpdateAttendanceRequestDto,
+} from "../../dto/attendance";
 
 export default function RiwayatKehadiranPage() {
   const router = useRouter();
@@ -24,27 +29,27 @@ export default function RiwayatKehadiranPage() {
   }, [meQuery.isError, attendanceQuery.isError, router]);
 
   const editMutation = useMutation({
-    mutationFn: (payload: { id: string; status_hadir: number }) =>
+    mutationFn: (payload: UpdateAttendanceRequestDto) =>
       apiFetch("/api/riwayat-kehadiran/edit", {
         method: "POST",
         body: JSON.stringify(payload),
-      }),
+      }, ApiMessageDtoSchema),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["attendance"] }),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) =>
+    mutationFn: (payload: DeleteAttendanceRequestDto) =>
       apiFetch("/api/riwayat-kehadiran/delete", {
         method: "POST",
-        body: JSON.stringify({ id }),
-      }),
+        body: JSON.stringify(payload),
+      }, ApiMessageDtoSchema),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["attendance"] }),
   });
 
-  const user = meQuery.data?.user || null;
-  const items = attendanceQuery.data?.items || [];
+  const user = meQuery.data || null;
+  const items = attendanceQuery.data || [];
   const filtered = filterDate
-    ? items.filter((i) => i.tanggal_hadir.toLowerCase().includes(filterDate.toLowerCase()))
+    ? items.filter((i) => i.date.toLowerCase().includes(filterDate.toLowerCase()))
     : items;
 
   const statusLabels = t.status as Record<string, string>;
@@ -81,15 +86,15 @@ export default function RiwayatKehadiranPage() {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {filtered.map((r) => (
               <tr key={r.id}>
-                <td className="px-4 py-3 font-medium">{r.nama}</td>
-                <td className="px-4 py-3">{r.tanggal_hadir}</td>
-                <td className="px-4 py-3">{r.waktu_hadir || "-"}</td>
-                <td className="px-4 py-3">{r.waktu_keluar || "-"}</td>
+                <td className="px-4 py-3 font-medium">{r.name}</td>
+                <td className="px-4 py-3">{r.date}</td>
+                <td className="px-4 py-3">{r.checkInTime || "-"}</td>
+                <td className="px-4 py-3">{r.checkOutTime || "-"}</td>
                 <td className="px-4 py-3">
                   {user?.role !== 3 ? (
                     <select
-                      aria-label={`${t.statusAria} ${r.nama}`}
-                      value={String(r.status_hadir)}
+                      aria-label={`${t.statusAria} ${r.name}`}
+                      value={String(r.status)}
                       onChange={(e) =>
                         editMutation.mutate({ id: r.id, status_hadir: Number(e.target.value) })
                       }
@@ -102,7 +107,7 @@ export default function RiwayatKehadiranPage() {
                       ))}
                     </select>
                   ) : (
-                    statusLabel(r.status_hadir)
+                    statusLabel(r.status)
                   )}
                 </td>
                 {user?.role !== 3 && (
@@ -110,7 +115,7 @@ export default function RiwayatKehadiranPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (confirm(t.confirmDelete)) deleteMutation.mutate(r.id);
+                        if (confirm(t.confirmDelete)) deleteMutation.mutate({ id: r.id });
                       }}
                       className="text-xs text-rose-600 hover:underline"
                     >

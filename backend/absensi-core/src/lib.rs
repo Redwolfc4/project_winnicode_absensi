@@ -33,24 +33,67 @@ pub struct Claims {
     pub exp: usize,
 }
 
+/// Klaim token reset password. OTP TIDAK disimpan di token (JWT hanya base64);
+/// token hanya membawa `jti` yang merujuk ke catatan reset di database.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct OtpClaims {
-    pub email: String,
-    pub otp: String,
+pub struct ResetClaims {
+    pub jti: String,
     pub exp: usize,
 }
 
-/// Hash password with SHA-256 hex digest (compatible with Python `hashlib.sha256`).
+/// Hash password baru dengan Argon2id (PHC string, salt acak per password).
 pub fn hash_password(password: &str) -> String {
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    let salt = SaltString::generate(&mut rand::thread_rng());
+    argon2::Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .expect("argon2 hashing tidak boleh gagal dengan parameter default")
+        .to_string()
+}
+
+/// Format lama: SHA-256 hex tanpa salt (kompatibel dengan `hashlib.sha256`).
+/// Hanya dipakai untuk memverifikasi akun lama; jangan dipakai untuk menyimpan password baru.
+pub fn legacy_sha256_hex(password: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(password.as_bytes());
     let digest = hasher.finalize();
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Verify a plaintext password against a stored SHA-256 hex digest.
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Verifikasi password terhadap hash tersimpan. Menerima Argon2 (format baru)
+/// dan SHA-256 hex (format lama) selama masa migrasi.
 pub fn verify_password(password: &str, stored_hash: &str) -> bool {
-    hash_password(password) == stored_hash
+    use argon2::password_hash::{PasswordHash, PasswordVerifier};
+    if stored_hash.starts_with("$argon2") {
+        return PasswordHash::new(stored_hash)
+            .map(|parsed| argon2::Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok())
+            .unwrap_or(false);
+    }
+    constant_time_eq(legacy_sha256_hex(password).as_bytes(), stored_hash.as_bytes())
+}
+
+/// True jika hash tersimpan masih format lama dan sebaiknya di-upgrade ke Argon2 setelah login sukses.
+pub fn password_needs_upgrade(stored_hash: &str) -> bool {
+    !stored_hash.starts_with("$argon2")
+}
+
+/// Digest OTP untuk disimpan di database. Diikat ke secret server dan `jti`,
+/// sehingga kebocoran database tidak langsung membocorkan OTP.
+pub fn otp_digest(secret: &str, jti: &str, otp: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(secret.as_bytes());
+    hasher.update(b"|otp|");
+    hasher.update(jti.as_bytes());
+    hasher.update(b"|");
+    hasher.update(otp.as_bytes());
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Password policy for every new password: at least 8 characters containing an
@@ -161,17 +204,19 @@ pub fn decode_jwt(token: &str, secret: &str) -> Result<Claims, CoreError> {
     Ok(data.claims)
 }
 
-/// Create an OTP JWT for forgot-password flow.
-pub fn create_otp_jwt(
-    email: &str,
-    otp: &str,
+/// Buat access token JWT dengan masa berlaku dalam menit.
+pub fn create_access_jwt(
+    user_id: &str,
+    jobs: &str,
+    role: i32,
     secret: &str,
     ttl_minutes: i64,
 ) -> Result<String, CoreError> {
     let exp = (Utc::now() + Duration::minutes(ttl_minutes)).timestamp() as usize;
-    let claims = OtpClaims {
-        email: email.to_string(),
-        otp: otp.to_string(),
+    let claims = Claims {
+        user_id: user_id.to_string(),
+        jobs: jobs.to_string(),
+        role,
         exp,
     };
     Ok(encode(
@@ -181,9 +226,28 @@ pub fn create_otp_jwt(
     )?)
 }
 
-/// Decode an OTP JWT.
-pub fn decode_otp_jwt(token: &str, secret: &str) -> Result<OtpClaims, CoreError> {
-    let data = decode::<OtpClaims>(
+/// SHA-256 hex tanpa salt. Dipakai untuk refresh token acak (entropi tinggi), BUKAN untuk password.
+pub fn sha256_hex(input: &str) -> String {
+    legacy_sha256_hex(input)
+}
+
+/// Buat token reset password (berlaku `ttl_minutes`).
+pub fn create_reset_token(jti: &str, secret: &str, ttl_minutes: i64) -> Result<String, CoreError> {
+    let exp = (Utc::now() + Duration::minutes(ttl_minutes)).timestamp() as usize;
+    let claims = ResetClaims {
+        jti: jti.to_string(),
+        exp,
+    };
+    Ok(encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret.as_bytes()),
+    )?)
+}
+
+/// Baca token reset password (tanda tangan dan kedaluwarsa diperiksa).
+pub fn decode_reset_token(token: &str, secret: &str) -> Result<ResetClaims, CoreError> {
+    let data = decode::<ResetClaims>(
         token,
         &DecodingKey::from_secret(secret.as_bytes()),
         &Validation::default(),
@@ -293,10 +357,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sha256_matches_python_admin123() {
+    fn legacy_sha256_matches_python_admin123() {
         // hashlib.sha256(b"admin123").hexdigest()
         assert_eq!(
-            hash_password("admin123"),
+            legacy_sha256_hex("admin123"),
             "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"
         );
         assert!(verify_password(
@@ -304,6 +368,41 @@ mod tests {
             "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"
         ));
         assert!(!verify_password("wrong", "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9"));
+    }
+
+    #[test]
+    fn new_passwords_use_argon2_with_salt() {
+        let a = hash_password("Sandi#2026");
+        let b = hash_password("Sandi#2026");
+        assert!(a.starts_with("$argon2"));
+        assert_ne!(a, b, "salt acak harus membuat hash berbeda");
+        assert!(verify_password("Sandi#2026", &a));
+        assert!(!verify_password("Sandi#2027", &a));
+        assert!(!password_needs_upgrade(&a));
+    }
+
+    #[test]
+    fn legacy_hash_is_upgradable() {
+        let legacy = legacy_sha256_hex("Lama#2025");
+        assert!(verify_password("Lama#2025", &legacy));
+        assert!(password_needs_upgrade(&legacy));
+        assert!(!verify_password("salah", &legacy));
+    }
+
+    #[test]
+    fn reset_token_carries_only_jti_and_otp_digest_hides_otp() {
+        let token = create_reset_token("jti-123", "secret-x", 15).unwrap();
+        let claims = decode_reset_token(&token, "secret-x").unwrap();
+        assert_eq!(claims.jti, "jti-123");
+        assert!(decode_reset_token(&token, "lain").is_err());
+        // Payload JWT hanya base64: tidak boleh memuat OTP.
+        let payload_b64 = token.split('.').nth(1).unwrap();
+        let payload = String::from_utf8(URL_SAFE_NO_PAD.decode(payload_b64).unwrap()).unwrap();
+        assert!(!payload.contains("otp"));
+        let d1 = otp_digest("secret-x", "jti-123", "123456");
+        assert_ne!(d1, otp_digest("secret-x", "jti-123", "123457"));
+        assert_ne!(d1, otp_digest("secret-x", "jti-999", "123456"));
+        assert!(!d1.contains("123456"));
     }
 
     #[test]

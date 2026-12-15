@@ -4,10 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getDictionary } from "../languages";
 import { apiFetch } from "../lib/api";
-import { AskSchema } from "../lib/schemas";
 import { useLanguage } from "../lib/useLanguage";
-import type { AskPayload } from "../types/lib/schemas";
-import type { AskResponse } from "../types/lib/api";
+import { AskRequestSchema, AskResponseDtoSchema, fromAskResponse, type AskRequestDto } from "../dto";
 import type { ChatMessage } from "../types/components/SupportChatBubble";
 import ResponseAlert from "./ResponseAlert";
 import BaseModal from "./ui/BaseModal";
@@ -67,13 +65,15 @@ export default function SupportChatBubble() {
   const drag = useFloatingDrag();
 
   const askMutation = useMutation({
-    mutationFn: (payload: AskPayload) =>
-      apiFetch<AskResponse>("/api/ask", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: AskRequestDto) =>
+      fromAskResponse(
+        await apiFetch("/api/ask", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, AskResponseDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMessage({ type: "ok", text: `${res.msg} (${t.ticketLabel}: ${res.no_ticket})` });
+      setMessage({ type: "ok", text: `${res.message} (${t.ticketLabel}: ${res.ticketNo})` });
       setAskMsg("");
     },
     onError: (err: Error) => setMessage({ type: "err", text: err.message }),
@@ -86,7 +86,7 @@ export default function SupportChatBubble() {
   const handleAsk = (event: FormEvent) => {
     event.preventDefault();
     setMessage(null);
-    const parsed = AskSchema.safeParse({
+    const parsed = AskRequestSchema.safeParse({
       name: askName,
       email: askEmail,
       message: askMsg,

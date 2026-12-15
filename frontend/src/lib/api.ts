@@ -1,45 +1,66 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { useAppStore } from "../store/useAppStore";
+import type { AttendanceRecord, SupportTicket, Task, User } from "../models";
+import { AdminListResponseDtoSchema, fromAdminListResponse } from "../dto/admins";
 import {
-  AbsenRecordSchema,
-  FaqItemSchema,
-  TaskItemSchema,
-  UserPublicSchema,
-} from "./schemas";
+  AttendanceListResponseDtoSchema,
+  fromAttendanceListResponse,
+} from "../dto/attendance";
+import { MeResponseDtoSchema, fromMeResponse } from "../dto/auth/session";
+import { DashboardResponseDtoSchema, fromDashboardResponse } from "../dto/dashboard";
+import { SupportListResponseDtoSchema, fromSupportListResponse } from "../dto/support";
+import { TaskListResponseDtoSchema, fromTaskListResponse } from "../dto/tasks";
 
-export type { AbsenRecord, FaqItem, TaskItem, UserPublic } from "./schemas";
-export type {
-  AskResponse,
-  ForgetResponse,
-  MsgOptionalResponse,
-  MsgResponse,
-  OtpResponse,
-  SignInResponse,
-  SignUpResponse,
-} from "../types/lib/api";
+/** Endpoint yang tidak memicu refresh otomatis (kegagalan login bukan karena sesi habis). */
+const NO_REFRESH_PREFIXES = [
+  "/api/auth/sign-in",
+  "/api/auth/sign-up",
+  "/api/auth/refresh",
+  "/api/auth/logout",
+  "/api/auth/forget",
+];
+
+let inflightRefresh: Promise<boolean> | null = null;
+
+/**
+ * Menukar refresh token (cookie HttpOnly) menjadi access token baru.
+ * Panggilan paralel berbagi satu permintaan yang sama.
+ */
+export function refreshSession(): Promise<boolean> {
+  if (!inflightRefresh) {
+    inflightRefresh = fetch("/api/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+    })
+      .then((res) => res.ok)
+      .catch(() => false)
+      .finally(() => {
+        inflightRefresh = null;
+      });
+  }
+  return inflightRefresh;
+}
+
+function send(path: string, options: RequestInit): Promise<Response> {
+  const headers = new Headers(options.headers);
+  if (!headers.has("Content-Type") && options.body && typeof options.body === "string") {
+    headers.set("Content-Type", "application/json");
+  }
+  return fetch(path, { ...options, headers, credentials: "include" });
+}
 
 export async function apiFetch<T = Record<string, unknown>>(
   path: string,
   options: RequestInit = {},
   schema?: z.ZodType<T>
 ): Promise<T> {
-  const token =
-    typeof window !== "undefined" ? useAppStore.getState().token : null;
+  let res = await send(path, options);
 
-  const headers = new Headers(options.headers);
-  if (!headers.has("Content-Type") && options.body && typeof options.body === "string") {
-    headers.set("Content-Type", "application/json");
+  // Access token habis (401): tukar refresh token sekali lalu ulangi permintaan.
+  const canRefresh = !NO_REFRESH_PREFIXES.some((p) => path.startsWith(p));
+  if (res.status === 401 && canRefresh && (await refreshSession())) {
+    res = await send(path, options);
   }
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  const res = await fetch(path, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -49,61 +70,59 @@ export async function apiFetch<T = Record<string, unknown>>(
   return schema ? schema.parse(data) : (data as T);
 }
 
-const MeResponseSchema = z.object({ user: UserPublicSchema });
-const DashboardResponseSchema = z.object({
-  user: UserPublicSchema,
-  today_status: z
-    .object({
-      sudah_masuk: z.boolean(),
-      sudah_keluar: z.boolean(),
-    })
-    .optional(),
-  karyawan_magang: z.array(UserPublicSchema).optional(),
-  total: z.number().optional(),
-});
-const AttendanceResponseSchema = z.object({ items: z.array(AbsenRecordSchema) });
-const TasksResponseSchema = z.object({ items: z.array(TaskItemSchema) });
-const AdminsResponseSchema = z.object({ admins: z.array(UserPublicSchema) });
-const SupportResponseSchema = z.object({ items: z.array(FaqItemSchema) });
-
 export const useMeQuery = () =>
   useQuery({
     queryKey: ["me"],
-    queryFn: () => apiFetch("/api/auth/me", {}, MeResponseSchema),
+    queryFn: async () =>
+      fromMeResponse(await apiFetch("/api/auth/me", {}, MeResponseDtoSchema)),
   });
 
 export const useDashboardQuery = () =>
   useQuery({
     queryKey: ["dashboard"],
-    queryFn: () => apiFetch("/api/dashboard", {}, DashboardResponseSchema),
+    queryFn: async () =>
+      fromDashboardResponse(
+        await apiFetch("/api/dashboard", {}, DashboardResponseDtoSchema),
+      ),
   });
 
 export const useAttendanceQuery = () =>
   useQuery({
     queryKey: ["attendance"],
-    queryFn: () => apiFetch("/api/riwayat-kehadiran", {}, AttendanceResponseSchema),
+    queryFn: async (): Promise<AttendanceRecord[]> =>
+      fromAttendanceListResponse(
+        await apiFetch("/api/riwayat-kehadiran", {}, AttendanceListResponseDtoSchema),
+      ),
   });
 
 export const useTasksQuery = () =>
   useQuery({
     queryKey: ["tasks"],
-    queryFn: () => apiFetch("/api/tasks", {}, TasksResponseSchema),
+    queryFn: async (): Promise<Task[]> =>
+      fromTaskListResponse(await apiFetch("/api/tasks", {}, TaskListResponseDtoSchema)),
   });
 
 export const useAdminsQuery = () =>
   useQuery({
     queryKey: ["admins"],
-    queryFn: () => apiFetch("/api/kelola-admin", {}, AdminsResponseSchema),
+    queryFn: async (): Promise<User[]> =>
+      fromAdminListResponse(
+        await apiFetch("/api/kelola-admin", {}, AdminListResponseDtoSchema),
+      ),
   });
 
 export const useSupportTicketsQuery = () =>
   useQuery({
     queryKey: ["support-tickets"],
-    queryFn: () => apiFetch("/api/riwayat-bantuan", {}, SupportResponseSchema),
+    queryFn: async (): Promise<SupportTicket[]> =>
+      fromSupportListResponse(
+        await apiFetch("/api/riwayat-bantuan", {}, SupportListResponseDtoSchema),
+      ),
   });
 
 export const useProfileQuery = () =>
   useQuery({
     queryKey: ["profile"],
-    queryFn: () => apiFetch("/api/profiles", {}, MeResponseSchema),
+    queryFn: async () =>
+      fromMeResponse(await apiFetch("/api/profiles", {}, MeResponseDtoSchema)),
   });

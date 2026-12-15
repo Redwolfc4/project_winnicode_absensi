@@ -4,7 +4,6 @@ pub const DEFAULT_WORK_END: &str = "17.00";
 
 pub const DEFAULT_ADMIN_NAME: &str = "admin";
 pub const DEFAULT_ADMIN_EMAIL: &str = "admin@gmail.com";
-pub const DEFAULT_ADMIN_PASSWORD: &str = "admin123";
 pub const DEFAULT_ADMIN_DEPT: &str = "Superuser";
 pub const DEFAULT_ADMIN_JOB: &str = "Admin";
 

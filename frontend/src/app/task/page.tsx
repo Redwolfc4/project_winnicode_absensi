@@ -7,7 +7,15 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useMeQuery, useTasksQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
-import type { MsgResponse } from "../../types/lib/api";
+import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
+import {
+  type AddTaskRequestDto,
+  type DeleteTaskRequestDto,
+  type SubmitTaskRequestDto,
+  type UpdateTaskRequestDto,
+  toAddTaskRequest,
+  toSubmitTaskRequest,
+} from "../../dto/tasks";
 
 export default function TaskPage() {
   const router = useRouter();
@@ -33,13 +41,15 @@ export default function TaskPage() {
   const invalidateTasks = () => queryClient.invalidateQueries({ queryKey: ["tasks"] });
 
   const addMutation = useMutation({
-    mutationFn: (payload: Record<string, string>) =>
-      apiFetch<MsgResponse>("/api/tasks/add", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: AddTaskRequestDto) =>
+      fromApiMessage(
+        await apiFetch("/api/tasks/add", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg);
+      setMsg(res.message ?? null);
       setTaskName("");
       setDescriptionTask("");
       setSendToUser("");
@@ -49,31 +59,33 @@ export default function TaskPage() {
   });
 
   const editMutation = useMutation({
-    mutationFn: (payload: { id: string; status: string }) =>
+    mutationFn: (payload: UpdateTaskRequestDto) =>
       apiFetch("/api/tasks/edit", {
         method: "POST",
         body: JSON.stringify(payload),
-      }),
+      }, ApiMessageDtoSchema),
     onSuccess: () => invalidateTasks(),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) =>
+    mutationFn: (payload: DeleteTaskRequestDto) =>
       apiFetch("/api/tasks/delete", {
         method: "POST",
-        body: JSON.stringify({ id }),
-      }),
+        body: JSON.stringify(payload),
+      }, ApiMessageDtoSchema),
     onSuccess: () => invalidateTasks(),
   });
 
   const submitProgressMutation = useMutation({
-    mutationFn: (payload: { id: string; progress_link: string; progress_note: string }) =>
-      apiFetch<MsgResponse>("/api/tasks/user/update", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: SubmitTaskRequestDto) =>
+      fromApiMessage(
+        await apiFetch("/api/tasks/user/update", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg);
+      setMsg(res.message ?? null);
       void invalidateTasks();
     },
   });
@@ -81,17 +93,19 @@ export default function TaskPage() {
   const handleAddTask = (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
-    addMutation.mutate({
-      taskName,
-      description_task: descriptionTask,
-      send_to_user: sendToUser,
-      deadline,
-      link_input: linkInput,
-    });
+    addMutation.mutate(
+      toAddTaskRequest({
+        name: taskName,
+        description: descriptionTask,
+        inputLink: linkInput,
+        deadline,
+        sendToUser,
+      }),
+    );
   };
 
-  const user = meQuery.data?.user || null;
-  const tasks = tasksQuery.data?.items || [];
+  const user = meQuery.data || null;
+  const tasks = tasksQuery.data || [];
 
   return (
     <AppShell user={user} title={t.title}>
@@ -162,20 +176,20 @@ export default function TaskPage() {
           >
             <div>
               <div className="flex items-start justify-between gap-2 mb-2">
-                <h2 className="font-bold text-base">{task.task_name}</h2>
+                <h2 className="font-bold text-base">{task.name}</h2>
                 <span className="rounded-full bg-pink-100 text-[#fa1fa6] dark:bg-pink-950/60 dark:text-pink-300 px-2.5 py-0.5 text-xs font-semibold">
                   {task.status}
                 </span>
               </div>
               <p className="text-sm text-slate-600 dark:text-slate-300 mb-2">
-                {task.description_task}
+                {task.description}
               </p>
               <p className="text-xs text-slate-500">
                 {t.forLabel}: {task.email} · {t.deadlineLabel}: {task.deadline}
               </p>
-              {task.progress_link && (
+              {task.progressLink && (
                 <p className="text-xs text-emerald-600 mt-1 break-all">
-                  {t.progressLabel}: {task.progress_link}
+                  {t.progressLabel}: {task.progressLink}
                 </p>
               )}
             </div>
@@ -183,7 +197,7 @@ export default function TaskPage() {
             {user?.role === 3 ? (
               <div className="flex gap-2">
                 <input
-                  value={progressLinks[task.id] ?? task.progress_link ?? ""}
+                  value={progressLinks[task.id] ?? task.progressLink ?? ""}
                   onChange={(e) =>
                     setProgressLinks({ ...progressLinks, [task.id]: e.target.value })
                   }
@@ -193,11 +207,13 @@ export default function TaskPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    submitProgressMutation.mutate({
-                      id: task.id,
-                      progress_link: progressLinks[task.id] || "",
-                      progress_note: t.progressNote,
-                    })
+                    submitProgressMutation.mutate(
+                      toSubmitTaskRequest({
+                        id: task.id,
+                        progressLink: progressLinks[task.id] || "",
+                        progressNote: t.progressNote,
+                      }),
+                    )
                   }
                   className="rounded-xl bg-[#ff66c4] text-white px-3.5 py-1.5 text-xs font-semibold"
                 >
@@ -216,7 +232,7 @@ export default function TaskPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (confirm(t.confirmDelete)) deleteMutation.mutate(task.id);
+                    if (confirm(t.confirmDelete)) deleteMutation.mutate({ id: task.id });
                   }}
                   className="rounded-xl bg-rose-50 text-rose-600 px-3 py-1.5 text-xs font-semibold"
                 >

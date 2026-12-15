@@ -154,3 +154,26 @@ pub struct FaqDoc {
     pub created_at: String,
 }
 
+
+/// Catatan reset password. OTP disimpan sebagai digest (bukan plaintext).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResetDoc {
+    pub jti: String,
+    pub email: String,
+    pub otp_digest: String,
+    pub attempts: i32,
+    pub used: bool,
+    pub expires_at: bson::DateTime,
+}
+
+/// Sesi login (refresh token). Hanya hash token yang disimpan.
+/// `family_id` mengelompokkan rotasi dari satu kali login; `session_expires_at` absolut (7 hari).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionDoc {
+    pub token_hash: String,
+    pub family_id: String,
+    pub user_id: ObjectId,
+    pub session_expires_at: bson::DateTime,
+    pub used: bool,
+    pub used_at: Option<bson::DateTime>,
+}

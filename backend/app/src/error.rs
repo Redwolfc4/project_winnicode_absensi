@@ -16,6 +16,8 @@ pub enum AppError {
     #[error("{0}")]
     Forbidden(String),
     #[error("{0}")]
+    TooManyRequests(String),
+    #[error("{0}")]
     Internal(String),
 }
 
@@ -64,6 +66,11 @@ impl IntoResponse for AppError {
                 .into_response(),
             Self::Forbidden(msg) => (
                 StatusCode::FORBIDDEN,
+                Json(json!({ "result": "error", "msg": msg })),
+            )
+                .into_response(),
+            Self::TooManyRequests(msg) => (
+                StatusCode::TOO_MANY_REQUESTS,
                 Json(json!({ "result": "error", "msg": msg })),
             )
                 .into_response(),

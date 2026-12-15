@@ -1,0 +1,47 @@
+import { z } from "zod";
+import type { AttendanceRecord } from "../models";
+
+export const AttendanceItemDtoSchema = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  nama: z.string(),
+  jobs: z.string(),
+  departement: z.string(),
+  status_hadir: z.union([z.number(), z.string()]),
+  waktu_hadir: z.string(),
+  waktu_keluar: z.string(),
+  ket_keluar: z.union([z.number(), z.string()]),
+  tanggal_hadir: z.string(),
+});
+export type AttendanceItemDto = z.infer<typeof AttendanceItemDtoSchema>;
+
+export const AttendanceListResponseDtoSchema = z.object({
+  items: z.array(AttendanceItemDtoSchema),
+});
+export type AttendanceListResponseDto = z.infer<typeof AttendanceListResponseDtoSchema>;
+
+export const fromAttendanceItemDto = (dto: AttendanceItemDto): AttendanceRecord => ({
+  id: dto.id,
+  userId: dto.user_id,
+  name: dto.nama,
+  jobTitle: dto.jobs,
+  department: dto.departement,
+  status: dto.status_hadir,
+  checkInTime: dto.waktu_hadir,
+  checkOutTime: dto.waktu_keluar,
+  checkOutNote: dto.ket_keluar,
+  date: dto.tanggal_hadir,
+});
+
+export const fromAttendanceListResponse = (
+  dto: AttendanceListResponseDto,
+): AttendanceRecord[] => dto.items.map(fromAttendanceItemDto);
+
+export const UpdateAttendanceRequestDtoSchema = z.object({
+  id: z.string(),
+  status_hadir: z.union([z.number(), z.string()]),
+});
+export type UpdateAttendanceRequestDto = z.infer<typeof UpdateAttendanceRequestDtoSchema>;
+
+export const DeleteAttendanceRequestDtoSchema = z.object({ id: z.string() });
+export type DeleteAttendanceRequestDto = z.infer<typeof DeleteAttendanceRequestDtoSchema>;

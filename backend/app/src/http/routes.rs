@@ -44,6 +44,7 @@ pub fn build_routes(state: AppState) -> Router {
         .route("/api/auth/sign-in", post(auth::sign_in))
         .route("/api/auth/sign-up", post(auth::sign_up))
         .route("/api/auth/logout", get(auth::logout).post(auth::logout))
+        .route("/api/auth/refresh", post(auth::refresh))
         .route("/api/auth/me", get(auth::me))
         .route("/api/auth/change-password", post(auth::change_password))
         .route("/api/auth/forget", post(auth::forget_password))
@@ -93,6 +94,8 @@ pub fn build_routes(state: AppState) -> Router {
         )
         // Cron
         .route("/api/cron_task", get(cron::cron_task))
+        // Backoffice (login terpisah): API docs, browser database, CRUD, export, ER
+        .merge(crate::backoffice::router())
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state)

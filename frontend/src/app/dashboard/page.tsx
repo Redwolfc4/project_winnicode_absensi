@@ -5,9 +5,17 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
-import { apiFetch, useDashboardQuery, type UserPublic } from "../../lib/api";
+import { apiFetch, useDashboardQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
-import type { MsgOptionalResponse } from "../../types/lib/api";
+import type { User } from "../../models";
+import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
+import {
+  type AbsenRequestDto,
+  type AdminAddUserRequestDto,
+  toAbsenRequest,
+  toAdminAddUserRequest,
+  toAdminEditUserRequest,
+} from "../../dto/dashboard";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -19,15 +27,15 @@ export default function DashboardPage() {
 
   const [msg, setMsg] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
-  const [editingUser, setEditingUser] = useState<UserPublic | null>(null);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
 
-  const [nama, setNama] = useState("");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [jobs, setJobs] = useState("Magang");
-  const [departement, setDepartement] = useState("IT");
-  const [mulaiKerja, setMulaiKerja] = useState("01 December 2026");
-  const [akhirKerja, setAkhirKerja] = useState("31 December 2026");
+  const [jobTitle, setJobTitle] = useState("Magang");
+  const [department, setDepartment] = useState("IT");
+  const [startDate, setStartDate] = useState("01 December 2026");
+  const [endDate, setEndDate] = useState("31 December 2026");
 
   useEffect(() => {
     if (isError) router.push("/sign-in");
@@ -37,28 +45,32 @@ export default function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
   const absenMutation = useMutation({
-    mutationFn: (payload: { user_id: string; status_hadir: string; action: "Masuk" | "Keluar" }) =>
-      apiFetch<MsgOptionalResponse>("/api/dashboard/absen", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: AbsenRequestDto) =>
+      fromApiMessage(
+        await apiFetch("/api/dashboard/absen", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg || t.success);
+      setMsg(res.message || t.success);
       void invalidateDashboard();
     },
     onError: (err: Error) => setMsg(err.message),
   });
 
   const addUserMutation = useMutation({
-    mutationFn: (payload: Record<string, string>) =>
-      apiFetch<MsgOptionalResponse>("/api/dashboard/admin/add", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: AdminAddUserRequestDto) =>
+      fromApiMessage(
+        await apiFetch("/api/dashboard/admin/add", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg || t.userAdded);
+      setMsg(res.message || t.userAdded);
       setShowAdd(false);
-      setNama("");
+      setName("");
       setEmail("");
       setPassword("");
       void invalidateDashboard();
@@ -67,20 +79,15 @@ export default function DashboardPage() {
   });
 
   const editUserMutation = useMutation({
-    mutationFn: (u: UserPublic) =>
-      apiFetch<MsgOptionalResponse>("/api/dashboard/admin/edit", {
-        method: "POST",
-        body: JSON.stringify({
-          id: u.id,
-          nama: u.nama,
-          departement: u.departement,
-          jobs: u.jobs,
-          mulai_kerja: u.mulai_kerja,
-          akhir_kerja: u.akhir_kerja,
-        }),
-      }),
+    mutationFn: async (u: User) =>
+      fromApiMessage(
+        await apiFetch("/api/dashboard/admin/edit", {
+          method: "POST",
+          body: JSON.stringify(toAdminEditUserRequest(u)),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg || t.userUpdated);
+      setMsg(res.message || t.userUpdated);
       setEditingUser(null);
       void invalidateDashboard();
     },
@@ -88,12 +95,14 @@ export default function DashboardPage() {
   });
 
   const deleteUserMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiFetch<MsgOptionalResponse>(`/api/dashboard/admin/delete/${id}`, {
-        method: "POST",
-      }),
+    mutationFn: async (id: string) =>
+      fromApiMessage(
+        await apiFetch(`/api/dashboard/admin/delete/${id}`, {
+          method: "POST",
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg || t.userDeleted);
+      setMsg(res.message || t.userDeleted);
       void invalidateDashboard();
     },
     onError: (err: Error) => setMsg(err.message),
@@ -101,15 +110,9 @@ export default function DashboardPage() {
 
   const handleAddUser = (e: FormEvent) => {
     e.preventDefault();
-    addUserMutation.mutate({
-      nama,
-      email,
-      password,
-      jobs,
-      departement,
-      mulai_kerja: mulaiKerja,
-      akhir_kerja: akhirKerja,
-    });
+    addUserMutation.mutate(
+      toAdminAddUserRequest({ name, email, password, jobTitle, department, startDate, endDate }),
+    );
   };
 
   const handleEditUser = (e: FormEvent) => {
@@ -142,10 +145,10 @@ export default function DashboardPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { label: t.stats.present, val: user.absen.hadir, color: "text-emerald-600" },
-              { label: t.stats.late, val: user.absen.telat, color: "text-amber-600" },
-              { label: t.stats.absent, val: user.absen.tidak_hadir, color: "text-rose-600" },
-              { label: t.stats.leave, val: user.absen.libur, color: "text-sky-600" },
+              { label: t.stats.present, val: user.attendance.present, color: "text-emerald-600" },
+              { label: t.stats.late, val: user.attendance.late, color: "text-amber-600" },
+              { label: t.stats.absent, val: user.attendance.absent, color: "text-rose-600" },
+              { label: t.stats.leave, val: user.attendance.leave, color: "text-sky-600" },
             ].map((s) => (
               <div
                 key={s.label}
@@ -160,33 +163,33 @@ export default function DashboardPage() {
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
             <h2 className="font-bold text-lg mb-2">{t.recordTitle}</h2>
             <p className="text-sm text-slate-500 mb-5">
-              {t.workHours}: {user.waktu_awal_kerja || "08.00"} –{" "}
-              {user.waktu_akhir_kerja || "17.00"} WIB
+              {t.workHours}: {user.workStartTime || "08.00"} –{" "}
+              {user.workEndTime || "17.00"} WIB
             </p>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                disabled={data?.today_status?.sudah_masuk || absenMutation.isPending}
+                disabled={data?.todayStatus?.hasCheckedIn || absenMutation.isPending}
                 onClick={() =>
-                  absenMutation.mutate({ user_id: user.id, status_hadir: "1", action: "Masuk" })
+                  absenMutation.mutate(toAbsenRequest({ userId: user.id, action: "Masuk" }))
                 }
                 className="rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold transition"
               >
-                {data?.today_status?.sudah_masuk ? t.alreadyCheckIn : t.checkIn}
+                {data?.todayStatus?.hasCheckedIn ? t.alreadyCheckIn : t.checkIn}
               </button>
               <button
                 type="button"
                 disabled={
-                  !data?.today_status?.sudah_masuk ||
-                  data?.today_status?.sudah_keluar ||
+                  !data?.todayStatus?.hasCheckedIn ||
+                  data?.todayStatus?.hasCheckedOut ||
                   absenMutation.isPending
                 }
                 onClick={() =>
-                  absenMutation.mutate({ user_id: user.id, status_hadir: "1", action: "Keluar" })
+                  absenMutation.mutate(toAbsenRequest({ userId: user.id, action: "Keluar" }))
                 }
                 className="rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold transition"
               >
-                {data?.today_status?.sudah_keluar ? t.alreadyCheckOut : t.checkOut}
+                {data?.todayStatus?.hasCheckedOut ? t.alreadyCheckOut : t.checkOut}
               </button>
             </div>
           </div>
@@ -221,8 +224,8 @@ export default function DashboardPage() {
             >
               <input
                 required
-                value={nama}
-                onChange={(e) => setNama(e.target.value)}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 placeholder={dict.common.name}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
@@ -243,29 +246,29 @@ export default function DashboardPage() {
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
               <select
-                value={jobs}
-                onChange={(e) => setJobs(e.target.value)}
+                value={jobTitle}
+                onChange={(e) => setJobTitle(e.target.value)}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
               >
                 <option value="Magang">Magang</option>
                 <option value="Karyawan">Karyawan</option>
               </select>
               <input
-                value={departement}
-                onChange={(e) => setDepartement(e.target.value)}
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
                 placeholder={dict.common.department}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
               <div className="flex gap-2">
                 <input
-                  value={mulaiKerja}
-                  onChange={(e) => setMulaiKerja(e.target.value)}
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
                   placeholder="01 December 2026"
                   className="w-1/2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-2 text-xs"
                 />
                 <input
-                  value={akhirKerja}
-                  onChange={(e) => setAkhirKerja(e.target.value)}
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
                   placeholder="31 December 2026"
                   className="w-1/2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-2 text-xs"
                 />
@@ -294,16 +297,16 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {(data?.karyawan_magang || []).map((u) => (
+                {(data?.interns || []).map((u) => (
                   <tr key={u.id}>
-                    <td className="px-4 py-3 font-medium">{u.nama}</td>
+                    <td className="px-4 py-3 font-medium">{u.name}</td>
                     <td className="px-4 py-3 text-slate-500">{u.email}</td>
                     <td className="px-4 py-3">
-                      {u.jobs} · {u.departement || "-"}
+                      {u.jobTitle} · {u.department || "-"}
                     </td>
-                    <td className="px-4 py-3">{u.absen.hadir}</td>
-                    <td className="px-4 py-3">{u.absen.telat}</td>
-                    <td className="px-4 py-3">{u.absen.tidak_hadir}</td>
+                    <td className="px-4 py-3">{u.attendance.present}</td>
+                    <td className="px-4 py-3">{u.attendance.late}</td>
+                    <td className="px-4 py-3">{u.attendance.absent}</td>
                     <td className="px-4 py-3 flex gap-3">
                       <button
                         type="button"
@@ -337,39 +340,39 @@ export default function DashboardPage() {
                 {t.editAccount}: {editingUser.email}
               </p>
               <input
-                value={editingUser.nama}
-                onChange={(e) => setEditingUser({ ...editingUser, nama: e.target.value })}
+                value={editingUser.name}
+                onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })}
                 placeholder={dict.common.name}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
               <input
-                value={editingUser.departement}
+                value={editingUser.department}
                 onChange={(e) =>
-                  setEditingUser({ ...editingUser, departement: e.target.value })
+                  setEditingUser({ ...editingUser, department: e.target.value })
                 }
                 placeholder={dict.common.department}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
               <select
-                value={editingUser.jobs}
-                onChange={(e) => setEditingUser({ ...editingUser, jobs: e.target.value })}
+                value={editingUser.jobTitle}
+                onChange={(e) => setEditingUser({ ...editingUser, jobTitle: e.target.value })}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
               >
                 <option value="Magang">Magang</option>
                 <option value="Karyawan">Karyawan</option>
               </select>
               <input
-                value={editingUser.mulai_kerja}
+                value={editingUser.startDate}
                 onChange={(e) =>
-                  setEditingUser({ ...editingUser, mulai_kerja: e.target.value })
+                  setEditingUser({ ...editingUser, startDate: e.target.value })
                 }
                 placeholder={t.startPlaceholder}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
               <input
-                value={editingUser.akhir_kerja}
+                value={editingUser.endDate}
                 onChange={(e) =>
-                  setEditingUser({ ...editingUser, akhir_kerja: e.target.value })
+                  setEditingUser({ ...editingUser, endDate: e.target.value })
                 }
                 placeholder={t.endPlaceholder}
                 className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"

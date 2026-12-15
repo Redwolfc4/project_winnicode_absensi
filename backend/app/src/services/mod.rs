@@ -1,6 +1,8 @@
 pub mod attendance;
 pub mod auth;
 pub mod language;
+pub mod mail;
+pub mod ratelimit;
 pub mod support;
 pub mod tasks;
 pub mod users;
@@ -13,9 +15,11 @@ use std::sync::Arc;
 use crate::{
     config::AppConfig,
     domain::repositories::{
-        AttendanceRepository, SupportRepository, TaskRepository, UserRepository,
+        AttendanceRepository, ResetRepository, SessionRepository, SupportRepository,
+        TaskRepository, UserRepository,
     },
 };
+use ratelimit::RateLimiter;
 
 #[derive(Clone)]
 pub struct AppServices {
@@ -23,6 +27,9 @@ pub struct AppServices {
     pub attendance: Arc<dyn AttendanceRepository>,
     pub tasks: Arc<dyn TaskRepository>,
     pub support: Arc<dyn SupportRepository>,
+    pub resets: Arc<dyn ResetRepository>,
+    pub sessions: Arc<dyn SessionRepository>,
+    pub limiter: Arc<RateLimiter>,
     pub config: AppConfig,
     pub http: reqwest::Client,
 }

@@ -289,6 +289,22 @@ fn paths_system_and_auth() -> Value {
                     }
                 }
             },
+            "/api/auth/refresh": {
+                "post": {
+                    "tags": ["Autentikasi"],
+                    "summary": "Tukar refresh token (cookie refresh_token) menjadi access token baru; refresh token dirotasi",
+                    "responses": {
+                        "200": {
+                            "description": "Sesi diperbarui (cookie token_key dan refresh_token diganti)",
+                            "content": { "application/json": { "example": {
+                                "result": "success",
+                                "msg": "Sesi diperbarui"
+                            }}}
+                        },
+                        "401": err_resp("Sesi berakhir, silakan login kembali", "Sesi berakhir, silakan login kembali")
+                    }
+                }
+            },
             "/api/auth/logout": {
                 "post": {
                     "tags": ["Autentikasi"],
@@ -348,9 +364,8 @@ fn paths_system_and_auth() -> Value {
                             "description": "Token OTP berhasil dibuat",
                             "content": { "application/json": { "example": {
                                 "result": "success",
-                                "msg": "OTP reset password berhasil dibuat (berlaku 15 menit)",
-                                "token": "eyJhbGciOiJIUzI1NiJ9...",
-                                "otp_preview": "482910"
+                                "msg": "Kode OTP sudah dikirim ke email Anda (berlaku 15 menit)",
+                                "token": "eyJhbGciOiJIUzI1NiJ9..."
                             }}}
                         },
                         "400": err_resp("Email/jobs tidak ditemukan", "Email atau jobs tidak ditemukan")
@@ -963,6 +978,7 @@ mod tests {
             "/api/auth/sign-up",
             "/api/auth/me",
             "/api/auth/logout",
+            "/api/auth/refresh",
             "/api/auth/change-password",
             "/api/auth/forget",
             "/api/auth/forget/otp",

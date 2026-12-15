@@ -216,6 +216,10 @@ impl MongoTaskRepo {
 
 #[async_trait]
 impl TaskRepository for MongoTaskRepo {
+    async fn find_by_id(&self, id: ObjectId) -> Result<Option<TaskDoc>, AppError> {
+        Ok(self.col().find_one(doc! { "_id": id }).await?)
+    }
+
     async fn list_by_user_or_email(
         &self,
         user_id: ObjectId,
@@ -311,3 +315,145 @@ impl SupportRepository for MongoSupportRepo {
     }
 }
 
+
+/// Penyimpanan catatan reset password (koleksi `password_resets`).
+pub struct MongoResetRepo {
+    db: Database,
+}
+
+impl MongoResetRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    fn col(&self) -> mongodb::Collection<crate::domain::models::ResetDoc> {
+        self.db.collection("password_resets")
+    }
+
+    /// Indeks unik `jti` dan TTL pada `expires_at` (dokumen kedaluwarsa dihapus otomatis).
+    pub async fn ensure_indexes(&self) -> Result<(), mongodb::error::Error> {
+        use mongodb::{options::IndexOptions, IndexModel};
+        let unique = IndexModel::builder()
+            .keys(doc! { "jti": 1 })
+            .options(IndexOptions::builder().unique(true).build())
+            .build();
+        let ttl = IndexModel::builder()
+            .keys(doc! { "expires_at": 1 })
+            .options(
+                IndexOptions::builder()
+                    .expire_after(std::time::Duration::from_secs(0))
+                    .build(),
+            )
+            .build();
+        self.col().create_index(unique).await?;
+        self.col().create_index(ttl).await?;
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::domain::repositories::ResetRepository for MongoResetRepo {
+    async fn insert(&self, doc: crate::domain::models::ResetDoc) -> Result<(), AppError> {
+        self.col().insert_one(doc).await?;
+        Ok(())
+    }
+
+    async fn find_by_jti(
+        &self,
+        jti: &str,
+    ) -> Result<Option<crate::domain::models::ResetDoc>, AppError> {
+        Ok(self.col().find_one(doc! { "jti": jti }).await?)
+    }
+
+    async fn increment_attempts(&self, jti: &str) -> Result<i32, AppError> {
+        use mongodb::options::ReturnDocument;
+        let updated = self
+            .col()
+            .find_one_and_update(doc! { "jti": jti }, doc! { "$inc": { "attempts": 1 } })
+            .return_document(ReturnDocument::After)
+            .await?;
+        Ok(updated.map(|d| d.attempts).unwrap_or(0))
+    }
+
+    async fn mark_used(&self, jti: &str) -> Result<bool, AppError> {
+        // Hanya satu pemanggil yang bisa mengubah used: false -> true.
+        let result = self
+            .col()
+            .update_one(
+                doc! { "jti": jti, "used": false },
+                doc! { "$set": { "used": true } },
+            )
+            .await?;
+        Ok(result.modified_count == 1)
+    }
+}
+
+/// Penyimpanan sesi refresh token (koleksi `sessions`).
+pub struct MongoSessionRepo {
+    db: Database,
+}
+
+impl MongoSessionRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    fn col(&self) -> mongodb::Collection<crate::domain::models::SessionDoc> {
+        self.db.collection("sessions")
+    }
+
+    /// Indeks unik hash token, indeks keluarga, dan TTL pada `session_expires_at`.
+    pub async fn ensure_indexes(&self) -> Result<(), mongodb::error::Error> {
+        use mongodb::{options::IndexOptions, IndexModel};
+        let unique = IndexModel::builder()
+            .keys(doc! { "token_hash": 1 })
+            .options(IndexOptions::builder().unique(true).build())
+            .build();
+        let family = IndexModel::builder().keys(doc! { "family_id": 1 }).build();
+        let ttl = IndexModel::builder()
+            .keys(doc! { "session_expires_at": 1 })
+            .options(
+                IndexOptions::builder()
+                    .expire_after(std::time::Duration::from_secs(0))
+                    .build(),
+            )
+            .build();
+        self.col().create_index(unique).await?;
+        self.col().create_index(family).await?;
+        self.col().create_index(ttl).await?;
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::domain::repositories::SessionRepository for MongoSessionRepo {
+    async fn insert(&self, doc: crate::domain::models::SessionDoc) -> Result<(), AppError> {
+        self.col().insert_one(doc).await?;
+        Ok(())
+    }
+
+    async fn find_by_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<crate::domain::models::SessionDoc>, AppError> {
+        Ok(self.col().find_one(doc! { "token_hash": token_hash }).await?)
+    }
+
+    async fn mark_used(&self, token_hash: &str) -> Result<bool, AppError> {
+        let result = self
+            .col()
+            .update_one(
+                doc! { "token_hash": token_hash, "used": false },
+                doc! { "$set": { "used": true, "used_at": bson::DateTime::now() } },
+            )
+            .await?;
+        Ok(result.modified_count == 1)
+    }
+
+    async fn delete_family(&self, family_id: &str) -> Result<(), AppError> {
+        self.col()
+            .delete_many(doc! { "family_id": family_id })
+            .await?;
+        Ok(())
+    }
+}

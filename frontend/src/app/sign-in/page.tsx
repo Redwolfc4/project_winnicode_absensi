@@ -8,21 +8,28 @@ import { FormEvent, useState } from "react";
 import { BRAND, JOB_ROLES, SIGNUP_JOB_ROLES } from "../../data";
 import { getDictionary } from "../../languages";
 import { apiFetch } from "../../lib/api";
-import { SignInSchema, SignUpSchema, toFieldErrors } from "../../lib/schemas";
+import { toFieldErrors } from "../../lib/validation";
 import { useLanguage } from "../../lib/useLanguage";
-import { useAppStore } from "../../store/useAppStore";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
 import PasswordChecklist from "../../components/ui/PasswordChecklist";
 import { toast } from "sonner";
 import AuthShowcase from "../../components/auth/AuthShowcase";
 import SupportChatBubble from "../../components/SupportChatBubble";
 import type { SignInTab } from "../../types/app/sign-in/page";
-import type { SignInResponse, SignUpResponse } from "../../types/lib/api";
-import type { FieldErrors, SignInPayload, SignUpPayload } from "../../types/lib/schemas";
+import {
+  ApiMessageDtoSchema,
+  SignInRequestSchema,
+  SignInResponseDtoSchema,
+  SignUpRequestSchema,
+  fromApiMessage,
+  fromSignInResponse,
+  type SignInRequestDto,
+  type SignUpRequestDto,
+} from "../../dto";
+import type { FieldErrors } from "../../types/lib/schemas";
 
 export default function SignInPage() {
   const router = useRouter();
-  const setToken = useAppStore((s) => s.setToken);
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.signIn;
@@ -47,26 +54,30 @@ export default function SignInPage() {
   const [asalSekolah, setAsalSekolah] = useState("");
 
   const signInMutation = useMutation({
-    mutationFn: (payload: SignInPayload) =>
-      apiFetch<SignInResponse>("/api/auth/sign-in", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
-    onSuccess: (res) => {
-      if (res.token) setToken(res.token);
+    mutationFn: async (payload: SignInRequestDto) =>
+      fromSignInResponse(
+        await apiFetch("/api/auth/sign-in", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, SignInResponseDtoSchema),
+      ),
+    onSuccess: () => {
+      // Sesi disimpan sebagai cookie HttpOnly oleh server; JS tidak menyimpan token.
       router.push("/dashboard");
     },
     onError: (err: Error) => toast.error(err.message),
   });
 
   const signUpMutation = useMutation({
-    mutationFn: (payload: SignUpPayload) =>
-      apiFetch<SignUpResponse>("/api/auth/sign-up", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: SignUpRequestDto) =>
+      fromApiMessage(
+        await apiFetch("/api/auth/sign-up", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      toast.success(t.signUpSuccess, { description: res.msg });
+      toast.success(t.signUpSuccess, { description: res.message });
       setFieldErrors({});
       setTab("signin");
     },
@@ -76,7 +87,7 @@ export default function SignInPage() {
   const handleSignIn = (e: FormEvent) => {
     e.preventDefault();
     setFieldErrors({});
-    const parsed = SignInSchema.safeParse({ email, password, jobs });
+    const parsed = SignInRequestSchema.safeParse({ email, password, jobs });
     if (!parsed.success) {
       setFieldErrors(toFieldErrors(parsed.error));
       return;
@@ -87,7 +98,7 @@ export default function SignInPage() {
   const handleSignUp = (e: FormEvent) => {
     e.preventDefault();
     setFieldErrors({});
-    const parsed = SignUpSchema.safeParse({
+    const parsed = SignUpRequestSchema.safeParse({
       nama,
       email,
       password,

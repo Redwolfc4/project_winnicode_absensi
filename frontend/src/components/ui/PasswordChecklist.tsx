@@ -1,4 +1,4 @@
-import { PASSWORD_RULES } from "../../lib/schemas";
+import { PASSWORD_RULES } from "../../lib/validation";
 import type {
   PasswordChecklistProps,
   RuleIconProps,

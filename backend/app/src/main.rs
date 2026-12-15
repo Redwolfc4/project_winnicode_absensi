@@ -1,3 +1,4 @@
+mod backoffice;
 mod config;
 mod data;
 mod docs;
@@ -6,32 +7,29 @@ mod error;
 mod http;
 mod repositories;
 mod services;
+mod telemetry;
 
 use config::AppConfig;
 use mongodb::{Client, Database};
 use repositories::mongo::{
-    MongoAttendanceRepo, MongoSupportRepo, MongoTaskRepo, MongoUserRepo,
+    MongoAttendanceRepo, MongoResetRepo, MongoSessionRepo, MongoSupportRepo, MongoTaskRepo,
+    MongoUserRepo,
 };
 use services::AppServices;
 use std::{net::SocketAddr, sync::Arc};
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: Database,
     pub config: AppConfig,
     pub services: AppServices,
+    pub backoffice: backoffice::Sessions,
 }
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "app=info,tower_http=info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    // Guard harus hidup sampai akhir main agar span terakhir ikut terkirim.
+    let _telemetry = telemetry::init();
 
     let cfg = AppConfig::from_env();
     let client = Client::with_uri_str(&cfg.mongodb_url)
@@ -39,11 +37,23 @@ async fn main() {
         .expect("Failed to initialize MongoDB client");
     let db = client.database(&cfg.db_name);
 
+    let resets = MongoResetRepo::new(db.clone());
+    if let Err(err) = resets.ensure_indexes().await {
+        tracing::warn!(error = %err, "gagal membuat indeks password_resets");
+    }
+    let sessions = MongoSessionRepo::new(db.clone());
+    if let Err(err) = sessions.ensure_indexes().await {
+        tracing::warn!(error = %err, "gagal membuat indeks sessions");
+    }
+
     let services = AppServices {
         users: Arc::new(MongoUserRepo::new(db.clone())),
         attendance: Arc::new(MongoAttendanceRepo::new(db.clone())),
         tasks: Arc::new(MongoTaskRepo::new(db.clone())),
         support: Arc::new(MongoSupportRepo::new(db.clone())),
+        resets: Arc::new(resets),
+        sessions: Arc::new(sessions),
+        limiter: Arc::new(services::ratelimit::RateLimiter::default()),
         config: cfg.clone(),
         http: reqwest::Client::new(),
     };
@@ -52,12 +62,14 @@ async fn main() {
         db,
         config: cfg.clone(),
         services,
+        backoffice: backoffice::Sessions::default(),
     };
 
     let app = http::routes::build_routes(state);
     let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
     tracing::info!("AbsensiKu Rust API listening on http://{addr}");
     tracing::info!("Swagger UI available at http://{addr}/apidocs");
+    tracing::info!("Backoffice available at http://{addr}/backoffice");
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");
     axum::serve(listener, app).await.expect("serve axum");
 }

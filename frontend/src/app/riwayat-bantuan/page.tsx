@@ -7,6 +7,8 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useMeQuery, useSupportTicketsQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
+import { ApiMessageDtoSchema } from "../../dto/common";
+import type { UpdateTicketStatusRequestDto } from "../../dto/support";
 
 export default function RiwayatBantuanPage() {
   const router = useRouter();
@@ -22,16 +24,16 @@ export default function RiwayatBantuanPage() {
   }, [meQuery.isError, ticketsQuery.isError, router]);
 
   const statusMutation = useMutation({
-    mutationFn: (payload: { id: string; status: "Diproses" | "Selesai" }) =>
+    mutationFn: (payload: UpdateTicketStatusRequestDto) =>
       apiFetch("/api/update-status-bantuan", {
         method: "POST",
         body: JSON.stringify(payload),
-      }),
+      }, ApiMessageDtoSchema),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["support-tickets"] }),
   });
 
-  const user = meQuery.data?.user || null;
-  const items = ticketsQuery.data?.items || [];
+  const user = meQuery.data || null;
+  const items = ticketsQuery.data || [];
 
   return (
     <AppShell user={user} title={t.title}>
@@ -44,7 +46,7 @@ export default function RiwayatBantuanPage() {
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-mono font-bold text-[#fa1fa6]">
-                  {item.no_ticket}
+                  {item.ticketNo}
                 </span>
                 <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-xs">
                   {item.status}

@@ -124,10 +124,29 @@ pub async fn delete_task(
 
 pub async fn user_submit_task(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Json(body): Json<UserSubmitTaskReq>,
 ) -> Result<impl IntoResponse, AppError> {
     let oid = parse_object_id(&body.id, "ID tugas")?;
+    let caller_id = parse_object_id(&auth.0.user_id, "User ID")?;
+    let task = state
+        .services
+        .tasks
+        .find_by_id(oid)
+        .await?
+        .ok_or_else(|| AppError::bad_request("Tugas tidak ditemukan"))?;
+    let caller_email = state
+        .services
+        .users
+        .find_by_id(caller_id)
+        .await?
+        .map(|u| u.email)
+        .unwrap_or_default();
+    let is_owner = task.user_id == Some(caller_id)
+        || (task.user_id.is_none() && !caller_email.is_empty() && task.email == caller_email);
+    if !is_owner {
+        return Err(AppError::forbidden("Anda tidak memiliki akses ke tugas ini"));
+    }
     state
         .services
         .tasks

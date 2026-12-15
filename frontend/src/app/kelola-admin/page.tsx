@@ -7,7 +7,12 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useAdminsQuery, useMeQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
-import type { MsgResponse } from "../../types/lib/api";
+import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
+import {
+  type CreateAdminRequestDto,
+  type DeleteAdminRequestDto,
+  toCreateAdminRequest,
+} from "../../dto/admins";
 
 export default function KelolaAdminPage() {
   const router = useRouter();
@@ -18,11 +23,11 @@ export default function KelolaAdminPage() {
   const dict = getDictionary(language);
   const t = dict.admins;
 
-  const [nama, setNama] = useState("");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [jobs, setJobs] = useState("Sub Admin");
-  const [departement, setDepartement] = useState("IT");
+  const [jobTitle, setJobTitle] = useState("Sub Admin");
+  const [department, setDepartment] = useState("IT");
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,14 +38,16 @@ export default function KelolaAdminPage() {
     queryClient.invalidateQueries({ queryKey: ["admins"] });
 
   const createMutation = useMutation({
-    mutationFn: (payload: Record<string, string>) =>
-      apiFetch<MsgResponse>("/api/kelola-admin/create-account", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }),
+    mutationFn: async (payload: CreateAdminRequestDto) =>
+      fromApiMessage(
+        await apiFetch("/api/kelola-admin/create-account", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg);
-      setNama("");
+      setMsg(res.message ?? null);
+      setName("");
       setEmail("");
       setPassword("");
       void invalidateAdmins();
@@ -49,23 +56,25 @@ export default function KelolaAdminPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) =>
+    mutationFn: (payload: DeleteAdminRequestDto) =>
       apiFetch("/api/kelola-admin/delete", {
         method: "POST",
-        body: JSON.stringify({ id }),
-      }),
+        body: JSON.stringify(payload),
+      }, ApiMessageDtoSchema),
     onSuccess: () => invalidateAdmins(),
   });
 
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
-    createMutation.mutate({ nama, email, password, jobs, departement });
+    createMutation.mutate(
+      toCreateAdminRequest({ name, email, password, jobTitle, department }),
+    );
   };
 
-  const admins = adminsQuery.data?.admins || [];
+  const admins = adminsQuery.data || [];
 
   return (
-    <AppShell user={meQuery.data?.user || null} title={t.title}>
+    <AppShell user={meQuery.data || null} title={t.title}>
       {msg && (
         <div role="status" className="mb-4 rounded-xl bg-pink-50 text-[#fa1fa6] px-4 py-2.5 text-sm">
           {msg}
@@ -78,8 +87,8 @@ export default function KelolaAdminPage() {
       >
         <input
           required
-          value={nama}
-          onChange={(e) => setNama(e.target.value)}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
           placeholder={dict.common.name}
           className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
         />
@@ -100,16 +109,16 @@ export default function KelolaAdminPage() {
           className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
         />
         <select
-          value={jobs}
-          onChange={(e) => setJobs(e.target.value)}
+          value={jobTitle}
+          onChange={(e) => setJobTitle(e.target.value)}
           className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
         >
           <option value="Sub Admin">Sub Admin</option>
           <option value="Admin">Admin</option>
         </select>
         <input
-          value={departement}
-          onChange={(e) => setDepartement(e.target.value)}
+          value={department}
+          onChange={(e) => setDepartment(e.target.value)}
           placeholder={dict.common.department}
           className="rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
         />
@@ -136,15 +145,15 @@ export default function KelolaAdminPage() {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {admins.map((a) => (
               <tr key={a.id}>
-                <td className="px-4 py-3 font-medium">{a.nama}</td>
+                <td className="px-4 py-3 font-medium">{a.name}</td>
                 <td className="px-4 py-3">{a.email}</td>
-                <td className="px-4 py-3">{a.jobs}</td>
-                <td className="px-4 py-3">{a.departement || "-"}</td>
+                <td className="px-4 py-3">{a.jobTitle}</td>
+                <td className="px-4 py-3">{a.department || "-"}</td>
                 <td className="px-4 py-3">
                   <button
                     type="button"
                     onClick={() => {
-                      if (confirm(t.confirmDelete)) deleteMutation.mutate(a.id);
+                      if (confirm(t.confirmDelete)) deleteMutation.mutate({ id: a.id });
                     }}
                     className="text-xs text-rose-600 hover:underline"
                   >

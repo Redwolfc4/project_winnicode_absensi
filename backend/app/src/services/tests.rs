@@ -12,32 +12,48 @@ struct MockUserRepo;
 struct MockAttendanceRepo;
 struct MockTaskRepo;
 struct MockSupportRepo;
+struct MockResetRepo;
+
+fn admin_id() -> ObjectId {
+    ObjectId::parse_str("5f8c0c8b3b9b5c002f3e93e5").expect("valid test id")
+}
+
+fn admin_doc() -> UserDoc {
+    UserDoc {
+        id: Some(admin_id()),
+        nama: "admin".into(),
+        email: "admin@gmail.com".into(),
+        password: hash_password("admin123"),
+        departement: "Superuser".into(),
+        jobs: "Admin".into(),
+        role: 1,
+        photo_profile: String::new(),
+        nik: String::new(),
+        no_hp: String::new(),
+        alamat: String::new(),
+        asal_sekolah: String::new(),
+        mulai_kerja: String::new(),
+        akhir_kerja: String::new(),
+        waktu_awal_kerja: String::new(),
+        waktu_akhir_kerja: String::new(),
+        absen: AbsenCounts::default(),
+    }
+}
+
+fn test_config() -> AppConfig {
+    std::env::set_var("SECRET_KEY", "test-secret-for-unit-tests-32-chars");
+    AppConfig::from_env()
+}
 
 #[async_trait]
 impl UserRepository for MockUserRepo {
-    async fn find_by_id(&self, _: ObjectId) -> Result<Option<UserDoc>, AppError> { Ok(None) }
+    async fn find_by_id(&self, id: ObjectId) -> Result<Option<UserDoc>, AppError> {
+        Ok((id == admin_id()).then(admin_doc))
+    }
     async fn find_by_email(&self, _: &str) -> Result<Option<UserDoc>, AppError> { Ok(None) }
     async fn find_by_email_and_jobs(&self, email: &str, jobs: &str) -> Result<Option<UserDoc>, AppError> {
         if email == "admin@gmail.com" && jobs == "Admin" {
-            return Ok(Some(UserDoc {
-                id: Some(ObjectId::new()),
-                nama: "admin".into(),
-                email: "admin@gmail.com".into(),
-                password: hash_password("admin123"),
-                departement: "Superuser".into(),
-                jobs: "Admin".into(),
-                role: 1,
-                photo_profile: String::new(),
-                nik: String::new(),
-                no_hp: String::new(),
-                alamat: String::new(),
-                asal_sekolah: String::new(),
-                mulai_kerja: String::new(),
-                akhir_kerja: String::new(),
-                waktu_awal_kerja: String::new(),
-                waktu_akhir_kerja: String::new(),
-                absen: AbsenCounts::default(),
-            }));
+            return Ok(Some(admin_doc()));
         }
         Ok(None)
     }
@@ -66,6 +82,7 @@ impl AttendanceRepository for MockAttendanceRepo {
 
 #[async_trait]
 impl TaskRepository for MockTaskRepo {
+    async fn find_by_id(&self, _: ObjectId) -> Result<Option<TaskDoc>, AppError> { Ok(None) }
     async fn list_by_user_or_email(&self, _: ObjectId, _: &str) -> Result<Vec<TaskDoc>, AppError> { Ok(vec![]) }
     async fn list_all(&self) -> Result<Vec<TaskDoc>, AppError> { Ok(vec![]) }
     async fn insert(&self, _: TaskDoc) -> Result<(), AppError> { Ok(()) }
@@ -89,7 +106,10 @@ async fn service_sign_in_works_with_mock_repository() {
         attendance: Arc::new(MockAttendanceRepo),
         tasks: Arc::new(MockTaskRepo),
         support: Arc::new(MockSupportRepo),
-        config: AppConfig::from_env(),
+        resets: Arc::new(MockResetRepo),
+        sessions: Arc::new(MockSessionRepo),
+        limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        config: test_config(),
         http: reqwest::Client::new(),
     };
     let out = svc.sign_in("admin@gmail.com", "admin123", "Admin").await.unwrap();
@@ -97,7 +117,10 @@ async fn service_sign_in_works_with_mock_repository() {
     assert!(!out.uuid_token.is_empty());
 
     let err = svc.sign_in("admin@gmail.com", "wrong", "Admin").await.err().unwrap();
-    assert!(matches!(err, AppError::Unauthorized(_)));
+    assert!(matches!(err, AppError::Unauthorized(ref m) if m == "Email atau password salah"));
+
+    let err = svc.sign_in("tidakada@mail.com", "wrong", "Admin").await.err().unwrap();
+    assert!(matches!(err, AppError::Unauthorized(ref m) if m == "Email atau password salah"));
 }
 
 #[test]
@@ -161,7 +184,10 @@ async fn sign_in_accepts_localized_job_values() {
         attendance: Arc::new(MockAttendanceRepo),
         tasks: Arc::new(MockTaskRepo),
         support: Arc::new(MockSupportRepo),
-        config: AppConfig::from_env(),
+        resets: Arc::new(MockResetRepo),
+        sessions: Arc::new(MockSessionRepo),
+        limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        config: test_config(),
         http: reqwest::Client::new(),
     };
 
@@ -181,7 +207,10 @@ async fn change_and_reset_password_enforce_policy() {
         attendance: Arc::new(MockAttendanceRepo),
         tasks: Arc::new(MockTaskRepo),
         support: Arc::new(MockSupportRepo),
-        config: AppConfig::from_env(),
+        resets: Arc::new(MockResetRepo),
+        sessions: Arc::new(MockSessionRepo),
+        limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        config: test_config(),
         http: reqwest::Client::new(),
     };
 
@@ -211,4 +240,112 @@ async fn change_and_reset_password_enforce_policy() {
         .await
         .unwrap_err();
     assert!(matches!(err, AppError::Unauthorized(_)));
+}
+
+#[async_trait]
+impl crate::domain::repositories::ResetRepository for MockResetRepo {
+    async fn insert(&self, _: crate::domain::models::ResetDoc) -> Result<(), AppError> { Ok(()) }
+    async fn find_by_jti(&self, _: &str) -> Result<Option<crate::domain::models::ResetDoc>, AppError> { Ok(None) }
+    async fn increment_attempts(&self, _: &str) -> Result<i32, AppError> { Ok(0) }
+    async fn mark_used(&self, _: &str) -> Result<bool, AppError> { Ok(false) }
+}
+
+struct MockSessionRepo;
+
+#[async_trait]
+impl crate::domain::repositories::SessionRepository for MockSessionRepo {
+    async fn insert(&self, _: crate::domain::models::SessionDoc) -> Result<(), AppError> { Ok(()) }
+    async fn find_by_hash(&self, _: &str) -> Result<Option<crate::domain::models::SessionDoc>, AppError> { Ok(None) }
+    async fn mark_used(&self, _: &str) -> Result<bool, AppError> { Ok(false) }
+    async fn delete_family(&self, _: &str) -> Result<(), AppError> { Ok(()) }
+}
+
+/// Penyimpanan sesi in-memory untuk menguji rotasi refresh token.
+#[derive(Default)]
+struct MemSessions(std::sync::Mutex<Vec<crate::domain::models::SessionDoc>>);
+
+#[async_trait]
+impl crate::domain::repositories::SessionRepository for MemSessions {
+    async fn insert(&self, doc: crate::domain::models::SessionDoc) -> Result<(), AppError> {
+        self.0.lock().unwrap().push(doc);
+        Ok(())
+    }
+    async fn find_by_hash(&self, hash: &str) -> Result<Option<crate::domain::models::SessionDoc>, AppError> {
+        Ok(self.0.lock().unwrap().iter().find(|d| d.token_hash == hash).cloned())
+    }
+    async fn mark_used(&self, hash: &str) -> Result<bool, AppError> {
+        let mut docs = self.0.lock().unwrap();
+        match docs.iter_mut().find(|d| d.token_hash == hash && !d.used) {
+            Some(d) => {
+                d.used = true;
+                d.used_at = Some(bson::DateTime::now());
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+    async fn delete_family(&self, family: &str) -> Result<(), AppError> {
+        self.0.lock().unwrap().retain(|d| d.family_id != family);
+        Ok(())
+    }
+}
+
+fn session_service(sessions: Arc<MemSessions>) -> AppServices {
+    AppServices {
+        users: Arc::new(MockUserRepo),
+        attendance: Arc::new(MockAttendanceRepo),
+        tasks: Arc::new(MockTaskRepo),
+        support: Arc::new(MockSupportRepo),
+        resets: Arc::new(MockResetRepo),
+        sessions,
+        limiter: Arc::new(crate::services::ratelimit::RateLimiter::default()),
+        config: test_config(),
+        http: reqwest::Client::new(),
+    }
+}
+
+#[tokio::test]
+async fn refresh_rotates_and_reuse_after_grace_revokes_family() {
+    let store = Arc::new(MemSessions::default());
+    let svc = session_service(store.clone());
+    let first = svc.sign_in("admin@gmail.com", "admin123", "Admin").await.unwrap().refresh_raw;
+
+    let r1 = svc.refresh_session(&first).await.unwrap();
+    assert_ne!(r1.refresh_raw, first, "refresh token harus dirotasi");
+    assert!(!r1.uuid_token.is_empty());
+
+    // Pemakaian ulang segera (masa tenggang) ditolak, tapi sesi TIDAK dicabut.
+    assert!(svc.refresh_session(&first).await.is_err());
+    let r2 = svc.refresh_session(&r1.refresh_raw).await.unwrap();
+
+    // Setelah masa tenggang, token lama dianggap dicuri: seluruh keluarga dicabut.
+    {
+        let mut docs = store.0.lock().unwrap();
+        let hash = absensi_core::sha256_hex(&first);
+        for d in docs.iter_mut().filter(|d| d.token_hash == hash) {
+            d.used_at = Some(bson::DateTime::from_chrono(chrono::Utc::now() - chrono::Duration::hours(1)));
+        }
+    }
+    assert!(svc.refresh_session(&first).await.is_err());
+    assert!(svc.refresh_session(&r2.refresh_raw).await.is_err(), "keluarga sesi harus ikut dicabut");
+}
+
+#[tokio::test]
+async fn logout_revokes_session_and_expired_session_is_rejected() {
+    let store = Arc::new(MemSessions::default());
+    let svc = session_service(store.clone());
+    let raw = svc.sign_in("admin@gmail.com", "admin123", "Admin").await.unwrap().refresh_raw;
+
+    svc.revoke_session(&raw).await.unwrap();
+    assert!(svc.refresh_session(&raw).await.is_err());
+
+    let raw2 = svc.sign_in("admin@gmail.com", "admin123", "Admin").await.unwrap().refresh_raw;
+    {
+        let mut docs = store.0.lock().unwrap();
+        let hash = absensi_core::sha256_hex(&raw2);
+        for d in docs.iter_mut().filter(|d| d.token_hash == hash) {
+            d.session_expires_at = bson::DateTime::from_chrono(chrono::Utc::now() - chrono::Duration::minutes(1));
+        }
+    }
+    assert!(svc.refresh_session(&raw2).await.is_err(), "sesi 7 hari yang sudah lewat harus ditolak");
 }

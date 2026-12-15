@@ -17,7 +17,6 @@ export * from "./components/ui/FormField";
 export * from "./components/ui/PasswordChecklist";
 export * from "./data/app/riwayat-kehadiran";
 export * from "./data/components/app-shell";
-export * from "./lib/api";
 export * from "./lib/schemas";
 export * from "./languages";
 export * from "./store/useAppStore";

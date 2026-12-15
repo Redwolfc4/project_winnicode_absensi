@@ -88,7 +88,11 @@ pub async fn post_absen(
     AuthUser(claims): AuthUser,
     Json(body): Json<AbsenReq>,
 ) -> Result<impl IntoResponse, AppError> {
-    let target_id_str = body.user_id.unwrap_or(claims.user_id);
+    // Only admins may record attendance for someone else; everyone else is pinned to their own id.
+    let target_id_str = match body.user_id {
+        Some(id) if claims.role == 1 || claims.role == 2 => id,
+        _ => claims.user_id.clone(),
+    };
     let oid = parse_object_id(&target_id_str, "user_id")?;
     let payload = state
         .services

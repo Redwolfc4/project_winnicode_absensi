@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import type { UserPublic } from "../../lib/schemas";
+import type { User } from "../../models";
 
 export interface AppShellProps {
   children: ReactNode;
-  user: UserPublic | null;
+  user: User | null;
   title: string;
 }

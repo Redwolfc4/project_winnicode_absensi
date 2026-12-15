@@ -9,17 +9,14 @@ export type { AppStore } from "../types/store/useAppStore";
 export const useAppStore = create<AppStore>()(
   persist(
     (set, get) => ({
-      token: null,
       theme: "light",
       language: "id",
-      setToken: (token) => set({ token }),
       setLanguage: (language) => {
         if (typeof document !== "undefined") {
           document.documentElement.lang = language;
         }
         set({ language });
       },
-      clearAuth: () => set({ token: null }),
       toggleTheme: () => {
         const next = get().theme === "dark" ? "light" : "dark";
         if (typeof document !== "undefined") {
@@ -28,6 +25,15 @@ export const useAppStore = create<AppStore>()(
         set({ theme: next });
       },
     }),
-    { name: "absensiku-storage" }
+    {
+      name: "absensiku-storage",
+      // v1: token sesi dihapus dari localStorage. Buang nilai lama saat hidrasi.
+      version: 1,
+      migrate: (persisted) => {
+        const { token: _legacyToken, ...rest } = (persisted ?? {}) as Record<string, unknown>;
+        void _legacyToken;
+        return rest as never;
+      },
+    }
   )
 );

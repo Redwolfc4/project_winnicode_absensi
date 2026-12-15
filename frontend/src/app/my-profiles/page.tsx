@@ -7,13 +7,16 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useProfileQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
-import { useAppStore } from "../../store/useAppStore";
-import type { MsgResponse } from "../../types/lib/api";
+import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
+import {
+  fromUploadPhotoResponse,
+  toUpdateProfileRequest,
+  UploadPhotoResponseDtoSchema,
+} from "../../dto/profile";
 
 export default function MyProfilesPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const token = useAppStore((s) => s.token);
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.profile;
@@ -31,51 +34,51 @@ export default function MyProfilesPage() {
     if (isError) router.push("/sign-in");
   }, [isError, router]);
 
-  const user = data?.user || null;
-  const valNama = nama ?? user?.nama ?? "";
-  const valNoHp = noHp ?? user?.no_hp ?? "";
-  const valAlamat = alamat ?? user?.alamat ?? "";
-  const valAsal = asalSekolah ?? user?.asal_sekolah ?? "";
+  const user = data || null;
+  const valNama = nama ?? user?.name ?? "";
+  const valNoHp = noHp ?? user?.phone ?? "";
+  const valAlamat = alamat ?? user?.address ?? "";
+  const valAsal = asalSekolah ?? user?.school ?? "";
   const valNik = nik ?? user?.nik ?? "";
-  const valPhoto = photo ?? user?.photo_profile ?? "";
+  const valPhoto = photo ?? user?.photoUrl ?? "";
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("image", file);
-      const res = await fetch("/api/profiles/upload", {
+      const json = await apiFetch("/api/profiles/upload", {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         body: formData,
-        credentials: "include",
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.msg || dict.common.uploadFailed);
-      return json as { url: string; msg: string };
+      return fromUploadPhotoResponse(UploadPhotoResponseDtoSchema.parse(json));
     },
     onSuccess: (res) => {
       setPhoto(res.url);
-      setMsg(res.msg);
+      setMsg(res.message);
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
     onError: (err: Error) => setMsg(err.message),
   });
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<MsgResponse>("/api/profiles", {
-        method: "POST",
-        body: JSON.stringify({
-          nama: valNama,
-          no_hp: valNoHp,
-          alamat: valAlamat,
-          asal_sekolah: valAsal,
-          nik: valNik,
-          photo_profile: valPhoto,
-        }),
-      }),
+    mutationFn: async () =>
+      fromApiMessage(
+        await apiFetch("/api/profiles", {
+          method: "POST",
+          body: JSON.stringify(
+            toUpdateProfileRequest({
+              name: valNama,
+              phone: valNoHp,
+              address: valAlamat,
+              school: valAsal,
+              nik: valNik,
+              photoUrl: valPhoto,
+            }),
+          ),
+        }, ApiMessageDtoSchema),
+      ),
     onSuccess: (res) => {
-      setMsg(res.msg);
+      setMsg(res.message ?? null);
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
     onError: (err: Error) => setMsg(err.message),

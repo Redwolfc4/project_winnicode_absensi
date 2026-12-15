@@ -5,13 +5,20 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { getDictionary } from "../../../languages";
 import { apiFetch } from "../../../lib/api";
-import { ForgetRequestSchema, ResetPasswordSchema, toFieldErrors } from "../../../lib/schemas";
+import { toFieldErrors } from "../../../lib/validation";
 import { useLanguage } from "../../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../../components/ui/FormField";
 import PasswordChecklist from "../../../components/ui/PasswordChecklist";
 import { toast } from "sonner";
 import type { ForgetStep } from "../../../types/app/sign-in/forget/page";
-import type { ForgetResponse, OtpResponse } from "../../../types/lib/api";
+import {
+  ApiMessageDtoSchema,
+  ForgetRequestSchema,
+  ForgetResponseDtoSchema,
+  ResetPasswordRequestSchema,
+  fromApiMessage,
+  fromForgetResponse,
+} from "../../../dto";
 import type { FieldErrors } from "../../../types/lib/schemas";
 
 export default function ForgetPasswordPage() {
@@ -43,17 +50,17 @@ export default function ForgetPasswordPage() {
       return;
     }
     try {
-      const res = await apiFetch<ForgetResponse>(
+      const dto = await apiFetch(
         "/api/auth/forget",
         {
           method: "POST",
           body: JSON.stringify(parsed.data),
-        }
+        },
+        ForgetResponseDtoSchema,
       );
-      setToken(res.token);
-      toast.success(res.msg, {
-        description: res.otp_preview ? `${t.otpDev}: ${res.otp_preview}` : undefined,
-      });
+      const res = fromForgetResponse(dto);
+      setToken(res.resetToken);
+      toast.success(res.message);
       setStep(2);
     } catch (e) {
       toast.error((e as Error).message);
@@ -63,17 +70,19 @@ export default function ForgetPasswordPage() {
   const handleReset = async (e: FormEvent) => {
     e.preventDefault();
     setFieldErrors({});
-    const parsed = ResetPasswordSchema.safeParse({ otp, password_baru: passwordBaru });
+    const parsed = ResetPasswordRequestSchema.safeParse({ otp, password_baru: passwordBaru });
     if (!parsed.success) {
       setFieldErrors(toFieldErrors(parsed.error));
       return;
     }
     try {
-      const res = await apiFetch<OtpResponse>("/api/auth/forget/otp", {
-        method: "POST",
-        body: JSON.stringify({ token, ...parsed.data }),
-      });
-      toast.success(res.msg);
+      const res = fromApiMessage(
+        await apiFetch("/api/auth/forget/otp", {
+          method: "POST",
+          body: JSON.stringify({ token, ...parsed.data }),
+        }, ApiMessageDtoSchema),
+      );
+      toast.success(res.message ?? "");
       setTimeout(() => router.push("/sign-in"), 1200);
     } catch (e) {
       toast.error((e as Error).message);
