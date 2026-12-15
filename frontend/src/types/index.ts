@@ -1,5 +1,6 @@
 export * from "./app/sign-in/forget/page";
 export * from "./app/sign-in/page";
+export * from "./components/AccessibilityWidget";
 export * from "./components/AppShell";
 export * from "./components/QueryProvider";
 export * from "./components/ResponseAlert";
@@ -11,6 +12,7 @@ export * from "./components/landing/LandingFooter";
 export * from "./components/landing/LandingHero";
 export * from "./components/landing/LandingSections";
 export * from "./components/landing/LanguageSelect";
+export * from "./components/ui/BaseModal";
 export * from "./components/ui/FormField";
 export * from "./components/ui/PasswordChecklist";
 export * from "./data/app/riwayat-kehadiran";

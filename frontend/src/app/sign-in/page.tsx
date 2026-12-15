@@ -261,19 +261,21 @@ export default function SignInPage() {
                   ))}
                 </select>
               </FormField>
-              <FormField label={dict.common.department} htmlFor="signup-departement">
+              <FormField label={dict.common.department} htmlFor="signup-departement" required error={fieldErrors.departement}>
                 <input
                   id="signup-departement"
                   type="text"
+                  aria-invalid={!!fieldErrors.departement}
+                  aria-describedby={fieldErrors.departement ? "signup-departement-helper" : undefined}
                   value={departement}
-                  onChange={(e) => setDepartement(e.target.value)}
+                  onChange={(e) => { setDepartement(e.target.value); clearFieldError("departement"); }}
                   placeholder={t.departmentPlaceholder}
-                  className={fieldInputClass()}
+                  className={fieldInputClass(!!fieldErrors.departement)}
                 />
               </FormField>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <FormField label={t.nikLabel} htmlFor="signup-nik" error={fieldErrors.nik}>
+              <FormField label={t.nikLabel} htmlFor="signup-nik" required error={fieldErrors.nik}>
                 <input
                   id="signup-nik"
                   type="text"
@@ -286,7 +288,7 @@ export default function SignInPage() {
                   className={fieldInputClass(!!fieldErrors.nik)}
                 />
               </FormField>
-              <FormField label={t.phoneLabel} htmlFor="signup-nohp" error={fieldErrors.no_hp}>
+              <FormField label={t.phoneLabel} htmlFor="signup-nohp" required error={fieldErrors.no_hp}>
                 <input
                   id="signup-nohp"
                   type="tel"
@@ -299,14 +301,16 @@ export default function SignInPage() {
                 />
               </FormField>
             </div>
-            <FormField label={t.schoolLabel} htmlFor="signup-asal">
+            <FormField label={t.schoolLabel} htmlFor="signup-asal" required error={fieldErrors.asal_sekolah}>
               <input
                 id="signup-asal"
                 type="text"
+                aria-invalid={!!fieldErrors.asal_sekolah}
+                aria-describedby={fieldErrors.asal_sekolah ? "signup-asal-helper" : undefined}
                 value={asalSekolah}
-                onChange={(e) => setAsalSekolah(e.target.value)}
+                onChange={(e) => { setAsalSekolah(e.target.value); clearFieldError("asal_sekolah"); }}
                 placeholder={t.schoolPlaceholder}
-                className={fieldInputClass()}
+                className={fieldInputClass(!!fieldErrors.asal_sekolah)}
               />
             </FormField>
             <button

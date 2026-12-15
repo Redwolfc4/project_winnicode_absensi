@@ -126,19 +126,21 @@ export const SignUpSchema = z.object({
   email: z.string().trim().email("Format email tidak valid"),
   password: strongPasswordSchema,
   jobs: z.enum(["Karyawan", "Magang"]),
-  departement: z.string().optional(),
+  departement: z.string().trim().min(1, "Departemen wajib diisi"),
   nik: z
     .string()
-    .optional()
-    .refine((v) => !v || /^\d{16}$/.test(v), "NIK harus 16 digit angka"),
+    .trim()
+    .min(1, "NIK wajib diisi")
+    .regex(/^\d{16}$/, "NIK harus 16 digit angka"),
   no_hp: z
     .string()
-    .optional()
+    .trim()
+    .min(1, "Nomor HP wajib diisi")
     .refine(
-      (v) => !v || /^(\+62|62|0)8\d{7,12}$/.test(v.replace(/[\s-]/g, "")),
+      (v) => /^(\+62|62|0)8\d{7,12}$/.test(v.replace(/[\s-]/g, "")),
       "Format nomor HP tidak valid",
     ),
-  asal_sekolah: z.string().optional(),
+  asal_sekolah: z.string().trim().min(1, "Asal sekolah / universitas wajib diisi"),
 });
 
 export const ForgetRequestSchema = z.object({

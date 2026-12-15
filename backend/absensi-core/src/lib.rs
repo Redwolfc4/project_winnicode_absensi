@@ -20,6 +20,8 @@ pub enum CoreError {
     InvalidDateTime(String),
     #[error("{0}")]
     InvalidPassword(String),
+    #[error("{0}")]
+    InvalidProfile(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -249,6 +251,43 @@ pub fn pick_delta(diff_minutes: i64) -> Option<i64> {
     bp_ke.filter(|&v| v != 0)
 }
 
+/// Wajib diisi saat daftar: departemen, NIK, nomor HP, dan asal sekolah/universitas.
+/// Aturan format harus sama dengan skema zod di frontend (`SignUpSchema`).
+pub fn validate_signup_profile(
+    departement: &str,
+    nik: &str,
+    no_hp: &str,
+    asal_sekolah: &str,
+) -> Result<(), CoreError> {
+    let invalid = |msg: &str| Err(CoreError::InvalidProfile(msg.to_string()));
+    if departement.trim().is_empty() {
+        return invalid("Departemen wajib diisi");
+    }
+    let nik = nik.trim();
+    if nik.is_empty() {
+        return invalid("NIK wajib diisi");
+    }
+    static NIK_RE: OnceLock<Regex> = OnceLock::new();
+    let nik_re = NIK_RE.get_or_init(|| Regex::new(r"^\d{16}$").expect("valid regex"));
+    if !nik_re.is_match(nik) {
+        return invalid("NIK harus 16 digit angka");
+    }
+    let no_hp = no_hp.trim();
+    if no_hp.is_empty() {
+        return invalid("Nomor HP wajib diisi");
+    }
+    static HP_RE: OnceLock<Regex> = OnceLock::new();
+    let hp_re = HP_RE.get_or_init(|| Regex::new(r"^(\+62|62|0)8\d{7,12}$").expect("valid regex"));
+    let normalized: String = no_hp.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+    if !hp_re.is_match(&normalized) {
+        return invalid("Format nomor HP tidak valid");
+    }
+    if asal_sekolah.trim().is_empty() {
+        return invalid("Asal sekolah / universitas wajib diisi");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,6 +349,18 @@ mod tests {
         assert_eq!(pick_delta(12), Some(15));
         assert_eq!(pick_delta(-18), Some(-15));
         assert_eq!(pick_delta(-25), None);
+    }
+
+    #[test]
+    fn signup_profile_requires_all_fields() {
+        assert!(validate_signup_profile("IT", "3201012345678901", "081234567890", "UI").is_ok());
+        assert!(validate_signup_profile("IT", "3201012345678901", "+62 812-3456-7890", "UI").is_ok());
+        assert!(validate_signup_profile("", "3201012345678901", "081234567890", "UI").is_err());
+        assert!(validate_signup_profile("IT", "", "081234567890", "UI").is_err());
+        assert!(validate_signup_profile("IT", "320101234567890", "081234567890", "UI").is_err());
+        assert!(validate_signup_profile("IT", "3201012345678901", "", "UI").is_err());
+        assert!(validate_signup_profile("IT", "3201012345678901", "12345", "UI").is_err());
+        assert!(validate_signup_profile("IT", "3201012345678901", "081234567890", "  ").is_err());
     }
 
     #[test]

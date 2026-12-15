@@ -6,10 +6,7 @@ import { useLanguage } from "../lib/useLanguage";
 import { notifyMotionChange } from "../lib/motion";
 import BaseModal from "./ui/BaseModal";
 import { useFloatingDrag } from "./useFloatingDrag";
-
-type ThemePref = "system" | "light" | "dark";
-type SizePref = "normal" | "large" | "xlarge";
-type Prefs = { theme: ThemePref; size: SizePref; motion: boolean };
+import type { Prefs, SizePref, ThemePref } from "../types/components/AccessibilityWidget";
 
 export const A11Y_STORAGE_KEY = "absensiku-a11y";
 const DEFAULT_PREFS: Prefs = { theme: "system", size: "normal", motion: false };

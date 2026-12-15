@@ -1,4 +1,4 @@
-use absensi_core::{hash_password, validate_password_policy};
+use absensi_core::{hash_password, validate_password_policy, validate_signup_profile};
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;
@@ -114,6 +114,8 @@ pub async fn sign_up(
     // Policy is checked on the plaintext before it is hashed for storage.
     validate_password_policy(&body.password)
         .map_err(|e| AppError::bad_request(e.to_string()))?;
+    validate_signup_profile(&body.departement, &body.nik, &body.no_hp, &body.asal_sekolah)
+        .map_err(|e| AppError::bad_request(e.to_string()))?;
     let inserted_id = state
         .services
         .sign_up(UserDoc {
@@ -125,10 +127,10 @@ pub async fn sign_up(
             jobs: body.jobs.trim().to_string(),
             role: 3,
             photo_profile: DEFAULT_AVATAR_URL.to_string(),
-            nik: body.nik,
-            no_hp: body.no_hp,
+            nik: body.nik.trim().to_string(),
+            no_hp: body.no_hp.trim().to_string(),
             alamat: body.alamat,
-            asal_sekolah: body.asal_sekolah,
+            asal_sekolah: body.asal_sekolah.trim().to_string(),
             mulai_kerja: body.mulai_kerja,
             akhir_kerja: body.akhir_kerja,
             waktu_awal_kerja: body.waktu_awal_kerja,
