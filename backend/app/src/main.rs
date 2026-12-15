@@ -16,6 +16,7 @@ use repositories::mongo::{
     MongoAttendanceRepo, MongoResetRepo, MongoSessionRepo, MongoSupportRepo, MongoTaskRepo,
     MongoUserRepo,
 };
+use repositories::rbac::RbacRepo;
 use services::AppServices;
 use std::{net::SocketAddr, sync::Arc};
 
@@ -25,14 +26,15 @@ pub struct AppState {
     pub config: AppConfig,
     pub services: AppServices,
     pub backoffice: backoffice::Sessions,
+    pub rbac: RbacRepo,
 }
 
 #[tokio::main]
 async fn main() {
-    // Guard harus hidup sampai akhir main agar span terakhir ikut terkirim.
-    let _telemetry = telemetry::init();
-
     let cfg = AppConfig::from_env();
+    error::init_app_env(cfg.app_env);
+    // Guard harus hidup sampai akhir main agar span terakhir ikut terkirim.
+    let _telemetry = telemetry::init(cfg.app_env);
     let client = Client::with_uri_str(&cfg.mongodb_url)
         .await
         .expect("Failed to initialize MongoDB client");
@@ -54,6 +56,15 @@ async fn main() {
         tracing::warn!(error = %err, "gagal membuat indeks unik absen_magang (user_id, tanggal_hadir)");
     }
 
+    // RBAC: indeks, lalu seeder idempotent (katalog, role default, backfill user lama).
+    let rbac = RbacRepo::new(db.clone());
+    if let Err(err) = rbac.ensure_indexes().await {
+        tracing::warn!(error = %err, "gagal membuat indeks RBAC");
+    }
+    if let Err(err) = services::rbac::seed_defaults(&rbac).await {
+        tracing::error!(error = %err, "gagal menjalankan seeder RBAC");
+    }
+
     let services = AppServices {
         users: Arc::new(MongoUserRepo::new(db.clone())),
         attendance: Arc::new(MongoAttendanceRepo::new(db.clone())),
@@ -61,7 +72,7 @@ async fn main() {
         support: Arc::new(MongoSupportRepo::new(db.clone())),
         resets: Arc::new(resets),
         sessions: Arc::new(sessions),
-        limiter: Arc::new(services::ratelimit::RateLimiter::default()),
+        limiter: Arc::new(services::ratelimit::RateLimiter::for_env(&cfg.app_env)),
         storage: Arc::new(services::storage::Storage::from_config(&cfg)),
         config: cfg.clone(),
         http: reqwest::Client::new(),
@@ -72,11 +83,16 @@ async fn main() {
         config: cfg.clone(),
         services,
         backoffice: backoffice::Sessions::default(),
+        rbac,
     };
 
     let app = http::routes::build_routes(state);
     let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
-    tracing::info!("AbsensiKu Rust API listening on http://{addr}");
+    tracing::info!(
+        env = %cfg.app_env.as_str(),
+        "AbsensiKu Rust API listening on http://{addr} (APP_ENV={})",
+        cfg.app_env.as_str()
+    );
     tracing::info!("Swagger UI available at http://{addr}/apidocs");
     tracing::info!("Backoffice available at http://{addr}/backoffice");
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind port");

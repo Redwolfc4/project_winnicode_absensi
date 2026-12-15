@@ -8,7 +8,7 @@ use crate::{
     domain::models::{AbsenCounts, UserDoc},
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
-    services::language::canonical_job,
+    services::{language::canonical_job, rbac as svc},
     AppState,
 };
 
@@ -58,28 +58,29 @@ pub async fn create_admin(
         .map_err(|e| AppError::bad_request(e.to_string()))?;
     let jobs = canonical_job(&body.jobs).to_string();
     let role = if jobs == "Admin" { 1 } else { 2 };
-    state
-        .services
-        .create_admin(UserDoc {
-            id: None,
-            nama: body.nama.trim().to_string(),
-            email: body.email.trim().to_lowercase(),
-            password: hash_password(&body.password),
-            departement: body.departement.trim().to_string(),
-            jobs,
-            role,
-            photo_profile: DEFAULT_AVATAR_URL.to_string(),
-            nik: String::new(),
-            no_hp: String::new(),
-            alamat: String::new(),
-            asal_sekolah: String::new(),
-            mulai_kerja: String::new(),
-            akhir_kerja: String::new(),
-            waktu_awal_kerja: String::new(),
-            waktu_akhir_kerja: String::new(),
-            absen: AbsenCounts::default(),
-        })
-        .await?;
+    let mut new_user = UserDoc {
+        id: None,
+        nama: body.nama.trim().to_string(),
+        email: body.email.trim().to_lowercase(),
+        password: hash_password(&body.password),
+        departement: body.departement.trim().to_string(),
+        jobs,
+        role,
+        photo_profile: DEFAULT_AVATAR_URL.to_string(),
+        nik: String::new(),
+        no_hp: String::new(),
+        alamat: String::new(),
+        asal_sekolah: String::new(),
+        mulai_kerja: String::new(),
+        akhir_kerja: String::new(),
+        waktu_awal_kerja: String::new(),
+        waktu_akhir_kerja: String::new(),
+        absen: AbsenCounts::default(),
+        role_id: None,
+        department_id: None,
+    };
+    svc::assign_new_user(&state.rbac, &mut new_user).await?;
+    state.services.create_admin(new_user).await?;
 
     Ok((
         StatusCode::CREATED,

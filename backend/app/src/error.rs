@@ -4,7 +4,30 @@ use axum::{
     Json,
 };
 use serde_json::json;
+use std::sync::OnceLock;
 use thiserror::Error;
+
+use crate::config::AppEnv;
+
+/// Environment set once at startup (main) so internal error details can be
+/// redacted for production responses without threading config through errors.
+static APP_ENV: OnceLock<AppEnv> = OnceLock::new();
+
+pub fn init_app_env(env: AppEnv) {
+    let _ = APP_ENV.set(env);
+}
+
+fn is_production() -> bool {
+    matches!(APP_ENV.get(), Some(AppEnv::Production))
+}
+
+fn redact_internal(msg: String, production: bool) -> String {
+    if production {
+        "Terjadi kesalahan internal".to_string()
+    } else {
+        msg
+    }
+}
 
 /// Unified application error mapped to consistent JSON responses.
 #[derive(Debug, Error)]
@@ -74,11 +97,18 @@ impl IntoResponse for AppError {
                 Json(json!({ "result": "error", "msg": msg })),
             )
                 .into_response(),
-            Self::Internal(msg) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "result": "error", "msg": msg })),
-            )
-                .into_response(),
+            Self::Internal(msg) => {
+                // Detail error hanya untuk log server; production menerima pesan generik.
+                tracing::error!(error = %msg, "internal error");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({
+                        "result": "error",
+                        "msg": redact_internal(msg, is_production()),
+                    })),
+                )
+                    .into_response()
+            }
         }
     }
 }
@@ -103,6 +133,18 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["result"], "error");
         assert_eq!(json["redirect"], "/sign-in");
+    }
+
+    #[test]
+    fn internal_errors_are_redacted_in_production() {
+        assert_eq!(
+            redact_internal("mongo: connection refused 10.0.0.5".to_string(), true),
+            "Terjadi kesalahan internal"
+        );
+        assert_eq!(
+            redact_internal("mongo: connection refused".to_string(), false),
+            "mongo: connection refused"
+        );
     }
 }
 

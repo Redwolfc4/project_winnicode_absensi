@@ -1,5 +1,56 @@
 use std::env;
 
+/// Lingkungan aplikasi dari `APP_ENV` (development | staging | production).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppEnv {
+    Development,
+    Staging,
+    Production,
+}
+
+impl AppEnv {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AppEnv::Development => "development",
+            AppEnv::Staging => "staging",
+            AppEnv::Production => "production",
+        }
+    }
+
+    pub fn is_production(&self) -> bool {
+        matches!(self, AppEnv::Production)
+    }
+
+    /// Seeder akun admin default hanya boleh di development & staging.
+    pub fn seed_allowed(&self) -> bool {
+        matches!(self, AppEnv::Development | AppEnv::Staging)
+    }
+
+    /// Filter log default per lingkungan bila `RUST_LOG` tidak diisi.
+    pub fn default_log_filter(&self) -> &'static str {
+        match self {
+            AppEnv::Development => "app=debug,tower_http=info",
+            AppEnv::Staging => "app=info,tower_http=info",
+            AppEnv::Production => "app=warn,tower_http=warn",
+        }
+    }
+}
+
+/// Parse `APP_ENV`: kosong = development; alias dev/stg/prod diterima;
+/// nilai lain gagal cepat agar typo tidak menjalankan mode yang salah.
+fn parse_app_env(raw: Option<String>) -> AppEnv {
+    let value = raw.unwrap_or_default();
+    let normalized = value.trim().to_ascii_lowercase();
+    match normalized.as_str() {
+        "" | "development" | "dev" => AppEnv::Development,
+        "staging" | "stg" => AppEnv::Staging,
+        "production" | "prod" => AppEnv::Production,
+        other => panic!(
+            "APP_ENV tidak dikenal: {other:?} (isi: development | staging | production)"
+        ),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub mongodb_url: String,
@@ -17,6 +68,8 @@ pub struct AppConfig {
     /// Masa berlaku presigned URL foto profil (detik, maks 604800).
     pub photo_url_ttl_secs: u32,
     pub port: u16,
+    /// Lingkungan aplikasi (APP_ENV): menentukan perilaku aman per tahap.
+    pub app_env: AppEnv,
     pub cors_origin: String,
     /// Origin publik frontend (dev/staging/production). Tanpa path, tanpa trailing slash.
     pub base_url: String,
@@ -37,7 +90,8 @@ pub struct AppConfig {
     /// Percaya header `X-Forwarded-For` untuk IP klien (hanya bila reverse proxy menimpanya).
     /// Default false: IP diambil dari koneksi langsung agar header palsu tidak bisa melewati limiter.
     pub trust_proxy: bool,
-    /// Mengaktifkan Swagger UI dan OpenAPI JSON. Default: aktif hanya jika origin publik HTTP (dev).
+    /// Mengaktifkan Swagger UI dan OpenAPI JSON. Default aktif di semua env;
+    /// handler docs di production wajib sesi superuser.
     pub enable_api_docs: bool,
 }
 
@@ -70,15 +124,23 @@ impl AppConfig {
                 && !secret_key.starts_with("CHANGE-ME"),
             "SECRET_KEY wajib diisi dengan nilai acak (generate: openssl rand -hex 32)"
         );
+        let app_env = parse_app_env(env::var("APP_ENV").ok());
         let (base_url, cors_origin) = resolve_origin(
             env::var("BASE_URL").ok(),
             env::var("CORS_ORIGIN").ok(),
+        );
+        // Production dilarang memakai origin HTTP: cookie Secure & HSTS tidak aktif tanpanya.
+        assert!(
+            !(app_env.is_production()
+                && !base_url.starts_with("https://")
+                && !cors_origin.starts_with("https://")),
+            "APP_ENV=production wajib BASE_URL/CORS_ORIGIN https://"
         );
         let https = base_url.starts_with("https://") || cors_origin.starts_with("https://");
         let enable_api_docs = env::var("ENABLE_API_DOCS")
             .ok()
             .map(|v| v.trim().eq_ignore_ascii_case("true"))
-            .unwrap_or(!https);
+            .unwrap_or(true);
         Self {
             enable_api_docs,
             trust_proxy: env::var("TRUST_PROXY")
@@ -108,6 +170,7 @@ impl AppConfig {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(8080),
+            app_env,
             cors_origin,
             base_url,
             backoffice_username: env::var("BACKOFFICE_USERNAME")
@@ -140,7 +203,7 @@ impl AppConfig {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_origin;
+    use super::{parse_app_env, resolve_origin, AppEnv};
 
     #[test]
     fn origin_precedence_and_fallbacks() {
@@ -179,6 +242,25 @@ mod tests {
                 "http://localhost:3000".to_string()
             )
         );
+    }
+
+    #[test]
+    fn app_env_parsing_and_gates() {
+        assert_eq!(parse_app_env(None), AppEnv::Development);
+        assert_eq!(parse_app_env(Some(String::new())), AppEnv::Development);
+        assert_eq!(parse_app_env(Some(" dev ".into())), AppEnv::Development);
+        assert_eq!(parse_app_env(Some("STAGING".into())), AppEnv::Staging);
+        assert_eq!(parse_app_env(Some("prod".into())), AppEnv::Production);
+        assert!(AppEnv::Development.seed_allowed());
+        assert!(AppEnv::Staging.seed_allowed());
+        assert!(!AppEnv::Production.seed_allowed());
+        assert_eq!(AppEnv::Production.as_str(), "production");
+    }
+
+    #[test]
+    #[should_panic(expected = "APP_ENV tidak dikenal")]
+    fn app_env_unknown_value_panics() {
+        let _ = parse_app_env(Some("productionn".to_string()));
     }
 }
 

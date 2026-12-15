@@ -10,6 +10,8 @@ use opentelemetry_otlp::SpanExporter;
 use opentelemetry_sdk::{trace::SdkTracerProvider, Resource};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
+use crate::config::AppEnv;
+
 /// Menyimpan provider agar semua span yang masih buffered dikirim saat shutdown.
 pub struct TelemetryGuard {
     provider: Option<SdkTracerProvider>,
@@ -25,9 +27,10 @@ impl Drop for TelemetryGuard {
     }
 }
 
-pub fn init() -> TelemetryGuard {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "app=info,tower_http=info".into());
+pub fn init(app_env: AppEnv) -> TelemetryGuard {
+    // RUST_LOG eksplisit selalu menang; fallback filter mengikuti lingkungan.
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| app_env.default_log_filter().into());
     let fmt_layer = tracing_subscriber::fmt::layer();
 
     let endpoint = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT")

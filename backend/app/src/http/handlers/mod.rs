@@ -7,4 +7,4 @@ pub mod health;
 pub mod profiles;
 pub mod support;
 pub mod tasks;
-
+pub mod rbac;

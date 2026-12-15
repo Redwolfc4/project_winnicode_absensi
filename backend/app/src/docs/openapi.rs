@@ -6,7 +6,7 @@ use axum::{
 };
 use serde_json::{json, Value};
 
-use crate::AppState;
+use crate::{config::AppEnv, error::AppError, http::auth::AuthUser, AppState};
 
 const L10N_JOBS: &str = "Menerima nilai id/en/zh: Magang|Intern|实习生, Karyawan|Employee|员工, Sub Admin|Sub-Admin|子管理员, Admin|Administrator|管理员. Disimpan sebagai nilai kanonik Indonesia.";
 const L10N_ABSEN: &str = "Menerima action id/en/zh: Masuk|Check In|上班, Keluar|Check Out|下班; status_hadir: 1|Hadir|Present|出席, 2|Telat|Late|迟到, 3|Tidak Hadir|Absent|缺席, 4|Libur|Leave|休假.";
@@ -14,14 +14,50 @@ const L10N_TASK: &str = "Menerima status id/en/zh: Diterima|Accepted|接受, Pen
 const L10N_SUPPORT: &str = "Menerima status id/en/zh: Diproses|Processing|处理中, Selesai|Done|Completed|已完成.";
 const L10N_STATUS_HADIR: &str = "Menerima status_hadir id/en/zh: 1|Hadir|Present|出席, 2|Telat|Late|迟到, 3|Tidak Hadir|Absent|缺席, 4|Libur|Leave|休假.";
 
+/// `Option<AuthUser>` bukan extractor di Axum 0.8; wrapper ini mencoba
+/// `AuthUser` dan menghasilkan `None` bila tidak ada sesi yang valid.
+pub(crate) struct OptionalAuthUser(pub(crate) Option<AuthUser>);
+
+impl axum::extract::FromRequestParts<AppState> for OptionalAuthUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        use axum::extract::FromRequestParts as _;
+        Ok(Self(AuthUser::from_request_parts(parts, state).await.ok()))
+    }
+}
+
+/// Docs are public in development/staging; in production they require an
+/// authenticated superuser session (the account configured via env/DB).
+fn require_docs_access(state: &AppState, auth: Option<AuthUser>) -> Result<(), AppError> {
+    if state.config.app_env == AppEnv::Production {
+        auth.ok_or_else(|| {
+            AppError::unauthorized("Dokumentasi API production hanya untuk superuser")
+        })?
+        .require_superuser()?;
+    }
+    Ok(())
+}
+
 /// Serve the OpenAPI 3.0.3 specification JSON.
-pub async fn openapi_json(State(state): State<AppState>) -> impl IntoResponse {
-    (StatusCode::OK, Json(build_openapi_spec(&state.config.base_url)))
+pub async fn openapi_json(
+    State(state): State<AppState>,
+    auth: OptionalAuthUser,
+) -> Result<impl IntoResponse, AppError> {
+    require_docs_access(&state, auth.0)?;
+    Ok((StatusCode::OK, Json(build_openapi_spec(&state.config.base_url))))
 }
 
 /// Serve interactive Swagger UI at `/apidocs` and `/api/docs`.
-pub async fn swagger_ui() -> impl IntoResponse {
-    Html(
+pub async fn swagger_ui(
+    State(state): State<AppState>,
+    auth: OptionalAuthUser,
+) -> Result<impl IntoResponse, AppError> {
+    require_docs_access(&state, auth.0)?;
+    Ok(Html(
         r##"<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -49,7 +85,7 @@ pub async fn swagger_ui() -> impl IntoResponse {
   </script>
 </body>
 </html>"##,
-    )
+    ))
 }
 
 fn err_resp(desc: &str, msg_example: &str) -> Value {

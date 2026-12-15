@@ -29,14 +29,21 @@ export default function HomePage() {
   return (
     <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-gradient-to-b from-pink-50 via-white to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
       <header className="mx-2 px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <Image
-          src={BRAND.wordmarkSrc}
-          alt={BRAND.name}
-          width={1586}
-          height={446}
-          priority
-          className="h-14 w-auto sm:h-16 lg:h-20"
-        />
+        <div className="flex items-center gap-3">
+          <Image
+            src={BRAND.wordmarkSrc}
+            alt={BRAND.name}
+            width={1586}
+            height={446}
+            priority
+            className="h-14 w-auto sm:h-16 lg:h-20"
+          />
+          {process.env.NEXT_PUBLIC_APP_ENV === "staging" && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold tracking-widest text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+              STAGING
+            </span>
+          )}
+        </div>
         <div className="ml-auto flex items-center gap-3">
           <LanguageSelect
             value={language}

@@ -2,6 +2,7 @@ pub mod attendance;
 pub mod auth;
 pub mod language;
 pub mod mail;
+pub mod rbac;
 pub mod ratelimit;
 pub mod storage;
 pub mod support;

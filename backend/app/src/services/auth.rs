@@ -53,6 +53,13 @@ impl AppServices {
         if !self.config.seed_default_admin {
             return Ok(());
         }
+        if !self.config.app_env.seed_allowed() {
+            tracing::warn!(
+                env = %self.config.app_env.as_str(),
+                "SEED_DEFAULT_ADMIN diabaikan di luar development/staging"
+            );
+            return Ok(());
+        }
         if self.users.find_default_admin().await?.is_some() {
             return Ok(());
         }
@@ -61,8 +68,12 @@ impl AppServices {
             tracing::warn!("SEED_DEFAULT_ADMIN=true tetapi DEFAULT_ADMIN_PASSWORD kosong; admin default tidak dibuat");
             return Ok(());
         }
-        validate_password_policy(password)
-            .map_err(|e| AppError::internal(format!("DEFAULT_ADMIN_PASSWORD: {e}")))?;
+        // Development mengizinkan password seeder sederhana (mis. admin123) demi
+        // kemudahan lokal; staging wajib lolos kebijakan penuh seperti production.
+        if self.config.app_env != crate::config::AppEnv::Development {
+            validate_password_policy(password)
+                .map_err(|e| AppError::internal(format!("DEFAULT_ADMIN_PASSWORD: {e}")))?;
+        }
         {
             self.users
                 .insert(UserDoc {
@@ -83,6 +94,8 @@ impl AppServices {
                     waktu_awal_kerja: String::new(),
                     waktu_akhir_kerja: String::new(),
                     absen: AbsenCounts::default(),
+                    role_id: None,
+                    department_id: None,
                 })
                 .await?;
         }

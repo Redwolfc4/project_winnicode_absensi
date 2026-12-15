@@ -37,6 +37,8 @@ fn admin_doc() -> UserDoc {
         waktu_awal_kerja: String::new(),
         waktu_akhir_kerja: String::new(),
         absen: AbsenCounts::default(),
+        role_id: None,
+        department_id: None,
     }
 }
 

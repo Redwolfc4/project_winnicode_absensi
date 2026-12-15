@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::error::AppError;
+use crate::{config::AppEnv, error::AppError};
 
 pub const MAX_FAILURES: u32 = 5;
 /// Kegagalan login per IP (di luar kunci per akun) sebelum IP dikunci. Melawan password spraying.
@@ -27,12 +27,30 @@ struct Entry {
     locked_until: Option<Instant>,
 }
 
-#[derive(Default)]
 pub struct RateLimiter {
     inner: Mutex<HashMap<String, Entry>>,
+    /// Ambang kegagalan per kunci; development dilonggarkan 3× agar pengujian manual tidak mudah terkunci.
+    account_max_failures: u32,
+}
+
+impl Default for RateLimiter {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::new(HashMap::new()),
+            account_max_failures: MAX_FAILURES,
+        }
+    }
 }
 
 impl RateLimiter {
+    pub fn for_env(app_env: &AppEnv) -> Self {
+        let multiplier = if matches!(app_env, AppEnv::Development) { 3 } else { 1 };
+        Self {
+            account_max_failures: MAX_FAILURES * multiplier,
+            ..Self::default()
+        }
+    }
+
     /// Gagal (429) jika kunci sedang terkunci.
     pub fn ensure_allowed(&self, key: &str) -> Result<(), AppError> {
         let map = self.inner.lock().expect("ratelimit lock");
@@ -50,7 +68,7 @@ impl RateLimiter {
 
     /// Catat satu kegagalan (atau satu permintaan yang dihitung).
     pub fn record_failure(&self, key: &str) {
-        self.record_failure_max(key, MAX_FAILURES);
+        self.record_failure_max(key, self.account_max_failures);
     }
 
     /// Hitung satu permintaan dengan kuota `max` per jendela. Permintaan ke-`max` dan seterusnya

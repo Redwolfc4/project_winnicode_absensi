@@ -13,7 +13,7 @@ use crate::{
     domain::models::{AbsenCounts, UserDoc},
     error::AppError,
     http::auth::{parse_object_id, AuthUser},
-    services::language::canonical_job,
+    services::{language::canonical_job, rbac as svc},
     AppState,
 };
 
@@ -139,29 +139,29 @@ pub async fn admin_add_user(
     if state.services.users.find_by_email(&email_lower).await?.is_some() {
         return Err(AppError::bad_request("Email sudah terdaftar"));
     }
-    state
-        .services
-        .users
-        .insert(UserDoc {
-            id: None,
-            nama: body.nama.trim().to_string(),
-            email: email_lower,
-            password: hash_password(&body.password),
-            departement: body.departement.trim().to_string(),
-            jobs,
-            role,
-            photo_profile: DEFAULT_AVATAR_URL.to_string(),
-            nik: body.nik,
-            no_hp: body.no_hp,
-            alamat: body.alamat,
-            asal_sekolah: body.asal_sekolah,
-            mulai_kerja: body.mulai_kerja,
-            akhir_kerja: body.akhir_kerja,
-            waktu_awal_kerja: body.waktu_awal_kerja,
-            waktu_akhir_kerja: body.waktu_akhir_kerja,
-            absen: AbsenCounts::default(),
-        })
-        .await?;
+    let mut new_user = UserDoc {
+        id: None,
+        nama: body.nama.trim().to_string(),
+        email: email_lower,
+        password: hash_password(&body.password),
+        departement: body.departement.trim().to_string(),
+        jobs,
+        role,
+        photo_profile: DEFAULT_AVATAR_URL.to_string(),
+        nik: body.nik,
+        no_hp: body.no_hp,
+        alamat: body.alamat,
+        asal_sekolah: body.asal_sekolah,
+        mulai_kerja: body.mulai_kerja,
+        akhir_kerja: body.akhir_kerja,
+        waktu_awal_kerja: body.waktu_awal_kerja,
+        waktu_akhir_kerja: body.waktu_akhir_kerja,
+        absen: AbsenCounts::default(),
+        role_id: None,
+        department_id: None,
+    };
+    svc::assign_new_user(&state.rbac, &mut new_user).await?;
+    state.services.users.insert(new_user).await?;
 
     Ok((
         StatusCode::CREATED,

@@ -47,6 +47,57 @@ pub struct UserDoc {
     pub waktu_akhir_kerja: String,
     #[serde(default)]
     pub absen: AbsenCounts,
+    /// Role RBAC (koleksi `roles`). None untuk dokumen lama sebelum seeder backfill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_id: Option<ObjectId>,
+    /// Department RBAC (koleksi `departments`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub department_id: Option<ObjectId>,
+}
+
+/// Department (koleksi `departments`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DepartmentDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    pub name: String,
+}
+
+/// Role terhubung ke satu department (koleksi `roles`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoleDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    pub name: String,
+    pub department_id: ObjectId,
+}
+
+/// Permission/aksi (koleksi `permissions`). `department_id` None = berlaku untuk semua department.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PermissionDoc {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    pub key: String,
+    pub module: String,
+    #[serde(default)]
+    pub department_id: Option<ObjectId>,
+    #[serde(default)]
+    pub admin_only: bool,
+}
+
+/// Pivot role <-> permission (koleksi `role_permissions`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RolePermissionDoc {
+    pub role_id: ObjectId,
+    pub permission_id: ObjectId,
+}
+
+/// Override personal per akun (koleksi `user_permissions`). `effect` = "grant" | "revoke".
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserPermissionDoc {
+    pub user_id: ObjectId,
+    pub permission_id: ObjectId,
+    pub effect: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

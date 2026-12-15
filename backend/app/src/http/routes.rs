@@ -9,7 +9,7 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use crate::{
     docs::openapi::{openapi_json, swagger_ui},
     http::{
-        handlers::{admin, attendance, auth, cron, dashboard, health, profiles, support, tasks},
+        handlers::{admin, attendance, auth, cron, dashboard, health, profiles, rbac, support, tasks},
         security,
     },
     AppState,
@@ -106,6 +106,14 @@ pub fn build_routes(state: AppState) -> Router {
         .route(
             "/api/update-status-bantuan",
             post(support::update_support_status),
+        )
+        // RBAC: permission efektif sendiri, katalog, dan pengelolaan role/override
+        .route("/api/rbac/me/permissions", get(rbac::my_permissions))
+        .route("/api/rbac/catalog", get(rbac::catalog))
+        .route("/api/rbac/roles/{id}/permissions", post(rbac::set_role_permissions))
+        .route(
+            "/api/rbac/users/{id}/permissions",
+            get(rbac::get_user_permissions).post(rbac::set_user_overrides),
         )
         // Cron
         .route("/api/cron_task", get(cron::cron_task))

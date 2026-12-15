@@ -18,6 +18,7 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
             "result": if db_ok { "success" } else { "error" },
             "status": if db_ok { "ok" } else { "degraded" },
             "database": if db_ok { "connected" } else { "disconnected" },
+            "env": state.config.app_env.as_str(),
             "time_wib": now_jakarta().format("%Y-%m-%d %H:%M:%S").to_string()
         })),
     )

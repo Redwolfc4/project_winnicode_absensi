@@ -34,6 +34,7 @@ services:
       MINIO_REGION: ${MINIO_REGION:-us-east-1}
       PHOTO_URL_TTL_SECS: ${PHOTO_URL_TTL_SECS:-3600}
       PORT: "8080"
+      APP_ENV: ${APP_ENV:-staging}
       BASE_URL: ${BASE_URL:-http://localhost:3100}
       CORS_ORIGIN: ${CORS_ORIGIN:-${BASE_URL:-http://localhost:3100}}
     depends_on:
@@ -50,6 +51,7 @@ services:
       args:
         RUST_API_URL: http://backend:8080
         NEXT_PUBLIC_BASE_URL: ${BASE_URL:-http://localhost:3100}
+        NEXT_PUBLIC_APP_ENV: ${APP_ENV:-staging}
     restart: unless-stopped
     environment:
       RUST_API_URL: http://backend:8080
