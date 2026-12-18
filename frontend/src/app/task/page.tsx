@@ -2,17 +2,25 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import ActionMenu from "../../components/ui/ActionMenu";
 import BaseModal from "../../components/ui/BaseModal";
+import DetailModal from "../../components/ui/DetailModal";
+import FormField from "../../components/ui/FormField";
+import LinkOrUploadField from "../../components/ui/LinkOrUploadField";
+import LinkValue from "../../components/ui/LinkValue";
+import TaskFormModal, { type TaskFormValues } from "../../components/tasks/TaskFormModal";
 import ConfirmModal from "../../components/ui/ConfirmModal";
 import DataTable from "../../components/ui/DataTable";
 import Pagination from "../../components/ui/Pagination";
 import TableFilterBar from "../../components/ui/TableFilterBar";
+import TableBulkBar from "../../components/ui/TableBulkBar";
 import { getDictionary } from "../../languages";
 import { apiFetch, fetchTasks, useMeQuery } from "../../lib/api";
 import { useServerTable } from "../../lib/useServerTable";
+import { useSelection } from "../../lib/useSelection";
+import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
 import type { Task } from "../../models";
 import type { DataTableColumn } from "../../types/components/ui/table";
 import { useLanguage } from "../../lib/useLanguage";
@@ -35,20 +43,19 @@ export default function TaskPage() {
     fetcher: fetchTasks,
     total: (r) => r.total,
   });
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const selection = useSelection(`${table.search}|${JSON.stringify(table.filters)}`);
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.tasks;
 
-  const [msg, setMsg] = useState<string | null>(null);
-  const [taskName, setTaskName] = useState("");
-  const [descriptionTask, setDescriptionTask] = useState("");
-  const [sendToUser, setSendToUser] = useState("");
-  const [deadline, setDeadline] = useState("");
-  const [linkInput, setLinkInput] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const [progressTask, setProgressTask] = useState<Task | null>(null);
   const [progressLink, setProgressLink] = useState("");
+  const [progressNote, setProgressNote] = useState("");
+  const [progressError, setProgressError] = useState("");
+  const [detail, setDetail] = useState<Task | null>(null);
 
   useEffect(() => {
     if (meQuery.isError || table.query.isError) router.push("/sign-in");
@@ -64,15 +71,10 @@ export default function TaskPage() {
           body: JSON.stringify(payload),
         }, ApiMessageDtoSchema),
       ),
-    onSuccess: (res) => {
-      setMsg(res.message ?? null);
-      setTaskName("");
-      setDescriptionTask("");
-      setSendToUser("");
+    onSuccess: () => {
       setShowAdd(false);
       void invalidateTasks();
     },
-    onError: (err: Error) => setMsg(err.message),
   });
 
   const editMutation = useMutation({
@@ -96,6 +98,35 @@ export default function TaskPage() {
     },
   });
 
+  const bulkDeleteMutation = useMutation({
+    mutationFn: (ids: string[]) =>
+      apiFetch("/api/tasks/bulk-delete", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      }, ApiMessageDtoSchema),
+    onSuccess: () => {
+      setShowBulkConfirm(false);
+      selection.clear();
+      void invalidateTasks();
+    },
+  });
+
+  const handleBulkDelete = () => {
+    if (selection.selectedKeys.size) setShowBulkConfirm(true);
+  };
+
+  const handleExport = (format: "csv" | "xlsx") => {
+    downloadExport(
+      buildExportUrl("/api/tasks/export", format, selection.selectedKeys, {
+        q: table.search || undefined,
+        ...table.filters,
+        ...(table.sortBy
+          ? { sort_by: table.sortBy, sort_dir: table.sortDirection ?? "asc" }
+          : {}),
+      }),
+    );
+  };
+
   const submitProgressMutation = useMutation({
     mutationFn: async (payload: SubmitTaskRequestDto) =>
       fromApiMessage(
@@ -104,31 +135,36 @@ export default function TaskPage() {
           body: JSON.stringify(payload),
         }, ApiMessageDtoSchema),
       ),
-    onSuccess: (res) => {
-      setMsg(res.message ?? null);
+    onSuccess: () => {
       setProgressTask(null);
       void invalidateTasks();
     },
-    onError: (err: Error) => setMsg(err.message),
   });
 
-  const handleAddTask = (e: FormEvent) => {
-    e.preventDefault();
-    setMsg(null);
+  const handleAddTask = (v: TaskFormValues) =>
     addMutation.mutate(
       toAddTaskRequest({
-        name: taskName,
-        description: descriptionTask,
-        inputLink: linkInput,
-        deadline,
-        sendToUser,
+        name: v.name,
+        description: v.description,
+        inputLink: v.inputLink.trim(),
+        deadline: v.deadline,
+        sendToUser: v.sendToUser,
       }),
+    );
+
+  const submitProgress = () => {
+    if (!progressTask) return;
+    const link = progressLink.trim();
+    if (!link) return setProgressError(dict.forms.err.required);
+    if (!/^(https?:\/\/|\/api\/uploads\/document\/)/i.test(link)) return setProgressError(dict.forms.err.url);
+    setProgressError("");
+    submitProgressMutation.mutate(
+      toSubmitTaskRequest({ id: progressTask.id, progressLink: link, progressNote: progressNote.trim() }),
     );
   };
 
   const user = meQuery.data || null;
   const isIntern = user?.role === 3;
-  const INPUT = "rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm";
 
   const columns: DataTableColumn<Task>[] = [
     {
@@ -148,11 +184,21 @@ export default function TaskPage() {
       key: "status",
       label: dict.table.status,
       sortable: true,
-      render: (k) => (
-        <span className="rounded-full bg-pink-100 px-2.5 py-0.5 text-xs font-semibold text-[#fa1fa6] dark:bg-pink-950/60 dark:text-pink-300">
-          {k.status}
-        </span>
-      ),
+      render: (k) => {
+        const statusClass =
+          k.status === "Submitted"
+            ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+            : k.status === "Diterima"
+              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+              : k.status === "Selesai"
+                ? "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                : "bg-pink-100 text-[#fa1fa6] dark:bg-pink-950/60 dark:text-pink-300";
+        return (
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusClass}`}>
+            {k.status}
+          </span>
+        );
+      },
     },
     {
       key: "progress",
@@ -165,22 +211,28 @@ export default function TaskPage() {
       render: (k) => (
         <ActionMenu
           label={dict.table.openActions}
-          items={
-            isIntern
-              ? [
-                  {
-                    label: t.submit,
-                    onClick: () => {
-                      setProgressLink(k.progressLink ?? "");
-                      setProgressTask(k);
+          items={[
+            { label: dict.forms.detail, onClick: () => setDetail(k) },
+            ...(isIntern
+              ? k.status === "Pending"
+                ? [
+                    {
+                      label: t.submit,
+                      onClick: () => {
+                        setProgressLink(k.progressLink ?? "");
+                        setProgressNote(k.progressNote ?? "");
+                        setProgressError("");
+                        setProgressTask(k);
+                      },
                     },
-                  },
-                ]
+                  ]
+                : []
               : [
                   { label: t.accept, onClick: () => editMutation.mutate({ id: k.id, status: "Diterima" }) },
-                  { label: t.delete, variant: "danger", onClick: () => setDeleting(k) },
-                ]
-          }
+                  { label: t.done, onClick: () => editMutation.mutate({ id: k.id, status: "Selesai" }) },
+                  { label: t.delete, variant: "danger" as const, onClick: () => setDeleting(k) },
+                ]),
+          ]}
         />
       ),
     },
@@ -199,14 +251,6 @@ export default function TaskPage() {
 
   return (
     <AppShell user={user} title={t.title} actions={addButton}>
-      {msg && (
-        <div
-          role="status"
-          className="mb-4 rounded-xl bg-pink-50 dark:bg-pink-950/40 px-4 py-3 text-sm text-[#fa1fa6]"
-        >
-          {msg}
-        </div>
-      )}
 
       <TableFilterBar
         search={table.search}
@@ -217,15 +261,32 @@ export default function TaskPage() {
             icon: "status",
             label: dict.table.status,
             value: table.filters.status ?? "",
-            options: ["Pending", "Diterima", "Selesai"].map((v) => ({ value: v, label: v })),
+            options: ["Pending", "Submitted", "Diterima", "Selesai"].map((v) => ({ value: v, label: v })),
           },
         ]}
         onFilterChange={table.setFilter}
+      />
+      <TableBulkBar
+        selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+        exportCsvLabel={dict.dashboard.exportCsv}
+        exportExcelLabel={dict.common.exportExcel}
+        deleteLabel={!isIntern ? dict.common.deleteSelected : undefined}
+        onExport={handleExport}
+        onDelete={!isIntern ? handleBulkDelete : undefined}
+        disabled={bulkDeleteMutation.isPending}
       />
       <DataTable
         columns={columns}
         data={table.data?.items ?? []}
         rowKey={(k) => k.id}
+        selectable
+        selectedKeys={selection.selectedKeys}
+        onToggleRow={selection.toggle}
+        onToggleAll={(checked) =>
+          selection.toggleAll((table.data?.items ?? []).map((k) => k.id), checked)
+        }
+        selectAllLabel={dict.common.selectAllRows}
+        selectRowLabel={dict.common.selectRow}
         loading={table.query.isFetching}
         sortBy={table.sortBy}
         sortDirection={table.sortDirection}
@@ -241,26 +302,14 @@ export default function TaskPage() {
         onPerPageChange={table.setPerPage}
       />
 
-      <BaseModal
-        id="add-task-modal"
-        overlay
+      <TaskFormModal
+        key={showAdd ? "open" : "closed"}
         open={showAdd}
-        onClose={() => setShowAdd(false)}
         title={t.add}
-        closeLabel={dict.common.close}
-        actions={[
-          { label: dict.common.cancel, variant: "secondary", onClick: () => setShowAdd(false) },
-          { label: dict.common.save, form: "add-task-form", loading: addMutation.isPending },
-        ]}
-      >
-        <form id="add-task-form" onSubmit={handleAddTask} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <input required value={taskName} onChange={(e) => setTaskName(e.target.value)} placeholder={t.taskNamePlaceholder} className={INPUT} />
-          <input required type="email" value={sendToUser} onChange={(e) => setSendToUser(e.target.value)} placeholder={t.recipientPlaceholder} className={INPUT} />
-          <input required type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className={INPUT} />
-          <input value={linkInput} onChange={(e) => setLinkInput(e.target.value)} placeholder={t.linkPlaceholder} className={INPUT} />
-          <textarea required value={descriptionTask} onChange={(e) => setDescriptionTask(e.target.value)} placeholder={t.descriptionPlaceholder} className={`sm:col-span-2 ${INPUT}`} />
-        </form>
-      </BaseModal>
+        loading={addMutation.isPending}
+        onSubmit={handleAddTask}
+        onClose={() => setShowAdd(false)}
+      />
 
       <BaseModal
         id="progress-task-modal"
@@ -274,32 +323,82 @@ export default function TaskPage() {
           {
             label: t.submit,
             loading: submitProgressMutation.isPending,
-            onClick: () =>
-              progressTask &&
-              submitProgressMutation.mutate(
-                toSubmitTaskRequest({
-                  id: progressTask.id,
-                  progressLink,
-                  progressNote: t.progressNote,
-                }),
-              ),
+            onClick: submitProgress,
           },
         ]}
       >
-        <input
-          value={progressLink}
-          onChange={(e) => setProgressLink(e.target.value)}
-          placeholder={t.progressInputPlaceholder}
-          className={`w-full ${INPUT}`}
-        />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitProgress();
+          }}
+        >
+          <FormField label={dict.forms.label.progressLink} htmlFor="progress-link" hint={dict.forms.help.progressLink} error={progressError} required>
+            <LinkOrUploadField
+              key={progressTask?.id}
+              id="progress-link"
+              name="progressLink"
+              invalid={!!progressError}
+              describedBy="progress-link-helper"
+              value={progressLink}
+              onChange={(val) => {
+                setProgressLink(val);
+                setProgressError("");
+              }}
+            />
+          </FormField>
+          <FormField label={t.progressNoteLabel} htmlFor="progress-note">
+            <textarea
+              id="progress-note"
+              name="progressNote"
+              value={progressNote}
+              onChange={(e) => setProgressNote(e.target.value)}
+              placeholder={t.progressNotePlaceholder}
+              maxLength={500}
+              rows={3}
+              className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+            />
+          </FormField>
+        </form>
       </BaseModal>
+
+      <DetailModal
+        open={!!detail}
+        title={detail ? `${dict.forms.detailTask} — ${detail.name}` : ""}
+        entries={
+          detail
+            ? [
+                { label: dict.forms.label.taskName, value: detail.name },
+                { label: t.forLabel, value: detail.email },
+                { label: dict.forms.label.deadline, value: detail.deadline },
+                { label: dict.table.status, value: detail.status },
+                { label: dict.forms.label.description, value: detail.description },
+                { label: dict.forms.label.jobs, value: detail.jobTitle },
+                { label: dict.forms.label.department, value: detail.department },
+                { label: dict.forms.label.link, value: <LinkValue url={detail.inputLink} /> },
+                { label: dict.forms.label.progressLink, value: <LinkValue url={detail.progressLink} /> },
+                { label: t.progressNoteLabel, value: detail.progressNote },
+              ]
+            : []
+        }
+        onClose={() => setDetail(null)}
+      />
 
       <ConfirmModal
         open={!!deleting}
-        message={t.confirmDelete}
+        message={dict.common.confirmDeleteNamed.replace("{name}", deleting?.name ?? "")}
         loading={deleteMutation.isPending}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && deleteMutation.mutate({ id: deleting.id })}
+      />
+      <ConfirmModal
+        open={showBulkConfirm}
+        title={dict.common.deleteSelected}
+        message={dict.common.bulkDeleteConfirm.replace("{count}", String(selection.count))}
+        confirmLabel={dict.common.deleteSelected}
+        loading={bulkDeleteMutation.isPending}
+        onClose={() => setShowBulkConfirm(false)}
+        onConfirm={() => bulkDeleteMutation.mutate([...selection.selectedKeys])}
       />
     </AppShell>
   );

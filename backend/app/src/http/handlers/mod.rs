@@ -1,4 +1,3 @@
-pub mod admin;
 pub mod attendance;
 pub mod auth;
 pub mod cron;
@@ -8,4 +7,5 @@ pub mod notifications;
 pub mod profiles;
 pub mod support;
 pub mod tasks;
+pub mod uploads;
 pub mod rbac;

@@ -6,6 +6,7 @@ export * from "./auth/sign-in";
 export * from "./common";
 export * from "./dashboard";
 export * from "./profile";
+export * from "./rbac";
 export * from "./support";
 export * from "./tasks";
 export * from "./user";

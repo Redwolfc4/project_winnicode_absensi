@@ -9,7 +9,9 @@ use crate::{
         DepartmentDoc, PermissionDoc, RoleDoc, RolePermissionDoc, UserDoc, UserPermissionDoc,
     },
     error::AppError,
-    repositories::postgres::{opt_id, parse_id, user_from_row, USER_SELECT_BY_ID, USER_SELECT_NO_RBAC},
+    repositories::postgres::{
+        opt_id, parse_id, user_from_row, USER_SELECT_BY_ID, USER_SELECT_BY_ROLE, USER_SELECT_NO_RBAC,
+    },
     services::cache::Cache,
 };
 
@@ -259,6 +261,36 @@ impl RbacRepo {
     pub async fn users_without_rbac(&self) -> Result<Vec<UserDoc>, AppError> {
         let rows = sqlx::query(USER_SELECT_NO_RBAC).fetch_all(&self.pool).await?;
         rows.iter().map(user_from_row).collect()
+    }
+
+    /// Semua akun dengan role numerik tertentu (untuk migrasi role Sub Admin).
+    pub async fn users_by_role(&self, role: i32) -> Result<Vec<UserDoc>, AppError> {
+        let rows = sqlx::query(USER_SELECT_BY_ROLE)
+            .bind(role)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(user_from_row).collect()
+    }
+
+    /// Hapus override `grant` tertentu (dipakai saat grant standar Sub Admin dipindah ke role).
+    pub async fn delete_user_grants(
+        &self,
+        user_id: ObjectId,
+        permission_ids: Vec<ObjectId>,
+    ) -> Result<(), AppError> {
+        if permission_ids.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<String> = permission_ids.iter().map(|id| id.to_hex()).collect();
+        sqlx::query(
+            "DELETE FROM user_permissions WHERE user_id = $1 AND permission_id = ANY($2) AND effect = 'grant'",
+        )
+        .bind(user_id.to_hex())
+        .bind(&ids)
+        .execute(&self.pool)
+        .await?;
+        self.cache.bump("rbac").await;
+        Ok(())
     }
 
     pub async fn set_user_rbac(

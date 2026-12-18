@@ -82,6 +82,16 @@ impl TaskRepository for CachedTaskRepo {
         self.cache.bump(TASKS).await;
         Ok(())
     }
+
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<TaskDoc>, AppError> {
+        self.inner.find_by_ids(ids).await
+    }
+
+    async fn delete_by_ids(&self, ids: &[ObjectId]) -> Result<u64, AppError> {
+        let deleted = self.inner.delete_by_ids(ids).await?;
+        self.cache.bump(TASKS).await;
+        Ok(deleted)
+    }
 }
 
 pub struct CachedSupportRepo {
@@ -119,6 +129,10 @@ impl SupportRepository for CachedSupportRepo {
         self.inner.delete_by_id(id).await?;
         self.cache.bump(FAQ).await;
         Ok(())
+    }
+
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<FaqDoc>, AppError> {
+        self.inner.find_by_ids(ids).await
     }
 }
 

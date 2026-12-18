@@ -1,19 +1,23 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import ActionMenu from "../../components/ui/ActionMenu";
-import BaseModal from "../../components/ui/BaseModal";
 import ConfirmModal from "../../components/ui/ConfirmModal";
+import DetailModal from "../../components/ui/DetailModal";
+import UserFormModal, { type UserFormValues } from "../../components/users/UserFormModal";
 import DataTable from "../../components/ui/DataTable";
 import Pagination from "../../components/ui/Pagination";
 import TableFilterBar from "../../components/ui/TableFilterBar";
+import TableBulkBar from "../../components/ui/TableBulkBar";
 import { getDictionary } from "../../languages";
-import { apiFetch, fetchDashboard, useMeQuery } from "../../lib/api";
+import { apiFetch, fetchDashboard, fetchDepartments, useMeQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import { useServerTable } from "../../lib/useServerTable";
+import { useSelection } from "../../lib/useSelection";
+import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
 import { useUserFilters } from "../../lib/useUserFilters";
 import type { User } from "../../models";
 import type { DataTableColumn } from "../../types/components/ui/table";
@@ -24,7 +28,6 @@ import {
   toAdminEditUserRequest,
 } from "../../dto/dashboard";
 
-const INPUT = "rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm";
 const STAFF_JOBS = ["Magang", "Karyawan"];
 /** Superuser mengelola semua tingkatan; Sub Admin hanya peserta (Magang/Karyawan). */
 const ALL_JOBS = ["Admin", "Sub Admin", ...STAFF_JOBS];
@@ -40,24 +43,24 @@ export default function KelolaPenggunaPage() {
     total: (r) => r.total ?? 0,
     defaultSort: { sortBy: "name", direction: "asc" },
   });
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const selection = useSelection(`${table.search}|${JSON.stringify(table.filters)}`);
   const me = meQuery.data;
   const jobOptions = me?.role === 1 ? ALL_JOBS : STAFF_JOBS;
   const filters = useUserFilters(table.filters, jobOptions);
+  const departmentsQuery = useQuery({
+    queryKey: ["departments"],
+    queryFn: fetchDepartments,
+    staleTime: 60_000,
+  });
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.dashboard;
 
-  const [msg, setMsg] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
   const [deleting, setDeleting] = useState<User | null>(null);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [jobTitle, setJobTitle] = useState("Magang");
-  const [department, setDepartment] = useState("IT");
-  const [startDate, setStartDate] = useState("01 December 2026");
-  const [endDate, setEndDate] = useState("31 December 2026");
+  const [detail, setDetail] = useState<User | null>(null);
 
   useEffect(() => {
     if (meQuery.isError || table.query.isError) router.push("/dashboard");
@@ -75,42 +78,69 @@ export default function KelolaPenggunaPage() {
 
   const addMutation = useMutation({
     mutationFn: (payload: AdminAddUserRequestDto) => post("/api/dashboard/admin/add", payload),
-    onSuccess: (res) => {
-      setMsg(res.message || t.userAdded);
+    onSuccess: () => {
       setShowAdd(false);
-      setName("");
-      setEmail("");
-      setPassword("");
       refresh();
     },
-    onError: (err: Error) => setMsg(err.message),
   });
   const editMutation = useMutation({
     mutationFn: (u: User) => post("/api/dashboard/admin/edit", toAdminEditUserRequest(u)),
-    onSuccess: (res) => {
-      setMsg(res.message || t.userUpdated);
+    onSuccess: () => {
       setEditing(null);
       refresh();
     },
-    onError: (err: Error) => setMsg(err.message),
   });
   const deleteMutation = useMutation({
     mutationFn: (id: string) => post(`/api/dashboard/admin/delete/${id}`),
-    onSuccess: (res) => {
-      setMsg(res.message || t.userDeleted);
+    onSuccess: () => {
       setDeleting(null);
       refresh();
     },
-    onError: (err: Error) => setMsg(err.message),
   });
 
-  const handleAdd = (e: FormEvent) => {
-    e.preventDefault();
-    addMutation.mutate(toAdminAddUserRequest({ name, email, password, jobTitle, department, startDate, endDate }));
+  const bulkDeleteMutation = useMutation({
+    mutationFn: (ids: string[]) => post("/api/dashboard/admin/bulk-delete", { ids }),
+    onSuccess: () => {
+      setShowBulkConfirm(false);
+      selection.clear();
+      refresh();
+    },
+  });
+
+  const handleBulkDelete = () => {
+    if (selection.selectedKeys.size) setShowBulkConfirm(true);
   };
-  const handleEdit = (e: FormEvent) => {
-    e.preventDefault();
-    if (editing) editMutation.mutate(editing);
+
+  const handleExport = (format: "csv" | "xlsx") => {
+    downloadExport(
+      buildExportUrl("/api/dashboard/export", format, selection.selectedKeys, {
+        q: table.search || undefined,
+        ...table.filters,
+        scope: "all",
+        ...(table.sortBy
+          ? { sort_by: table.sortBy, sort_dir: table.sortDirection ?? "asc" }
+          : {}),
+      }),
+    );
+  };
+
+  const handleAdd = (v: UserFormValues) => addMutation.mutate(toAdminAddUserRequest(v));
+  const handleEdit = (v: UserFormValues) => {
+    if (editing)
+      editMutation.mutate({
+        ...editing,
+        name: v.name,
+        department: v.department,
+        jobTitle: v.jobTitle,
+        startDate: v.startDate,
+        endDate: v.endDate,
+        nik: v.nik,
+        phone: v.phone,
+        address: v.address,
+        school: v.school,
+        workStartTime: v.workStartTime,
+        workEndTime: v.workEndTime,
+      });
   };
 
   const columns: DataTableColumn<User>[] = [
@@ -120,22 +150,27 @@ export default function KelolaPenggunaPage() {
     { key: "present", label: t.table.present, sortable: true, render: (u) => u.attendance.present },
     { key: "late", label: t.table.late, sortable: true, render: (u) => u.attendance.late },
     { key: "absent", label: t.table.absent, sortable: true, render: (u) => u.attendance.absent },
+    { key: "leave", label: t.stats.leave, sortable: true, render: (u) => u.attendance.leave },
     {
       key: "action",
       label: t.table.action,
-      render: (u) =>
-        // Tidak boleh mengubah/menghapus akun bertingkat lebih tinggi dari diri sendiri.
-        me && u.role >= me.role ? (
+      render: (u) => (
         <ActionMenu
           label={dict.table.openActions}
           items={[
-            { label: dict.common.edit, onClick: () => setEditing(u) },
-            ...(u.id !== me.id
-              ? [{ label: dict.common.delete, variant: "danger" as const, onClick: () => setDeleting(u) }]
+            { label: dict.forms.detail, onClick: () => setDetail(u) },
+            // Tidak boleh mengubah/menghapus akun bertingkat lebih tinggi dari diri sendiri.
+            ...(me && u.role >= me.role
+              ? [
+                  { label: dict.common.edit, onClick: () => setEditing(u) },
+                  ...(u.id !== me.id
+                    ? [{ label: dict.common.delete, variant: "danger" as const, onClick: () => setDeleting(u) }]
+                    : []),
+                ]
               : []),
           ]}
         />
-        ) : null,
+      ),
     },
   ];
 
@@ -151,21 +186,33 @@ export default function KelolaPenggunaPage() {
 
   return (
     <AppShell user={meQuery.data || null} title={dict.nav.manageUsers} actions={addButton}>
-      {msg && (
-        <div role="status" className="mb-4 rounded-xl bg-pink-50 px-4 py-2.5 text-sm text-[#fa1fa6] dark:bg-pink-950/40">
-          {msg}
-        </div>
-      )}
       <TableFilterBar
         search={table.search}
         onSearchChange={table.setSearch}
         filters={filters}
         onFilterChange={table.setFilter}
       />
+      <TableBulkBar
+        selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+        exportCsvLabel={dict.dashboard.exportCsv}
+        exportExcelLabel={dict.common.exportExcel}
+        deleteLabel={dict.common.deleteSelected}
+        onExport={handleExport}
+        onDelete={handleBulkDelete}
+        disabled={bulkDeleteMutation.isPending}
+      />
       <DataTable
         columns={columns}
         data={table.data?.interns ?? []}
         rowKey={(u) => u.id}
+        selectable
+        selectedKeys={selection.selectedKeys}
+        onToggleRow={selection.toggle}
+        onToggleAll={(checked) =>
+          selection.toggleAll((table.data?.interns ?? []).map((u) => u.id), checked)
+        }
+        selectAllLabel={dict.common.selectAllRows}
+        selectRowLabel={dict.common.selectRow}
         loading={table.query.isFetching}
         sortBy={table.sortBy}
         sortDirection={table.sortDirection}
@@ -181,72 +228,70 @@ export default function KelolaPenggunaPage() {
         onPerPageChange={table.setPerPage}
       />
 
-      <BaseModal
-        id="add-user-modal"
-        overlay
+      {/* key = remount saat dibuka, supaya form selalu mulai dari data awal yang benar */}
+      <UserFormModal
+        key={showAdd ? "add-open" : "add-closed"}
         open={showAdd}
+        mode="add"
+        initial={null}
+        jobOptions={jobOptions}
+        departments={departmentsQuery.data}
+        loading={addMutation.isPending}
+        onSubmit={handleAdd}
         onClose={() => setShowAdd(false)}
-        title={t.addAccount}
-        closeLabel={dict.common.close}
-        actions={[
-          { label: dict.common.cancel, variant: "secondary", onClick: () => setShowAdd(false) },
-          { label: t.saveNewAccount, form: "add-user-form", loading: addMutation.isPending },
-        ]}
-      >
-        <form id="add-user-form" onSubmit={handleAdd} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={dict.common.name} className={INPUT} />
-          <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={dict.common.email} className={INPUT} />
-          <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={dict.common.password} className={INPUT} />
-          <select value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} className={`${INPUT} dark:bg-slate-900`}>
-            {jobOptions.map((j) => (
-              <option key={j} value={j}>
-                {j}
-              </option>
-            ))}
-          </select>
-          <input value={department} onChange={(e) => setDepartment(e.target.value)} placeholder={dict.common.department} className={INPUT} />
-          <div className="flex gap-2">
-            <input value={startDate} onChange={(e) => setStartDate(e.target.value)} placeholder="01 December 2026" className={`w-1/2 ${INPUT}`} />
-            <input value={endDate} onChange={(e) => setEndDate(e.target.value)} placeholder="31 December 2026" className={`w-1/2 ${INPUT}`} />
-          </div>
-        </form>
-      </BaseModal>
-
-      <BaseModal
-        id="edit-user-modal"
-        overlay
+      />
+      <UserFormModal
+        key={editing?.id ?? "edit-closed"}
         open={!!editing}
+        mode="edit"
+        initial={editing}
+        jobOptions={jobOptions}
+        departments={departmentsQuery.data}
+        loading={editMutation.isPending}
+        onSubmit={handleEdit}
         onClose={() => setEditing(null)}
-        title={editing ? `${t.editAccount}: ${editing.email}` : t.editAccount}
-        closeLabel={dict.common.close}
-        actions={[
-          { label: dict.common.cancel, variant: "secondary", onClick: () => setEditing(null) },
-          { label: dict.common.save, form: "edit-user-form", loading: editMutation.isPending },
-        ]}
-      >
-        {editing && (
-          <form id="edit-user-form" onSubmit={handleEdit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder={dict.common.name} className={INPUT} />
-            <input value={editing.department} onChange={(e) => setEditing({ ...editing, department: e.target.value })} placeholder={dict.common.department} className={INPUT} />
-            <select value={editing.jobTitle} onChange={(e) => setEditing({ ...editing, jobTitle: e.target.value })} className={`${INPUT} dark:bg-slate-900`}>
-              {jobOptions.map((j) => (
-                <option key={j} value={j}>
-                  {j}
-                </option>
-              ))}
-            </select>
-            <input value={editing.startDate} onChange={(e) => setEditing({ ...editing, startDate: e.target.value })} placeholder={t.startPlaceholder} className={INPUT} />
-            <input value={editing.endDate} onChange={(e) => setEditing({ ...editing, endDate: e.target.value })} placeholder={t.endPlaceholder} className={INPUT} />
-          </form>
-        )}
-      </BaseModal>
-
+      />
+      <DetailModal
+        open={!!detail}
+        title={detail ? `${dict.forms.detailUser} — ${detail.name}` : ""}
+        entries={
+          detail
+            ? [
+                { label: t.table.name, value: detail.name },
+                { label: t.table.email, value: detail.email },
+                { label: dict.forms.label.jobs, value: detail.jobTitle },
+                { label: dict.forms.label.department, value: detail.department },
+                { label: dict.forms.label.period, value: [detail.startDate, detail.endDate].filter(Boolean).join(" – ") },
+                { label: t.workHours, value: [detail.workStartTime, detail.workEndTime].filter(Boolean).join(" – ") },
+                { label: dict.profile.faceTitle, value: detail.faceEnrolled ? "✔" : "—" },
+                { label: "NIK", value: detail.nik },
+                { label: dict.profile?.phone ?? "No. HP", value: detail.phone },
+                { label: dict.profile?.address ?? "Alamat", value: detail.address },
+                { label: dict.profile?.school ?? "Asal sekolah", value: detail.school },
+                { label: t.table.present, value: detail.attendance.present },
+                { label: t.table.late, value: detail.attendance.late },
+                { label: t.table.absent, value: detail.attendance.absent },
+                { label: t.stats.leave, value: detail.attendance.leave },
+              ]
+            : []
+        }
+        onClose={() => setDetail(null)}
+      />
       <ConfirmModal
         open={!!deleting}
-        message={t.confirmDeleteUser}
+        message={dict.common.confirmDeleteNamed.replace("{name}", deleting?.name ?? "")}
         loading={deleteMutation.isPending}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
+      />
+      <ConfirmModal
+        open={showBulkConfirm}
+        title={dict.common.deleteSelected}
+        message={dict.common.bulkDeleteConfirm.replace("{count}", String(selection.count))}
+        confirmLabel={dict.common.deleteSelected}
+        loading={bulkDeleteMutation.isPending}
+        onClose={() => setShowBulkConfirm(false)}
+        onConfirm={() => bulkDeleteMutation.mutate([...selection.selectedKeys])}
       />
     </AppShell>
   );

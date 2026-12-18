@@ -12,11 +12,12 @@ export const SIDEBAR_BRAND = {
 };
 
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", labelKey: "dashboard", module: "absensi", icon: "dashboard" },
-  { href: "/riwayat-kehadiran", labelKey: "attendance", module: "riwayat", icon: "calendar-check" },
-  { href: "/task", labelKey: "tasks", module: "tasks", icon: "list-checks" },
-  { href: "/kelola-pengguna", labelKey: "manageUsers", module: "users", icon: "users", allowedRoles: [1, 2] },
-  { href: "/riwayat-bantuan", labelKey: "supportHistory", module: "bantuan", icon: "life-buoy", allowedRoles: [1, 2] },
+  { href: "/dashboard", labelKey: "dashboard", module: "absensi", icon: "dashboard", permission: "absensi.read" },
+  { href: "/riwayat-kehadiran", labelKey: "attendance", module: "riwayat", icon: "calendar-check", permission: "riwayat.read" },
+  { href: "/task", labelKey: "tasks", module: "tasks", icon: "list-checks", permission: "tasks.read" },
+  { href: "/kelola-pengguna", labelKey: "manageUsers", module: "users", icon: "users", allowedRoles: [1, 2], permission: "users.read" },
+  { href: "/riwayat-bantuan", labelKey: "supportHistory", module: "bantuan", icon: "life-buoy", allowedRoles: [1, 2], permission: "bantuan.manage" },
+  { href: "/rbac", labelKey: "rbac", module: "rbac", icon: "shield-check", allowedRoles: [1, 2], permission: "rbac.manage" },
 ];
 
 /** Tautan di halaman Pengaturan (bukan nav utama sidebar). */
@@ -31,4 +32,5 @@ export const SETTINGS_NAV_ITEM: NavItem = {
   labelKey: "settings",
   module: "pengaturan",
   icon: "settings",
+  permission: "pengaturan.view",
 };

@@ -6,17 +6,22 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import AdminCharts from "../../components/dashboard/AdminCharts";
+import ActionMenu from "../../components/ui/ActionMenu";
 import DataTable from "../../components/ui/DataTable";
-import Pagination from "../../components/ui/Pagination";
+import DetailModal from "../../components/ui/DetailModal";
 import TableFilterBar from "../../components/ui/TableFilterBar";
 import DateRangePicker, { defaultLast30Range, type DateRange } from "../../components/ui/DateRangePicker";
 import type { DataTableColumn } from "../../types/components/ui/table";
 import AttendanceCapture, {
   type AttendanceCaptureResult,
 } from "../../components/attendance/AttendanceCapture";
+import ConfirmModal from "../../components/ui/ConfirmModal";
 import { getDictionary } from "../../languages";
 import { apiFetch, fetchDashboard } from "../../lib/api";
 import { useServerTable } from "../../lib/useServerTable";
+import { useSelection } from "../../lib/useSelection";
+import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
+import TableBulkBar from "../../components/ui/TableBulkBar";
 import { useUserFilters } from "../../lib/useUserFilters";
 import { useLanguage } from "../../lib/useLanguage";
 import type { User } from "../../models";
@@ -35,8 +40,10 @@ export default function DashboardPage() {
     total: (r) => r.total ?? 0,
     initialFilters: { start: range.start, end: range.end },
   });
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const selection = useSelection(`${table.search}|${JSON.stringify(table.filters)}`);
   const { data } = table;
-  const filters = useUserFilters(table.filters, ["Magang", "Karyawan"]);
+  const filters = useUserFilters(table.filters, ["Magang", "Karyawan"], data?.user?.role === 1 || data?.user?.role === 2);
   const handleRangeChange = (r: DateRange) => {
     setRange(r);
     table.setFilter("start", r.start);
@@ -52,7 +59,7 @@ export default function DashboardPage() {
   const isLoading = table.query.isLoading;
   const isError = table.query.isError;
 
-  const [msg, setMsg] = useState<string | null>(null);
+  const [detail, setDetail] = useState<User | null>(null);
   const [pendingAction, setPendingAction] = useState<"Masuk" | "Keluar" | null>(null);
   const faceRequired = process.env.NEXT_PUBLIC_FACE_REQUIRED === "true";
 
@@ -71,13 +78,42 @@ export default function DashboardPage() {
           body: payload,
         }, ApiMessageDtoSchema),
       ),
-    onSuccess: (res) => {
-      setMsg(res.message || t.success);
+    onSuccess: () => {
       setPendingAction(null);
       void invalidateDashboard();
     },
-    onError: (err: Error) => setMsg(err.message),
   });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: async (ids: string[]) =>
+      fromApiMessage(
+        await apiFetch("/api/dashboard/admin/bulk-delete", {
+          method: "POST",
+          body: JSON.stringify({ ids }),
+        }, ApiMessageDtoSchema),
+      ),
+    onSuccess: () => {
+      setShowBulkConfirm(false);
+      selection.clear();
+      void invalidateDashboard();
+    },
+  });
+
+  const handleBulkDelete = () => {
+    if (selection.selectedKeys.size) setShowBulkConfirm(true);
+  };
+
+  const handleExport = (format: "csv" | "xlsx") => {
+    downloadExport(
+      buildExportUrl("/api/dashboard/export", format, selection.selectedKeys, {
+        q: table.search || undefined,
+        ...table.filters,
+        ...(table.sortBy
+          ? { sort_by: table.sortBy, sort_dir: table.sortDirection ?? "asc" }
+          : {}),
+      }),
+    );
+  };
 
   const handleCapture = (result: AttendanceCaptureResult) => {
     if (!user || !pendingAction) return;
@@ -92,6 +128,7 @@ export default function DashboardPage() {
     }
     if (result.descriptor) formData.append("descriptor", JSON.stringify(result.descriptor));
     if (result.photo) formData.append("photo", result.photo);
+    if (result.note) formData.append("catatan_keluar", result.note);
     absenMutation.mutate(formData);
   };
 
@@ -112,30 +149,30 @@ export default function DashboardPage() {
     { key: "present", label: t.table.present, sortable: true, render: (u) => u.attendance.present },
     { key: "late", label: t.table.late, sortable: true, render: (u) => u.attendance.late },
     { key: "absent", label: t.table.absent, sortable: true, render: (u) => u.attendance.absent },
+    {
+      key: "action",
+      label: dict.table.actions,
+      render: (u) => (
+        <ActionMenu label={dict.table.openActions} items={[{ label: dict.forms.detail, onClick: () => setDetail(u) }]} />
+      ),
+    },
   ];
 
   const headerActions =
     user && user.role !== 3 ? (
       <>
-        <a
-          href="/api/dashboard/export/csv"
+        <button
+          type="button"
+          onClick={() => void downloadExport("/api/dashboard/export/csv")}
           className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
         >
           {t.exportCsv}
-        </a>
+        </button>
       </>
     ) : null;
 
   return (
     <AppShell user={user} title={t.title} actions={headerActions}>
-      {msg && (
-        <div
-          role="status"
-          className="mb-5 rounded-2xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800 px-4 py-3 text-sm text-[#fa1fa6]"
-        >
-          {msg}
-        </div>
-      )}
 
       {user?.role === 3 ? (
         <div className="space-y-6">
@@ -162,6 +199,17 @@ export default function DashboardPage() {
               {t.workHours}: {user.workStartTime || "08.00"} –{" "}
               {user.workEndTime || "17.00"} WIB
             </p>
+            {data?.todayStatus?.hasCheckedIn && data.todayStatus.latest?.checkInTime ? (
+              <p className="text-sm text-slate-600 dark:text-slate-300 mb-5">
+                {t.checkIn}: <strong>{data.todayStatus.latest.checkInTime} WIB</strong>
+                {data.todayStatus.latest.checkOutTime
+                  ? <>
+                      {" · "}
+                      {t.checkOut}: <strong>{data.todayStatus.latest.checkOutTime} WIB</strong>
+                    </>
+                  : null}
+              </p>
+            ) : null}
             {faceRequired && !user.faceEnrolled && (
               <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
                 {t.faceNotEnrolled}{" "}
@@ -211,23 +259,35 @@ export default function DashboardPage() {
           <p className="text-sm text-slate-500">
             {t.totalEmployees}: <strong>{table.totalRows}</strong>
           </p>
+          <TableBulkBar
+            selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+            exportCsvLabel={dict.dashboard.exportCsv}
+            exportExcelLabel={dict.common.exportExcel}
+            deleteLabel={dict.common.deleteSelected}
+            onExport={handleExport}
+            onDelete={handleBulkDelete}
+            disabled={bulkDeleteMutation.isPending}
+          />
           <DataTable
             columns={columns}
             data={data?.interns ?? []}
             rowKey={(u) => u.id}
+            selectable
+            selectedKeys={selection.selectedKeys}
+            onToggleRow={selection.toggle}
+            onToggleAll={(checked) =>
+              selection.toggleAll((data?.interns ?? []).map((u) => u.id), checked)
+            }
+            selectAllLabel={dict.common.selectAllRows}
+            selectRowLabel={dict.common.selectRow}
             loading={table.query.isFetching}
             sortBy={table.sortBy}
             sortDirection={table.sortDirection}
             onSort={table.toggleSort}
+            limit={3}
+            heightMode="normal"
             emptyText={dict.table.empty}
             loadingText={dict.table.loading}
-          />
-          <Pagination
-            page={table.page}
-            perPage={table.perPage}
-            total={table.totalRows}
-            onPageChange={table.setPage}
-            onPerPageChange={table.setPerPage}
           />
 
         </div>
@@ -239,6 +299,8 @@ export default function DashboardPage() {
           faceRequired={faceRequired}
           withPhoto
           withGeo
+          noteLabel={pendingAction === "Keluar" ? dict.attendanceCapture.noteLabel : undefined}
+          notePlaceholder={dict.attendanceCapture.notePlaceholder}
           labels={{
             camera: dict.attendanceCapture.camera,
             faceDetected: dict.attendanceCapture.faceDetected,
@@ -254,6 +316,34 @@ export default function DashboardPage() {
           onCapture={handleCapture}
         />
       )}
+      <DetailModal
+        open={!!detail}
+        title={detail ? `${dict.forms.detailUser} — ${detail.name}` : ""}
+        entries={
+          detail
+            ? [
+                { label: t.table.name, value: detail.name },
+                { label: t.table.email, value: detail.email },
+                { label: dict.forms.label.jobs, value: detail.jobTitle },
+                { label: dict.forms.label.department, value: detail.department },
+                { label: dict.forms.label.period, value: [detail.startDate, detail.endDate].filter(Boolean).join(" – ") },
+                { label: t.table.present, value: detail.attendance.present },
+                { label: t.table.late, value: detail.attendance.late },
+                { label: t.table.absent, value: detail.attendance.absent },
+              ]
+            : []
+        }
+        onClose={() => setDetail(null)}
+      />
+      <ConfirmModal
+        open={showBulkConfirm}
+        title={dict.common.deleteSelected}
+        message={dict.common.bulkDeleteConfirm.replace("{count}", String(selection.count))}
+        confirmLabel={dict.common.deleteSelected}
+        loading={bulkDeleteMutation.isPending}
+        onClose={() => setShowBulkConfirm(false)}
+        onConfirm={() => bulkDeleteMutation.mutate([...selection.selectedKeys])}
+      />
     </AppShell>
   );
 }

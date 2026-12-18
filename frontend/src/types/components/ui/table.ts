@@ -19,6 +19,19 @@ export interface DataTableProps<T> {
   sortBy?: string | null;
   sortDirection?: SortDirection | null;
   onSort?: (key: string) => void;
+  /** Tampilkan hanya N baris teratas; baris lain tidak dirender. */
+  limit?: number;
+  /** Tampilkan kolom checkbox seleksi baris + checkbox header (select all halaman ini). */
+  selectable?: boolean;
+  selectedKeys?: ReadonlySet<string>;
+  onToggleRow?: (key: string, checked: boolean) => void;
+  onToggleAll?: (checked: boolean) => void;
+  selectAllLabel?: string;
+  selectRowLabel?: string;
+  /** Tinggi wadah: "fill" = rentang viewport (default), "normal" = mengikuti isi tabel. */
+  heightMode?: "fill" | "normal";
+  /** Kelas tambahan untuk wadah tabel (kustomisasi lewat props). */
+  containerClassName?: string;
   emptyText: string;
   loadingText: string;
 }

@@ -69,6 +69,8 @@ pub struct AppConfig {
     /// Endpoint publik yang dipakai browser; presigned URL ditandatangani terhadap host ini.
     pub minio_public_endpoint: String,
     pub minio_bucket: String,
+    /// Bucket khusus dokumen/lampiran unggahan pengguna (dibuat otomatis bila belum ada).
+    pub minio_documents_bucket: String,
     pub minio_access_key: String,
     pub minio_secret_key: String,
     pub minio_region: String,
@@ -202,6 +204,8 @@ impl AppConfig {
                 .map(|v| v.trim().trim_end_matches('/').to_string())
                 .unwrap_or_default(),
             minio_bucket: env::var("MINIO_BUCKET").unwrap_or_else(|_| "absensiku".to_string()),
+            minio_documents_bucket: env::var("MINIO_DOCUMENTS_BUCKET")
+                .unwrap_or_else(|_| "employee-documents".to_string()),
             minio_access_key: env::var("MINIO_ACCESS_KEY").unwrap_or_default(),
             minio_secret_key: env::var("MINIO_SECRET_KEY").unwrap_or_default(),
             minio_region: env::var("MINIO_REGION").unwrap_or_else(|_| "us-east-1".to_string()),

@@ -8,6 +8,7 @@ pub async fn cron_task(
     auth: AuthUser,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_superuser()?;
+    auth.require_permission(&state, "admin.manage").await?;
     let marked_absent = state.services.run_cron_absent().await?;
     Ok((
         StatusCode::OK,

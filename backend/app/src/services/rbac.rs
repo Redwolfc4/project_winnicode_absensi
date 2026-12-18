@@ -9,8 +9,9 @@ use crate::{
     domain::{
         models::{UserDoc, UserPermissionDoc},
         rbac::{
-            default_role_keys, resolve, superuser_role_keys, sub_admin_grant_keys, Resolved,
-            CATALOG, DEFAULT_DEPARTMENT, DEFAULT_ROLE, SUPERUSER_DEPARTMENT, SUPERUSER_ROLE,
+            default_role_keys, resolve, sub_admin_role_keys, superuser_role_keys, Resolved,
+            CATALOG, DEFAULT_DEPARTMENT, DEFAULT_ROLE, SUB_ADMIN_ROLE, SUPERUSER_DEPARTMENT,
+            SUPERUSER_ROLE,
         },
         repositories::UserRepository,
     },
@@ -104,16 +105,54 @@ pub async fn ensure_department(repo: &RbacRepo, name: &str) -> Result<(ObjectId,
     Ok((dept_id, role_id))
 }
 
+/// Departemen beserta role Sub Admin-nya (dibuat dengan permission admin saat pertama dibuat).
+pub async fn ensure_sub_admin_role(repo: &RbacRepo, dept_id: ObjectId) -> Result<ObjectId, AppError> {
+    match repo.find_role_by_name(dept_id, SUB_ADMIN_ROLE).await? {
+        Some(r) => require_id(r.id, "role"),
+        None => {
+            let id = repo.insert_role(SUB_ADMIN_ROLE, dept_id).await?;
+            let perms = permission_ids(repo, &sub_admin_role_keys()).await?;
+            repo.replace_role_permissions(id, perms).await?;
+            Ok(id)
+        }
+    }
+}
+
+/// Hapus override grant standar Sub Admin (saat akun diturunkan dari Sub Admin).
+pub async fn clear_standard_admin_grants(repo: &RbacRepo, user_id: ObjectId) -> Result<(), AppError> {
+    let ids = permission_ids(repo, &sub_admin_role_keys()).await?;
+    repo.delete_user_grants(user_id, ids).await
+}
+
 /// Mengisi `role_id` dan `department_id` untuk user baru sebelum disimpan.
+/// Role 2 memakai role departemen "Sub Admin"; role lain memakai role Default.
 pub async fn assign_new_user(repo: &RbacRepo, user: &mut UserDoc) -> Result<(), AppError> {
     let (dept_id, role_id) = if user.role == 1 {
         ensure_superuser(repo).await?
     } else {
         let name = user.departement.trim();
-        ensure_department(repo, if name.is_empty() { DEFAULT_DEPARTMENT } else { name }).await?
+        let (dept_id, default_role_id) =
+            ensure_department(repo, if name.is_empty() { DEFAULT_DEPARTMENT } else { name }).await?;
+        let role_id = if user.role == 2 {
+            ensure_sub_admin_role(repo, dept_id).await?
+        } else {
+            default_role_id
+        };
+        (dept_id, role_id)
     };
     user.department_id = Some(dept_id);
     user.role_id = Some(role_id);
+    Ok(())
+}
+
+/// Sinkronkan RBAC setelah `jobs`/`departement`/`role` berubah (dipakai edit akun).
+pub async fn sync_user_rbac(repo: &RbacRepo, user: &mut UserDoc) -> Result<(), AppError> {
+    assign_new_user(repo, user).await?;
+    if user.role != 2 {
+        if let Some(user_id) = user.id {
+            clear_standard_admin_grants(repo, user_id).await?;
+        }
+    }
     Ok(())
 }
 
@@ -156,21 +195,32 @@ pub async fn seed_defaults(repo: &RbacRepo) -> Result<(), AppError> {
             ensure_superuser(repo).await?
         } else {
             let name = user.departement.trim();
-            ensure_department(repo, if name.is_empty() { DEFAULT_DEPARTMENT } else { name }).await?
+            let (dept_id, default_role_id) =
+                ensure_department(repo, if name.is_empty() { DEFAULT_DEPARTMENT } else { name })
+                    .await?;
+            let role_id = if user.role == 2 {
+                ensure_sub_admin_role(repo, dept_id).await?
+            } else {
+                default_role_id
+            };
+            (dept_id, role_id)
         };
         repo.set_user_rbac(user_id, role_id, dept_id).await?;
-        if user.role == 2 {
-            let ids = permission_ids(repo, &sub_admin_grant_keys()).await?;
-            let rows = ids
-                .into_iter()
-                .map(|permission_id| UserPermissionDoc {
-                    user_id,
-                    permission_id,
-                    effect: "grant".to_string(),
-                })
-                .collect();
-            repo.replace_user_overrides(user_id, rows).await?;
+    }
+
+    // Migrasi akun Sub Admin lama: pindahkan mereka ke role departemen "Sub Admin"
+    // dan hapus override grant standar agar tidak ganda dengan permission role.
+    for user in repo.users_by_role(2).await? {
+        let Some(user_id) = user.id else { continue };
+        let name = user.departement.trim();
+        let (dept_id, _) =
+            ensure_department(repo, if name.is_empty() { DEFAULT_DEPARTMENT } else { name })
+                .await?;
+        let role_id = ensure_sub_admin_role(repo, dept_id).await?;
+        if user.role_id != Some(role_id) || user.department_id != Some(dept_id) {
+            repo.set_user_rbac(user_id, role_id, dept_id).await?;
         }
+        clear_standard_admin_grants(repo, user_id).await?;
     }
     Ok(())
 }

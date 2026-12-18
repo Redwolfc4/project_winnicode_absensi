@@ -10,7 +10,7 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use crate::{
     docs::openapi::{openapi_json, swagger_ui},
     http::{
-        handlers::{admin, attendance, auth, cron, dashboard, health, notifications, profiles, rbac, support, tasks},
+        handlers::{attendance, auth, cron, dashboard, health, notifications, profiles, rbac, support, tasks, uploads},
         security,
     },
     AppState,
@@ -77,7 +77,12 @@ pub fn build_routes(state: AppState) -> Router {
             "/api/dashboard/admin/delete/{id}",
             post(dashboard::admin_delete_user),
         )
-        .route("/api/dashboard/export/csv", get(dashboard::export_csv))
+        .route("/api/dashboard/export", get(dashboard::export_users))
+        .route("/api/dashboard/export/csv", get(dashboard::export_users))
+        .route(
+            "/api/dashboard/admin/bulk-delete",
+            post(dashboard::bulk_delete_users),
+        )
         // Attendance History
         .route("/api/riwayat-kehadiran", get(attendance::list_attendance))
         .route(
@@ -88,15 +93,19 @@ pub fn build_routes(state: AppState) -> Router {
             "/api/riwayat-kehadiran/delete",
             post(attendance::delete_attendance),
         )
+        .route("/api/riwayat-kehadiran/export", get(attendance::export_attendance))
+        .route(
+            "/api/riwayat-kehadiran/bulk-delete",
+            post(attendance::bulk_delete_attendance),
+        )
         // Tasks
         .route("/api/tasks", get(tasks::list_tasks))
         .route("/api/tasks/add", post(tasks::add_task))
         .route("/api/tasks/edit", post(tasks::edit_task))
         .route("/api/tasks/delete", post(tasks::delete_task))
+        .route("/api/tasks/export", get(tasks::export_tasks))
+        .route("/api/tasks/bulk-delete", post(tasks::bulk_delete_tasks))
         .route("/api/tasks/user/update", post(tasks::user_submit_task))
-        // Admin Management
-        .route("/api/kelola-admin/create-account", post(admin::create_admin))
-        .route("/api/kelola-admin/delete", post(admin::delete_admin))
         // Profiles
         .route(
             "/api/profiles",
@@ -106,9 +115,16 @@ pub fn build_routes(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
         .route("/api/profiles/face", post(profiles::enroll_face))
+        // Dokumen/lampiran: batas 5 MB + overhead multipart
+        .route(
+            "/api/uploads/document",
+            post(uploads::upload_document).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
+        )
+        .route("/api/uploads/document/{user}/{file}", get(uploads::open_document))
         // Support / FAQ
         .route("/api/ask", post(support::ask))
         .route("/api/riwayat-bantuan", get(support::list_support_tickets))
+        .route("/api/riwayat-bantuan/export", get(support::export_support_tickets))
         .route(
             "/api/update-status-bantuan",
             post(support::update_support_status),
@@ -123,6 +139,7 @@ pub fn build_routes(state: AppState) -> Router {
         )
         // Notifikasi: daftar/tandai dibaca, publish ke antrean, dan stream SSE (subscriber)
         .route("/api/notifications", get(notifications::list).post(notifications::publish))
+        .route("/api/notifications/broadcast", post(notifications::broadcast))
         .route("/api/notifications/read-all", post(notifications::mark_all_read))
         .route("/api/notifications/stream", get(notifications::stream))
         .route("/api/notifications/{id}/read", post(notifications::mark_read))

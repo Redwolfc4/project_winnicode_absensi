@@ -99,6 +99,32 @@ fn err_resp(desc: &str, msg_example: &str) -> Value {
     })
 }
 
+/// Parameter query daftar server-side (lihat `domain::paging::PageQuery`).
+fn list_params(filters: &[(&str, &str)]) -> Value {
+    let mut params = vec![
+        json!({ "name": "q", "in": "query", "description": "Kata kunci (cari di kolom utama, tanpa membedakan huruf besar/kecil)", "schema": { "type": "string", "maxLength": 100 } }),
+        json!({ "name": "sort_by", "in": "query", "description": "Kolom urut (daftar putih per endpoint; nilai lain diabaikan)", "schema": { "type": "string" } }),
+        json!({ "name": "sort_dir", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "asc" } }),
+        json!({ "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } }),
+        json!({ "name": "per_page", "in": "query", "description": "Jumlah per halaman; nilai di luar daftar dipakai 10", "schema": { "type": "integer", "enum": [10, 25, 50, 100], "default": 10 } }),
+    ];
+    for (name, description) in filters {
+        params.push(json!({ "name": name, "in": "query", "description": description, "schema": { "type": "string" } }));
+    }
+    Value::Array(params)
+}
+
+fn dashboard_params() -> Value {
+    let mut v = list_params(&[
+        ("jobs", "Filter jenis kerja: Magang | Karyawan (| Admin | Sub Admin)"),
+        ("department", "Filter departemen"),
+    ]);
+    if let Value::Array(items) = &mut v {
+        items.push(json!({ "name": "scope", "in": "query", "description": "`all` = sertakan Admin/Sub Admin (hanya berlaku untuk Superuser)", "schema": { "type": "string", "enum": ["all"] } }));
+    }
+    v
+}
+
 fn unauth_resp() -> Value {
     json!({
         "description": "Unauthorized — token tidak ada, kadaluarsa, atau tidak valid",
@@ -126,6 +152,7 @@ pub fn build_openapi_spec(base_url: &str) -> Value {
         paths_system_and_auth(),
         paths_dashboard_and_attendance(),
         paths_tasks_admin_support(),
+        paths_rbac_notifications(),
     ] {
         if let Value::Object(map) = section {
             paths.extend(map);
@@ -202,6 +229,66 @@ pub fn build_openapi_spec(base_url: &str) -> Value {
 
 fn auth_security() -> Value {
     json!([{ "bearerAuth": [] }, { "cookieAuth": [] }])
+}
+
+fn paths_rbac_notifications() -> Value {
+    let auth_sec = auth_security();
+    let ok = json!({ "description": "Berhasil", "content": { "application/json": { "example": { "result": "success" } } } });
+    let obj = json!({ "type": "object" });
+    json!({
+        "/api/rbac/me/permissions": {
+            "get": { "tags": ["RBAC"], "summary": "Permission efektif akun yang login", "security": auth_sec,
+                "responses": { "200": { "description": "Berhasil", "content": { "application/json": { "example": { "result": "success", "permissions": ["absensi.read"] } } } }, "401": unauth_resp() } }
+        },
+        "/api/rbac/catalog": {
+            "get": { "tags": ["RBAC"], "summary": "Katalog permission, departemen, dan role (butuh rbac.manage)", "security": auth_sec,
+                "responses": { "200": ok.clone(), "401": unauth_resp(), "403": forbidden_resp("Anda tidak memiliki izin: rbac.manage") } }
+        },
+        "/api/rbac/roles/{id}/permissions": {
+            "post": { "tags": ["RBAC"], "summary": "Ganti permission sebuah role (butuh rbac.manage)", "security": auth_sec,
+                "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+                "requestBody": { "required": true, "content": { "application/json": { "schema": obj.clone() } } },
+                "responses": { "200": ok.clone(), "401": unauth_resp(), "403": forbidden_resp("Permission role Superuser tidak dapat diubah") } }
+        },
+        "/api/rbac/users/{id}/permissions": {
+            "get": { "tags": ["RBAC"], "summary": "Permission efektif sebuah akun beserta sumbernya", "security": auth_sec,
+                "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+                "responses": { "200": ok.clone(), "401": unauth_resp() } },
+            "post": { "tags": ["RBAC"], "summary": "Ganti override personal sebuah akun (grant/revoke)", "security": auth_sec,
+                "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+                "requestBody": { "required": true, "content": { "application/json": { "schema": obj.clone() } } },
+                "responses": { "200": ok.clone(), "401": unauth_resp() } }
+        },
+        "/api/notifications": {
+            "get": { "tags": ["Notifikasi"], "summary": "Daftar notifikasi milik user yang login", "security": auth_sec,
+                "responses": { "200": ok.clone(), "401": unauth_resp() } },
+            "post": { "tags": ["Notifikasi"], "summary": "Kirim notifikasi ke satu user (butuh admin.manage)", "security": auth_sec,
+                "requestBody": { "required": true, "content": { "application/json": { "schema": obj.clone() } } },
+                "responses": { "202": ok.clone(), "401": unauth_resp(), "403": forbidden_resp("Anda tidak memiliki izin: admin.manage") } }
+        },
+        "/api/notifications/broadcast": {
+            "post": { "tags": ["Notifikasi"], "summary": "Broadcast notifikasi ke banyak user (butuh admin.manage)", "security": auth_sec,
+                "requestBody": { "required": true, "content": { "application/json": { "schema": obj.clone() } } },
+                "responses": { "202": ok.clone(), "401": unauth_resp(), "403": forbidden_resp("Anda tidak memiliki izin: admin.manage") } }
+        },
+        "/api/notifications/read-all": {
+            "post": { "tags": ["Notifikasi"], "summary": "Tandai semua notifikasi sebagai dibaca", "security": auth_sec,
+                "responses": { "200": ok.clone(), "401": unauth_resp() } }
+        },
+        "/api/notifications/{id}/read": {
+            "post": { "tags": ["Notifikasi"], "summary": "Tandai satu notifikasi sebagai dibaca", "security": auth_sec,
+                "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+                "responses": { "200": ok.clone(), "401": unauth_resp() } }
+        },
+        "/api/notifications/stream": {
+            "get": { "tags": ["Notifikasi"], "summary": "Stream SSE notifikasi real-time", "security": auth_sec,
+                "responses": { "200": { "description": "text/event-stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } }, "401": unauth_resp() } }
+        },
+        "/api/profiles/face": {
+            "post": { "tags": ["Profil"], "summary": "Daftarkan/Perbarui template wajah", "security": auth_sec,
+                "responses": { "200": ok.clone(), "401": unauth_resp() } }
+        }
+    })
 }
 
 fn paths_system_and_auth() -> Value {
@@ -413,11 +500,13 @@ fn paths_dashboard_and_attendance() -> Value {
                     "tags": ["Dashboard"],
                     "summary": "Data dashboard sesuai role (Karyawan/Magang atau Admin/Sub Admin)",
                     "security": auth_sec,
+                    "parameters": dashboard_params(),
                     "responses": {
                         "200": {
                             "description": "Berhasil memuat dashboard",
                             "content": { "application/json": { "example": {
                                 "result": "success",
+                                "total": 1, "page": 1, "per_page": 10,
                                 "user": { "$ref": "#/components/schemas/UserPublic" },
                                 "today_status": { "sudah_masuk": true, "sudah_keluar": false, "latest": null }
                             }}}
@@ -542,16 +631,68 @@ fn paths_dashboard_and_attendance() -> Value {
                     }
                 }
             },
+            "/api/dashboard/stats": {
+                "get": {
+                    "tags": ["Dashboard"],
+                    "summary": "Ringkasan kehadiran untuk grafik (Admin/Sub Admin)",
+                    "description": "Rekap hadir/telat/tidak hadir/libur per tanggal (14 tanggal terakhir), total periode, dan tanggal terakhir.",
+                    "security": auth_sec,
+                    "responses": {
+                        "200": {
+                            "description": "Statistik",
+                            "content": { "application/json": { "example": {
+                                "result": "success",
+                                "staff_total": 12,
+                                "days": [{ "date": "15 december 2026", "hadir": 8, "telat": 2, "tidak_hadir": 1, "libur": 0 }],
+                                "totals": { "hadir": 8, "telat": 2, "tidak_hadir": 1, "libur": 0 },
+                                "latest": { "date": "15 december 2026", "hadir": 8, "telat": 2, "tidak_hadir": 1, "libur": 0 }
+                            }}}
+                        },
+                        "401": unauth_resp(),
+                        "403": forbidden_resp("Anda tidak memiliki akses")
+                    }
+                }
+            },
+            "/api/dashboard/ws": {
+                "get": {
+                    "tags": ["Dashboard"],
+                    "summary": "WebSocket statistik dashboard (Admin/Sub Admin)",
+                    "description": "Upgrade ke WebSocket (cookie `token_key`). Server mengirim JSON yang sama dengan `/api/dashboard/stats` saat tersambung, lalu setiap data berubah (dicek berkala per koneksi, tanpa pub/sub). Klien dapat mengirim teks `refresh` untuk meminta data saat itu juga. Koneksi ditutup server setelah 10 menit; sambungkan ulang.",
+                    "security": auth_sec,
+                    "responses": {
+                        "101": { "description": "Switching Protocols" },
+                        "401": unauth_resp(),
+                        "403": forbidden_resp("Anda tidak memiliki akses")
+                    }
+                }
+            },
+            "/api/dashboard/departments": {
+                "get": {
+                    "tags": ["Dashboard"],
+                    "summary": "Daftar departemen unik untuk opsi filter (Admin/Sub Admin)",
+                    "security": auth_sec,
+                    "responses": {
+                        "200": {
+                            "description": "Departemen",
+                            "content": { "application/json": { "example": { "result": "success", "items": ["IT", "HR"] } } }
+                        },
+                        "401": unauth_resp(),
+                        "403": forbidden_resp("Anda tidak memiliki akses")
+                    }
+                }
+            },
             "/api/riwayat-kehadiran": {
                 "get": {
                     "tags": ["Riwayat Kehadiran"],
                     "summary": "Daftar riwayat kehadiran",
                     "security": auth_sec,
+                    "parameters": list_params(&[("status", "Status hadir: 1 Hadir, 2 Telat, 3 Tidak Hadir, 4 Libur"), ("jobs", "Filter jenis kerja pemilik (Admin/Sub Admin)")]),
                     "responses": {
                         "200": {
                             "description": "Daftar riwayat kehadiran",
                             "content": { "application/json": { "example": {
                                 "result": "success",
+                                "total": 1, "page": 1, "per_page": 10,
                                 "items": [{
                                     "id": "675d12ab34cd56ef78901236",
                                     "user_id": "675d12ab34cd56ef78901234",
@@ -628,11 +769,13 @@ fn paths_tasks_admin_support() -> Value {
                     "tags": ["Tugas"],
                     "summary": "Daftar tugas sesuai role",
                     "security": auth_sec,
+                    "parameters": list_params(&[("status", "Pending | Diterima | Selesai")]),
                     "responses": {
                         "200": {
                             "description": "Daftar tugas",
                             "content": { "application/json": { "example": {
                                 "result": "success",
+                                "total": 1, "page": 1, "per_page": 10,
                                 "items": [{
                                     "id": "675d12ab34cd56ef78901237",
                                     "email": "budi@gmail.com",
@@ -753,55 +896,6 @@ fn paths_tasks_admin_support() -> Value {
                     }
                 }
             },
-            "/api/kelola-admin/create-account": {
-                "post": {
-                    "tags": ["Kelola Admin"],
-                    "summary": "Buat akun Admin / Sub Admin (khusus Superuser)",
-                    "security": auth_sec,
-                    "requestBody": {
-                        "required": true,
-                        "description": L10N_JOBS,
-                        "content": { "application/json": { "example": {
-                            "nama": "Siti Admin",
-                            "email": "siti@gmail.com",
-                            "password": "password123",
-                            "jobs": "Sub Admin",
-                            "departement": "IT"
-                        }}}
-                    },
-                    "responses": {
-                        "201": {
-                            "description": "Admin dibuat",
-                            "content": { "application/json": { "example": {
-                                "result": "success",
-                                "msg": "Akun admin berhasil dibuat"
-                            }}}
-                        },
-                        "400": err_resp("Validasi gagal", "Email sudah terdaftar"),
-                        "401": unauth_resp(),
-                        "403": forbidden_resp("Hanya Admin Superuser yang dapat mengakses fitur ini")
-                    }
-                }
-            },
-            "/api/kelola-admin/delete": {
-                "post": {
-                    "tags": ["Kelola Admin"],
-                    "summary": "Hapus akun Admin / Sub Admin (khusus Superuser)",
-                    "security": auth_sec,
-                    "responses": {
-                        "200": {
-                            "description": "Admin dihapus",
-                            "content": { "application/json": { "example": {
-                                "result": "success",
-                                "msg": "Akun admin berhasil dihapus"
-                            }}}
-                        },
-                        "400": err_resp("ID tidak valid", "ID admin tidak valid"),
-                        "401": unauth_resp(),
-                        "403": forbidden_resp("Hanya Admin Superuser yang dapat mengakses fitur ini")
-                    }
-                }
-            },
             "/api/profiles": {
                 "get": {
                     "tags": ["Profil"],
@@ -880,11 +974,13 @@ fn paths_tasks_admin_support() -> Value {
                     "tags": ["Bantuan"],
                     "summary": "Daftar tiket bantuan (Admin/Sub Admin)",
                     "security": auth_sec,
+                    "parameters": list_params(&[("status", "Menunggu | Diproses | Selesai")]),
                     "responses": {
                         "200": {
                             "description": "Daftar tiket",
                             "content": { "application/json": { "example": {
                                 "result": "success",
+                                "total": 1, "page": 1, "per_page": 10,
                                 "items": [{
                                     "id": "675d12ab34cd56ef78901238",
                                     "no_ticket": "TKT-A1B2C3D4",
@@ -971,6 +1067,9 @@ mod tests {
             "/api/dashboard/admin/edit",
             "/api/dashboard/admin/delete/{id}",
             "/api/dashboard/export/csv",
+            "/api/dashboard/stats",
+            "/api/dashboard/ws",
+            "/api/dashboard/departments",
             "/api/riwayat-kehadiran",
             "/api/riwayat-kehadiran/edit",
             "/api/riwayat-kehadiran/delete",
@@ -979,13 +1078,21 @@ mod tests {
             "/api/tasks/edit",
             "/api/tasks/delete",
             "/api/tasks/user/update",
-            "/api/kelola-admin/create-account",
-            "/api/kelola-admin/delete",
             "/api/profiles",
             "/api/ask",
             "/api/riwayat-bantuan",
             "/api/update-status-bantuan",
             "/api/cron_task",
+            "/api/rbac/me/permissions",
+            "/api/rbac/catalog",
+            "/api/rbac/roles/{id}/permissions",
+            "/api/rbac/users/{id}/permissions",
+            "/api/notifications",
+            "/api/notifications/broadcast",
+            "/api/notifications/read-all",
+            "/api/notifications/{id}/read",
+            "/api/notifications/stream",
+            "/api/profiles/face",
         ] {
             assert!(paths.contains_key(expected), "Missing OpenAPI path: {expected}");
         }

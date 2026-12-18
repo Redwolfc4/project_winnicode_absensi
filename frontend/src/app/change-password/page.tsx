@@ -7,10 +7,10 @@ import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
 import { apiFetch, useMeQuery } from "../../lib/api";
 import { toFieldErrors } from "../../lib/validation";
+import { toast } from "../../lib/toast";
 import { useLanguage } from "../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
 import PasswordChecklist from "../../components/ui/PasswordChecklist";
-import { toast } from "sonner";
 import { ApiMessageDtoSchema, ChangePasswordRequestSchema, fromApiMessage, type ChangePasswordRequestDto } from "../../dto";
 import type { FieldErrors } from "../../types/lib/schemas";
 
@@ -44,14 +44,12 @@ export default function ChangePasswordPage() {
           body: JSON.stringify(payload),
         }, ApiMessageDtoSchema),
       ),
-    onSuccess: (res) => {
-      toast.success(res.message ?? "");
+    onSuccess: () => {
       setFieldErrors({});
       setPasswordLama("");
       setPasswordBaru("");
       setKonfirmasi("");
     },
-    onError: (err: Error) => toast.error(err.message),
   });
 
   const handleSubmit = (e: FormEvent) => {
@@ -63,7 +61,10 @@ export default function ChangePasswordPage() {
       konfirmasi_password: konfirmasi,
     });
     if (!parsed.success) {
-      setFieldErrors(toFieldErrors(parsed.error));
+      const errors = toFieldErrors(parsed.error);
+      setFieldErrors(errors);
+      const firstError = Object.values(errors)[0];
+      if (firstError) toast.warning(firstError);
       return;
     }
     mutation.mutate(parsed.data);
@@ -72,14 +73,12 @@ export default function ChangePasswordPage() {
   return (
     <AppShell user={data || null} title={t.title}>
       <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <FormField label={t.oldLabel} htmlFor="old-password" required error={fieldErrors.password_lama}>
             <input
               id="old-password"
               type="password"
               required
-              aria-invalid={!!fieldErrors.password_lama}
-              aria-describedby={fieldErrors.password_lama ? "old-password-helper" : undefined}
               value={passwordLama}
               onChange={(e) => { setPasswordLama(e.target.value); clearFieldError("password_lama"); }}
               placeholder={t.oldPlaceholder}
@@ -93,7 +92,7 @@ export default function ChangePasswordPage() {
                 type="password"
                 required
                 aria-invalid={!!fieldErrors.password_baru}
-                aria-describedby={fieldErrors.password_baru ? "new-password-helper" : undefined}
+                aria-describedby={fieldErrors.password_baru ? "new-password-error" : undefined}
                 value={passwordBaru}
                 onChange={(e) => { setPasswordBaru(e.target.value); clearFieldError("password_baru"); }}
                 placeholder={t.newPlaceholder}
@@ -107,8 +106,6 @@ export default function ChangePasswordPage() {
               id="confirm-password"
               type="password"
               required
-              aria-invalid={!!fieldErrors.konfirmasi_password}
-              aria-describedby={fieldErrors.konfirmasi_password ? "confirm-password-helper" : undefined}
               value={konfirmasi}
               onChange={(e) => { setKonfirmasi(e.target.value); clearFieldError("konfirmasi_password"); }}
               placeholder={t.confirmPlaceholder}

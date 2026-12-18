@@ -14,7 +14,16 @@
     "light": "Light",
     "dark": "Dark",
     "close": "Close",
-    "slide": "Slide"
+    "slide": "Slide",
+    "success": "Done",
+    "failed": "Something went wrong. Please try again.",
+    "exportExcel": "Export Excel",
+    "deleteSelected": "Delete Selected",
+    "bulkDeleteConfirm": "Delete {count} selected items? This cannot be undone.",
+    "selectedCount": "{count} selected",
+    "selectAllRows": "Select all rows on this page",
+    "selectRow": "Select row",
+    "confirmDeleteNamed": "Delete {name}? This cannot be undone."
   },
   "shell": {
     "primaryNav": "Main navigation",
@@ -23,7 +32,9 @@
     "notifications": "Notifications",
     "notificationsEmpty": "No notifications yet",
     "markAllRead": "Mark all as read",
-    "language": "Language"
+    "language": "Language",
+    "confirmLogoutTitle": "Leave AbsensiKu?",
+    "confirmLogoutBody": "The session for {name} will end and you will need to log in again to continue."
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -31,10 +42,46 @@
     "tasks": "Tasks & Progress",
     "profile": "My Profile",
     "changePassword": "Change Password",
-    "manageAdmins": "Manage Admins",
     "supportHistory": "Support History",
     "settings": "Settings",
-    "manageUsers": "Manage Users"
+    "manageUsers": "Manage Users",
+    "rbac": "Access Control"
+  },
+  "rbac": {
+    "title": "Access Control",
+    "subtitle": "Manage department role permissions and per-user overrides.",
+    "tabRoles": "Roles & Departments",
+    "tabUsers": "User Overrides",
+    "department": "Department",
+    "role": "Role",
+    "save": "Save",
+    "saved": "Saved",
+    "adminOnly": "Admin",
+    "superuserLocked": "The Superuser role always has every permission.",
+    "searchUser": "Search name/email...",
+    "selectUser": "Select a user",
+    "inherit": "Inherit",
+    "grant": "Grant",
+    "revoke": "Revoke",
+    "effective": "Effective",
+    "noDepartment": "No departments",
+    "noRole": "No roles"
+  },
+  "adminTools": {
+    "notifyTitle": "Send Notification",
+    "targetUser": "Specific user",
+    "targetAll": "All participants",
+    "searchUser": "Search user...",
+    "titleLabel": "Title",
+    "bodyLabel": "Message",
+    "send": "Send",
+    "sent": "Sent",
+    "cronTitle": "Auto-mark Absent",
+    "runCron": "Run Now",
+    "cronDone": "Done",
+    "markedAbsent": "marked absent",
+    "health": "Server status",
+    "ok": "OK"
   },
   "landing": {
     "headerCta": "Sign In / Register",
@@ -358,6 +405,9 @@
     "delete": "Delete",
     "confirmDelete": "Delete this task?",
     "progressNote": "Sent via Next.js",
+    "progressNoteLabel": "Progress note (optional)",
+    "progressNotePlaceholder": "Describe the result or any blockers...",
+    "done": "Done",
     "empty": "No tasks yet.",
     "progressInputPlaceholder": "Task result link..."
   },
@@ -391,18 +441,6 @@
     "newLabel": "New Password",
     "confirmLabel": "Confirm New Password"
   },
-  "admins": {
-    "title": "Manage Admins",
-    "create": "+ Create Admin Account",
-    "table": {
-      "name": "Name",
-      "email": "Email",
-      "role": "Role",
-      "department": "Department",
-      "action": "Action"
-    },
-    "confirmDelete": "Delete this admin?"
-  },
   "support": {
     "title": "Support History",
     "processing": "Processing",
@@ -434,7 +472,9 @@
     "geoAccuracyPrefix": "Location acquired, accuracy ±",
     "grantCamera": "Allow camera access to continue",
     "loadingModel": "Loading face model…",
-    "consent": "I consent to my face being recorded as an attendance verification template"
+    "consent": "I consent to my face being recorded as an attendance verification template",
+    "noteLabel": "Check-out note (optional)",
+    "notePlaceholder": "E.g. meeting finished, leaving early..."
   },
   "table": {
     "searchPlaceholder": "Search...",
@@ -474,5 +514,76 @@
     "last30Days": "Last 30 days",
     "reset": "Reset",
     "presetGroup": "Quick date range presets"
+  },
+  "forms": {
+    "detail": "Details",
+    "detailUser": "User Details",
+    "detailAttendance": "Attendance Details",
+    "detailTask": "Task Details",
+    "detailTicket": "Ticket Details",
+    "label": {
+      "name": "Full name",
+      "email": "Email",
+      "password": "Password",
+      "jobs": "Job title",
+      "department": "Department",
+      "period": "Work period",
+      "taskName": "Task title",
+      "recipient": "Recipient email",
+      "deadline": "Deadline",
+      "link": "Reference attachment",
+      "description": "Description",
+      "progressLink": "Progress proof"
+    },
+    "help": {
+      "name": "Name as on ID, up to 100 characters.",
+      "email": "Active email; used for sign-in and notifications.",
+      "password": "At least 8 characters with upper, lower case, number, and symbol.",
+      "jobs": "Determines the account's access.",
+      "department": "Example: IT, HR, Finance.",
+      "period": "Pick a start date, then an end date.",
+      "taskName": "Short and clear, up to 150 characters.",
+      "recipient": "Email of the employee/intern receiving the task.",
+      "deadline": "Submission deadline.",
+      "link": "Optional. Paste a link or upload a supporting file.",
+      "description": "Describe the expected result.",
+      "progressLink": "Paste a result link or upload a proof file.",
+      "nik": "16-digit national ID number",
+      "phone": "Active reachable phone number",
+      "school": "School or university of origin",
+      "address": "Current home address",
+      "workHours": "Normal working hours (start–end)"
+    },
+    "err": {
+      "required": "Required",
+      "email": "Invalid email format",
+      "tooLong": "Too long (max {max} characters)",
+      "period": "Pick a start and end date",
+      "periodOrder": "End date cannot be before start date",
+      "url": "Link must start with http:// or https:// or come from an upload",
+      "fileType": "File must be PDF, PNG, JPG, or WEBP",
+      "fileSize": "File size must be at most 5 MB"
+    },
+    "upload": {
+      "link": "Link",
+      "file": "Upload File",
+      "urlPlaceholder": "https://…",
+      "choose": "Choose file",
+      "hint": "PDF, PNG, JPG, or WEBP · max 5 MB",
+      "uploading": "Uploading…",
+      "done": "Uploaded",
+      "remove": "Remove file",
+      "open": "Open file"
+    },
+    "range": {
+      "placeholder": "Select period",
+      "start": "Start",
+      "end": "End",
+      "prev": "Previous month",
+      "next": "Next month",
+      "clear": "Clear",
+      "apply": "Done"
+    },
+    "sessionExpired": "Your session has expired, please sign in again"
   }
 }

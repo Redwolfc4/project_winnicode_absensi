@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import NavIcon from "../ui/NavIcon";
 import { getDictionary } from "../../languages";
 import { useLanguage } from "../../lib/useLanguage";
 import { useDismissOnOutside } from "../useDismissOnOutside";
@@ -29,7 +30,7 @@ export default function NotificationBell() {
         aria-controls="notification-panel"
         className="relative rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs"
       >
-        <span aria-hidden="true">🔔</span>
+        <NavIcon name="bell" className="h-[18px] w-[18px]" />
         {unread > 0 && (
           <span className="absolute -top-1.5 -right-1.5 min-w-[1.1rem] rounded-full bg-[#fa1fa6] px-1 text-[10px] font-bold text-white">
             {unread > 99 ? "99+" : unread}

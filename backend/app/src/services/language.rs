@@ -50,6 +50,7 @@ pub fn canonical_task_status(value: &str) -> &str {
         "diterima" | "accepted" | "accept" | "已接受" | "接受" => "Diterima",
         "pending" | "待处理" | "待审核" => "Pending",
         "selesai" | "done" | "completed" | "已完成" | "完成" => "Selesai",
+        "submitted" | "dikirim" | "提交" | "已提交" => "Submitted",
         _ => value.trim(),
     }
 }

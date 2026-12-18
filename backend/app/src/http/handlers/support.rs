@@ -92,12 +92,30 @@ pub async fn list_support_tickets(
     ))
 }
 
+pub async fn export_support_tickets(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_admin()?;
+    auth.require_permission(&state, "export.csv").await?;
+    let format = params
+        .get("format")
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| "csv".to_string());
+    let ids = crate::services::export::parse_export_ids(params.get("ids"))?;
+    let query = PageQuery::from_params(&params, &["status"]);
+    let table = state.services.export_support_table(&query, ids).await?;
+    crate::services::export::export_response(&table, &format, "riwayat_bantuan")
+}
+
 pub async fn update_support_status(
     State(state): State<AppState>,
     auth: AuthUser,
     Json(body): Json<UpdateStatusSupportReq>,
 ) -> Result<impl IntoResponse, AppError> {
-    auth.require_superuser()?;
+    auth.require_admin()?;
+    auth.require_permission(&state, "bantuan.manage").await?;
     let oid = parse_object_id(&body.id, "ID bantuan")?;
     let msg = state
         .services

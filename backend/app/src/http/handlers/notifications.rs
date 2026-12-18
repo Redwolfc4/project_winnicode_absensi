@@ -31,6 +31,18 @@ pub struct PublishReq {
     pub body: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct BroadcastReq {
+    #[serde(default)]
+    pub user_ids: Vec<String>,
+    #[serde(default)]
+    pub jobs: String,
+    #[serde(default)]
+    pub department: String,
+    pub title: String,
+    pub body: String,
+}
+
 /// Daftar notifikasi milik user yang login beserta jumlah yang belum dibaca.
 pub async fn list(State(state): State<AppState>, AuthUser(claims): AuthUser) -> Result<impl IntoResponse, AppError> {
     let user_id = parse_object_id(&claims.user_id, "User")?;
@@ -91,6 +103,79 @@ pub async fn publish(
     };
     enqueue(conn, &job).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "result": "success", "msg": "Notifikasi masuk antrean" }))))
+}
+
+/// Broadcast: kirim ke beberapa user sekaligus (`user_ids`) atau semua peserta
+/// sesuai filter `jobs`/`department` (tanpa filter = semua Magang/Karyawan).
+pub async fn broadcast(
+    State(state): State<AppState>,
+    AuthUser(claims): AuthUser,
+    Json(body): Json<BroadcastReq>,
+) -> Result<impl IntoResponse, AppError> {
+    let caller = parse_object_id(&claims.user_id, "User")?;
+    require_permission(state.services.users.as_ref(), &state.rbac, caller, ADMIN_MANAGE).await?;
+
+    let title = body.title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
+        return Err(AppError::bad_request("Judul wajib diisi, maksimal 120 karakter"));
+    }
+    if body.body.chars().count() > MAX_BODY_CHARS {
+        return Err(AppError::bad_request("Isi maksimal 1000 karakter"));
+    }
+    let conn = state
+        .amqp
+        .as_ref()
+        .ok_or_else(|| AppError::internal("Publish notifikasi membutuhkan AMQP_URL"))?;
+
+    let mut targets: Vec<bson::oid::ObjectId> = Vec::new();
+    if !body.user_ids.is_empty() {
+        for raw in &body.user_ids {
+            let id = parse_object_id(raw, "User tujuan")?;
+            if state.services.users.find_by_id(id).await?.is_none() {
+                return Err(AppError::bad_request("User tujuan tidak ditemukan"));
+            }
+            if !targets.contains(&id) {
+                targets.push(id);
+            }
+        }
+    } else {
+        let jobs = crate::services::language::canonical_job(body.jobs.trim()).to_string();
+        let dept = body.department.trim();
+        for user in state.services.users.list_all().await? {
+            let Some(uid) = user.id else { continue };
+            if user.role != 3 {
+                continue;
+            }
+            if !body.jobs.trim().is_empty() && user.jobs != jobs {
+                continue;
+            }
+            if !dept.is_empty() && user.departement != dept {
+                continue;
+            }
+            targets.push(uid);
+        }
+    }
+    if targets.is_empty() {
+        return Err(AppError::bad_request("Tidak ada user tujuan"));
+    }
+    if targets.len() > 1000 {
+        return Err(AppError::bad_request("User tujuan maksimal 1000"));
+    }
+
+    let mut queued = 0usize;
+    for target in targets {
+        let job = NotifyJob {
+            user_id: target.to_hex(),
+            title: title.to_string(),
+            body: body.body.clone(),
+        };
+        enqueue(conn, &job).await?;
+        queued += 1;
+    }
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({ "result": "success", "msg": "Notifikasi broadcast masuk antrean", "queued": queued })),
+    ))
 }
 
 /// Subscriber: user mendaftar ke routing key miliknya, lalu menerima setiap notifikasi yang dipublish.

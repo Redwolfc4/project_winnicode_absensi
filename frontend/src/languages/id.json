@@ -14,7 +14,16 @@
     "light": "Terang",
     "dark": "Gelap",
     "close": "Tutup",
-    "slide": "Slide"
+    "slide": "Slide",
+    "success": "Berhasil",
+    "failed": "Terjadi kesalahan. Coba lagi.",
+    "exportExcel": "Export Excel",
+    "deleteSelected": "Hapus Terpilih",
+    "bulkDeleteConfirm": "Hapus {count} data terpilih? Tindakan ini tidak dapat dibatalkan.",
+    "selectedCount": "{count} dipilih",
+    "selectAllRows": "Pilih semua baris di halaman ini",
+    "selectRow": "Pilih baris",
+    "confirmDeleteNamed": "Hapus {name}? Tindakan ini tidak dapat dibatalkan."
   },
   "shell": {
     "primaryNav": "Navigasi utama",
@@ -23,7 +32,9 @@
     "notifications": "Notifikasi",
     "notificationsEmpty": "Belum ada notifikasi",
     "markAllRead": "Tandai semua dibaca",
-    "language": "Bahasa"
+    "language": "Bahasa",
+    "confirmLogoutTitle": "Keluar dari AbsensiKu?",
+    "confirmLogoutBody": "Sesi {name} akan diakhiri dan Anda harus login lagi untuk melanjutkan."
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -31,10 +42,46 @@
     "tasks": "Tugas & Progres",
     "profile": "Profil Saya",
     "changePassword": "Ubah Password",
-    "manageAdmins": "Kelola Admin",
     "supportHistory": "Riwayat Bantuan",
     "settings": "Pengaturan",
-    "manageUsers": "Kelola Pengguna"
+    "manageUsers": "Kelola Pengguna",
+    "rbac": "Kelola Akses"
+  },
+  "rbac": {
+    "title": "Kelola Akses",
+    "subtitle": "Atur permission per role departemen dan override personal per akun.",
+    "tabRoles": "Role & Departemen",
+    "tabUsers": "Override User",
+    "department": "Departemen",
+    "role": "Role",
+    "save": "Simpan",
+    "saved": "Tersimpan",
+    "adminOnly": "Admin",
+    "superuserLocked": "Role Superuser selalu memiliki seluruh permission.",
+    "searchUser": "Cari nama/email...",
+    "selectUser": "Pilih user",
+    "inherit": "Warisan",
+    "grant": "Grant",
+    "revoke": "Revoke",
+    "effective": "Efektif",
+    "noDepartment": "Tidak ada departemen",
+    "noRole": "Tidak ada role"
+  },
+  "adminTools": {
+    "notifyTitle": "Kirim Notifikasi",
+    "targetUser": "User tertentu",
+    "targetAll": "Semua peserta",
+    "searchUser": "Cari user...",
+    "titleLabel": "Judul",
+    "bodyLabel": "Isi",
+    "send": "Kirim",
+    "sent": "Terkirim",
+    "cronTitle": "Tandai Alpa Otomatis",
+    "runCron": "Jalankan Sekarang",
+    "cronDone": "Selesai",
+    "markedAbsent": "ditandai alpa",
+    "health": "Status server",
+    "ok": "OK"
   },
   "landing": {
     "headerCta": "Masuk / Daftar",
@@ -358,6 +405,9 @@
     "delete": "Hapus",
     "confirmDelete": "Hapus tugas ini?",
     "progressNote": "Dikirim via Next.js",
+    "progressNoteLabel": "Catatan progres (opsional)",
+    "progressNotePlaceholder": "Jelaskan hasil atau kendala...",
+    "done": "Selesai",
     "empty": "Belum ada tugas.",
     "progressInputPlaceholder": "Link hasil tugas..."
   },
@@ -391,18 +441,6 @@
     "newLabel": "Password Baru",
     "confirmLabel": "Konfirmasi Password Baru"
   },
-  "admins": {
-    "title": "Kelola Admin",
-    "create": "+ Buat Akun Admin",
-    "table": {
-      "name": "Nama",
-      "email": "Email",
-      "role": "Role",
-      "department": "Departemen",
-      "action": "Aksi"
-    },
-    "confirmDelete": "Hapus admin ini?"
-  },
   "support": {
     "title": "Riwayat Bantuan",
     "processing": "Diproses",
@@ -434,7 +472,9 @@
     "geoAccuracyPrefix": "Lokasi didapat, akurasi ±",
     "grantCamera": "Izinkan akses kamera untuk melanjutkan",
     "loadingModel": "Memuat model wajah…",
-    "consent": "Saya menyetujui wajah saya direkam sebagai template verifikasi absensi"
+    "consent": "Saya menyetujui wajah saya direkam sebagai template verifikasi absensi",
+    "noteLabel": "Catatan keluar (opsional)",
+    "notePlaceholder": "Contoh: rapat selesai, izin keluar..."
   },
   "table": {
     "searchPlaceholder": "Cari...",
@@ -474,5 +514,76 @@
     "last30Days": "30 hari terakhir",
     "reset": "Reset",
     "presetGroup": "Pilihan cepat rentang tanggal"
+  },
+  "forms": {
+    "detail": "Detail",
+    "detailUser": "Detail Pengguna",
+    "detailAttendance": "Detail Kehadiran",
+    "detailTask": "Detail Tugas",
+    "detailTicket": "Detail Tiket",
+    "label": {
+      "name": "Nama lengkap",
+      "email": "Email",
+      "password": "Password",
+      "jobs": "Jabatan",
+      "department": "Departemen",
+      "period": "Periode kerja",
+      "taskName": "Judul tugas",
+      "recipient": "Email penerima",
+      "deadline": "Deadline",
+      "link": "Lampiran referensi",
+      "description": "Deskripsi",
+      "progressLink": "Bukti progres"
+    },
+    "help": {
+      "name": "Nama sesuai identitas, maksimal 100 karakter.",
+      "email": "Email aktif; dipakai untuk login dan notifikasi.",
+      "password": "Minimal 8 karakter, kombinasi huruf besar, kecil, angka, dan simbol.",
+      "jobs": "Menentukan hak akses akun.",
+      "department": "Contoh: IT, HR, Finance.",
+      "period": "Pilih tanggal mulai lalu tanggal selesai.",
+      "taskName": "Ringkas dan jelas, maksimal 150 karakter.",
+      "recipient": "Email akun Karyawan/Magang yang menerima tugas.",
+      "deadline": "Batas waktu pengumpulan.",
+      "link": "Opsional. Tempel tautan atau unggah file pendukung.",
+      "description": "Jelaskan hasil yang diharapkan.",
+      "progressLink": "Tempel tautan hasil atau unggah file bukti.",
+      "nik": "NIK 16 digit sesuai KTP",
+      "phone": "Nomor HP aktif yang dapat dihubungi",
+      "school": "Asal sekolah atau universitas",
+      "address": "Alamat domisili saat ini",
+      "workHours": "Jam kerja normal (mulai–selesai)"
+    },
+    "err": {
+      "required": "Wajib diisi",
+      "email": "Format email tidak valid",
+      "tooLong": "Terlalu panjang (maksimal {max} karakter)",
+      "period": "Pilih tanggal mulai dan selesai",
+      "periodOrder": "Tanggal selesai tidak boleh sebelum tanggal mulai",
+      "url": "Tautan harus diawali http:// atau https:// atau berasal dari unggahan",
+      "fileType": "Format file harus PDF, PNG, JPG, atau WEBP",
+      "fileSize": "Ukuran file maksimal 5 MB"
+    },
+    "upload": {
+      "link": "Link",
+      "file": "Upload File",
+      "urlPlaceholder": "https://…",
+      "choose": "Pilih file",
+      "hint": "PDF, PNG, JPG, atau WEBP · maks 5 MB",
+      "uploading": "Mengunggah…",
+      "done": "Terunggah",
+      "remove": "Hapus file",
+      "open": "Buka file"
+    },
+    "range": {
+      "placeholder": "Pilih periode",
+      "start": "Mulai",
+      "end": "Selesai",
+      "prev": "Bulan sebelumnya",
+      "next": "Bulan berikutnya",
+      "clear": "Kosongkan",
+      "apply": "Selesai"
+    },
+    "sessionExpired": "Sesi Anda telah berakhir, silakan login kembali"
   }
 }

@@ -13,6 +13,7 @@ export default function AdminCharts({ params, onChange }: { params: DashboardSta
   const t = getDictionary(useLanguage()).dashboard.charts;
   const { stats, live } = useDashboardStats(true, params, onChange);
   const fmtDay = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "");
+  const latestLabel = params.end ? fmtDay(params.end) : t.today;
   const rangeLabel = params.start && params.end ? ` (${fmtDay(params.start)} – ${fmtDay(params.end)})` : "";
 
   const series: ChartSeries[] = (["hadir", "telat", "tidak_hadir", "libur"] as const).map((key) => ({
@@ -44,9 +45,9 @@ export default function AdminCharts({ params, onChange }: { params: DashboardSta
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
           { label: t.staffTotal, value: stats?.staff_total ?? 0, color: "text-slate-900 dark:text-slate-100" },
-          { label: `${t.hadir} · ${t.today}`, value: stats?.latest?.hadir ?? 0, color: "text-emerald-600" },
-          { label: `${t.telat} · ${t.today}`, value: stats?.latest?.telat ?? 0, color: "text-amber-600" },
-          { label: `${t.tidak_hadir} · ${t.today}`, value: stats?.latest?.tidak_hadir ?? 0, color: "text-rose-600" },
+          { label: `${t.hadir} · ${latestLabel}`, value: stats?.latest?.hadir ?? 0, color: "text-emerald-600" },
+          { label: `${t.telat} · ${latestLabel}`, value: stats?.latest?.telat ?? 0, color: "text-amber-600" },
+          { label: `${t.tidak_hadir} · ${latestLabel}`, value: stats?.latest?.tidak_hadir ?? 0, color: "text-rose-600" },
         ].map((k) => (
           <div key={k.label} className={card}>
             <p className="text-xs font-medium text-slate-500">{k.label}</p>

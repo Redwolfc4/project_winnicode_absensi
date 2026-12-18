@@ -16,6 +16,8 @@ function SortIcon({ active, direction }: { active: boolean; direction?: SortDire
 /**
  * Tabel generik. Sorting hanya melaporkan kolom yang diklik lewat `onSort`; pengurutan sebenarnya
  * dilakukan server (pemanggil menyimpan sortBy/sortDirection dan mengambil ulang data).
+ * Tinggi wadah diatur lewat props: `heightMode` ("fill" default / "normal"), `limit` untuk
+ * menampilkan hanya N baris teratas, dan `containerClassName` untuk kustomisasi tambahan.
  */
 export default function DataTable<T>({
   columns,
@@ -25,16 +27,46 @@ export default function DataTable<T>({
   sortBy,
   sortDirection,
   onSort,
+  limit,
+  heightMode = "fill",
+  containerClassName = "",
+  selectable = false,
+  selectedKeys,
+  onToggleRow,
+  onToggleAll,
+  selectAllLabel,
+  selectRowLabel,
   emptyText,
   loadingText,
 }: DataTableProps<T>) {
   const dict = getDictionary(useLanguage());
+  const visible = limit != null && limit > 0 ? data.slice(0, limit) : data;
+  const heightClass =
+    heightMode === "fill" ? "min-h-[max(28rem,calc(100dvh-16rem))] max-h-[calc(100dvh-8rem)]" : "";
+  const pageKeys = visible.map((row) => rowKey(row));
+  const selectedOnPage = pageKeys.filter((key) => selectedKeys?.has(key)).length;
+  const allChecked = selectable && pageKeys.length > 0 && selectedOnPage === pageKeys.length;
+  const someChecked = selectedOnPage > 0 && !allChecked;
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <div className={`${heightClass} overflow-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${containerClassName}`}>
       <table className="w-full text-left text-sm" aria-busy={loading}>
         <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/60">
           <tr>
+            {selectable && (
+              <th scope="col" className="sticky top-0 z-10 w-10 bg-slate-50 px-4 py-3 dark:bg-slate-800">
+                <input
+                  type="checkbox"
+                  checked={allChecked}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someChecked;
+                  }}
+                  onChange={(e) => onToggleAll?.(e.target.checked)}
+                  aria-label={selectAllLabel}
+                  className="h-4 w-4 accent-[#ff66c4]"
+                />
+              </th>
+            )}
             {columns.map((col) => {
               const active = sortBy === col.key;
               return (
@@ -42,7 +74,7 @@ export default function DataTable<T>({
                   key={col.key}
                   scope="col"
                   aria-sort={col.sortable ? (active ? (sortDirection === "desc" ? "descending" : "ascending") : "none") : undefined}
-                  className={`px-4 py-3 font-semibold ${col.className ?? ""}`}
+                  className={`sticky top-0 z-10 bg-slate-50 px-4 py-3 font-semibold dark:bg-slate-800 ${col.className ?? ""}`}
                 >
                   {col.sortable && onSort ? (
                     <button
@@ -63,18 +95,33 @@ export default function DataTable<T>({
           </tr>
         </thead>
         <tbody className={`divide-y divide-slate-100 transition-opacity dark:divide-slate-800 ${loading ? "opacity-60" : ""}`}>
-          {data.map((row) => (
-            <tr key={rowKey(row)}>
-              {columns.map((col) => (
-                <td key={col.key} className={`px-4 py-3 ${col.className ?? ""}`}>
-                  {col.render(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
-          {data.length === 0 && (
+          {visible.map((row) => {
+            const key = rowKey(row);
+            const isSelected = selectable && !!selectedKeys?.has(key);
+            return (
+              <tr key={key} className={isSelected ? "bg-pink-50/70 dark:bg-pink-950/20" : undefined}>
+                {selectable && (
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={(e) => onToggleRow?.(key, e.target.checked)}
+                      aria-label={selectRowLabel}
+                      className="h-4 w-4 accent-[#ff66c4]"
+                    />
+                  </td>
+                )}
+                {columns.map((col) => (
+                  <td key={col.key} className={`px-4 py-3 ${col.className ?? ""}`}>
+                    {col.render(row)}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+          {visible.length === 0 && (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-8 text-center text-slate-500">
+              <td colSpan={columns.length + (selectable ? 1 : 0)} className="px-4 py-8 text-center text-slate-500">
                 {loading ? loadingText : emptyText}
               </td>
             </tr>

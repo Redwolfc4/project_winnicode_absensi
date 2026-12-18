@@ -4,15 +4,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import NotificationBell from "./notifications/NotificationBell";
 import ThemeSelect from "./ThemeSelect";
+import ConfirmModal from "./ui/ConfirmModal";
 import NavIcon from "./ui/NavIcon";
 import LanguageSelect from "./ui/LanguageSelect";
 import { DEFAULT_AVATAR_URL, NAV_ITEMS, SETTINGS_LINKS, SETTINGS_NAV_ITEM, SIDEBAR_BRAND } from "../data";
 import { getDictionary, LANGUAGES, type Language } from "../languages";
 import { apiFetch } from "../lib/api";
 import { useLanguage } from "../lib/useLanguage";
+import { useMyPermissions } from "../hooks/usePermission";
 import { useAppStore } from "../store/useAppStore";
 import type { AppShellProps } from "../types/components/AppShell";
 
@@ -20,6 +22,7 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const { setLanguage } = useAppStore();
   const language = useLanguage();
   const dict = getDictionary(language);
@@ -38,9 +41,21 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
     router.push("/sign-in");
   };
 
-  const navItems = NAV_ITEMS.filter(
-    (item) => !item.allowedRoles || (user && item.allowedRoles.includes(user.role))
-  );
+  const { data: myPermissions, isLoading: permissionsLoading } = useMyPermissions();
+  const navItems = NAV_ITEMS.filter((item) => {
+    if (item.allowedRoles && !(user && item.allowedRoles.includes(user.role))) return false;
+    // Saat permission masih dimuat, tampilkan berdasarkan role saja (hindari menu kosong berkedip).
+    if (!permissionsLoading && item.permission && myPermissions && !myPermissions.has(item.permission)) {
+      return false;
+    }
+    return true;
+  });
+
+  const showSettings =
+    permissionsLoading ||
+    !SETTINGS_NAV_ITEM.permission ||
+    !myPermissions ||
+    myPermissions.has(SETTINGS_NAV_ITEM.permission);
 
   const activeItem = [...NAV_ITEMS, SETTINGS_NAV_ITEM].find((item) => item.href === pathname);
   const settingsActive =
@@ -96,16 +111,18 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
         </div>
 
         <div className="hidden md:flex flex-col gap-3 pt-6 border-t border-slate-200 dark:border-slate-800">
-          <Link
-            href={SETTINGS_NAV_ITEM.href}
-            className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${settingsActive
-                ? "bg-[#ff66c4] text-white shadow-sm"
-                : "text-slate-600 hover:bg-pink-50 hover:text-[#fa1fa6] dark:text-slate-300 dark:hover:bg-slate-800"
-              }`}
-          >
-            <NavIcon name={SETTINGS_NAV_ITEM.icon} className="h-[18px] w-[18px] shrink-0" />
-            {dict.nav[SETTINGS_NAV_ITEM.labelKey]}
-          </Link>
+          {showSettings && (
+            <Link
+              href={SETTINGS_NAV_ITEM.href}
+              className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${settingsActive
+                  ? "bg-[#ff66c4] text-white shadow-sm"
+                  : "text-slate-600 hover:bg-pink-50 hover:text-[#fa1fa6] dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
+            >
+              <NavIcon name={SETTINGS_NAV_ITEM.icon} className="h-[18px] w-[18px] shrink-0" />
+              {dict.nav[SETTINGS_NAV_ITEM.labelKey]}
+            </Link>
+          )}
           {user && (
             <div className="flex items-center gap-3">
               <img
@@ -127,7 +144,7 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
               {languageSelect}
             </div>
             <button
-              onClick={handleLogout}
+              onClick={() => setShowLogoutConfirm(true)}
               type="button"
               className="flex-1 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300 px-3 py-2 text-xs font-semibold hover:bg-rose-100 transition"
             >
@@ -147,17 +164,19 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
             {actions}
             <NotificationBell />
           <div className="flex md:hidden items-center gap-2">
-            <Link
-              href={SETTINGS_NAV_ITEM.href}
-              aria-label={dict.nav.settings}
-              className={`rounded-lg p-2 transition ${settingsActive ? "bg-[#ff66c4] text-white" : "text-slate-600 dark:text-slate-300"}`}
-            >
-              <NavIcon name={SETTINGS_NAV_ITEM.icon} className="h-5 w-5" />
-            </Link>
+            {showSettings && (
+              <Link
+                href={SETTINGS_NAV_ITEM.href}
+                aria-label={dict.nav.settings}
+                className={`rounded-lg p-2 transition ${settingsActive ? "bg-[#ff66c4] text-white" : "text-slate-600 dark:text-slate-300"}`}
+              >
+                <NavIcon name={SETTINGS_NAV_ITEM.icon} className="h-5 w-5" />
+              </Link>
+            )}
             <ThemeSelect />
             {languageSelect}
             <button
-              onClick={handleLogout}
+              onClick={() => setShowLogoutConfirm(true)}
               type="button"
               className="rounded-lg bg-rose-50 text-rose-600 px-2.5 py-1.5 text-xs font-semibold"
             >
@@ -168,6 +187,21 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
         </header>
         {children}
       </main>
+      <ConfirmModal
+        open={showLogoutConfirm}
+        title={dict.shell.confirmLogoutTitle}
+        message={dict.shell.confirmLogoutBody.replace(
+          "{name}",
+          user?.name ?? user?.email ?? "",
+        )}
+        confirmLabel={dict.shell.logout}
+        confirmVariant="primary"
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={() => {
+          setShowLogoutConfirm(false);
+          void handleLogout();
+        }}
+      />
     </div>
   );
 }

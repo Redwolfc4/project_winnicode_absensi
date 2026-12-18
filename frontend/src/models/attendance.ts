@@ -17,4 +17,6 @@ export interface AttendanceRecord {
   accuracyM?: number | null;
   distanceM?: number | null;
   locationStatus?: string;
+  dateIso?: string | null;
+  checkoutNoteText?: string;
 }

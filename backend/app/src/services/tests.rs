@@ -73,6 +73,8 @@ impl UserRepository for MockUserRepo {
     async fn update_password_by_email(&self, _: &str, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn inc_absen(&self, _: ObjectId, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }
+    async fn find_by_ids(&self, _: &[ObjectId]) -> Result<Vec<UserDoc>, AppError> { Ok(vec![]) }
+    async fn delete_by_ids(&self, _: &[ObjectId]) -> Result<u64, AppError> { Ok(0) }
 }
 
 #[async_trait]
@@ -87,6 +89,8 @@ impl AttendanceRepository for MockAttendanceRepo {
     async fn insert_with_counter(&self, _: AbsenDoc, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn update_status(&self, _: ObjectId, _: i32) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }
+    async fn find_by_ids(&self, _: &[ObjectId]) -> Result<Vec<AbsenDoc>, AppError> { Ok(vec![]) }
+    async fn delete_by_ids(&self, _: &[ObjectId]) -> Result<u64, AppError> { Ok(0) }
 }
 
 #[async_trait]
@@ -97,6 +101,8 @@ impl TaskRepository for MockTaskRepo {
     async fn update_fields(&self, _: ObjectId, _: Document) -> Result<(), AppError> { Ok(()) }
     async fn submit_progress(&self, _: ObjectId, _: &str, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }
+    async fn find_by_ids(&self, _: &[ObjectId]) -> Result<Vec<TaskDoc>, AppError> { Ok(vec![]) }
+    async fn delete_by_ids(&self, _: &[ObjectId]) -> Result<u64, AppError> { Ok(0) }
 }
 
 #[async_trait]
@@ -105,6 +111,7 @@ impl SupportRepository for MockSupportRepo {
     async fn search(&self, _: &crate::domain::paging::PageQuery) -> Result<crate::domain::paging::Page<FaqDoc>, AppError> { Ok(crate::domain::paging::Page { items: vec![], total: 0 }) }
     async fn update_status(&self, _: ObjectId, _: &str) -> Result<(), AppError> { Ok(()) }
     async fn delete_by_id(&self, _: ObjectId) -> Result<(), AppError> { Ok(()) }
+    async fn find_by_ids(&self, _: &[ObjectId]) -> Result<Vec<FaqDoc>, AppError> { Ok(vec![]) }
 }
 
 #[tokio::test]

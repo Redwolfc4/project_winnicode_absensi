@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import AttendanceCapture from "../../components/attendance/AttendanceCapture";
+import FormField, { fieldInputClass } from "../../components/ui/FormField";
+import FormHelper from "../../components/ui/FormHelper";
 import PhotoCropModal from "../../components/profile/PhotoCropModal";
 import { getDictionary } from "../../languages";
 import { apiFetch, useProfileQuery } from "../../lib/api";
@@ -38,7 +40,6 @@ export default function MyProfilesPage() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [msg, setMsg] = useState<string | null>(null);
   const [showEnroll, setShowEnroll] = useState(false);
 
   useEffect(() => {
@@ -73,12 +74,10 @@ export default function MyProfilesPage() {
           body: toUpdateProfileFormData(payload.form, payload.photo),
         }, ApiMessageDtoSchema),
       ),
-    onSuccess: (res) => {
-      setMsg(res.message ?? null);
+    onSuccess: () => {
       clearPhoto();
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
-    onError: (err: Error) => setMsg(err.message),
   });
 
   const enrollMutation = useMutation({
@@ -89,12 +88,10 @@ export default function MyProfilesPage() {
           body: JSON.stringify({ descriptor, consent: true }),
         }, ApiMessageDtoSchema),
       ),
-    onSuccess: (res) => {
-      setMsg(res.message ?? null);
+    onSuccess: () => {
       setShowEnroll(false);
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
     },
-    onError: (err: Error) => setMsg(err.message),
   });
 
   const handlePickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -130,33 +127,15 @@ export default function MyProfilesPage() {
     });
     if (!parsed.success) {
       setErrors(toFieldErrors(parsed.error));
-      setMsg(null);
       return;
     }
     setErrors({});
     saveMutation.mutate({ form: parsed.data, photo: photoFile });
   };
 
-  const fieldProps = (key: string, id: string) => ({
-    id,
-    "aria-invalid": errors[key] ? true : undefined,
-    "aria-describedby": errors[key] ? `${id}-error` : undefined,
-  });
-  const fieldError = (key: string, id: string) =>
-    errors[key] ? (
-      <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-rose-600">
-        {errors[key]}
-      </p>
-    ) : null;
-
   return (
     <AppShell user={user} title={t.title}>
       <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
-        {msg && (
-          <div role="status" className="mb-4 rounded-xl bg-emerald-50 text-emerald-700 px-4 py-2.5 text-sm">
-            {msg}
-          </div>
-        )}
         <div className="flex items-center gap-4 mb-5">
           <img
             src={valPhoto || "/avatar-default.png"}
@@ -165,73 +144,101 @@ export default function MyProfilesPage() {
           />
           <label className="inline-block cursor-pointer rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
             {t.changePhoto}
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handlePickPhoto} className="hidden" />
+            <input type="file" accept="image/png,image/jpeg,image/webp" aria-describedby={errors.photo ? "prof-photo-error" : undefined} onChange={handlePickPhoto} className="hidden" />
           </label>
         </div>
-        {fieldError("photo", "prof-photo")}
+        {errors.photo && (
+          <FormHelper id="prof-photo-error" variant="invalid">
+            {errors.photo}
+          </FormHelper>
+        )}
+        {user && (
+          <dl className="mb-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/60 sm:grid-cols-3">
+            <div>
+              <dt className="text-xs text-slate-500">{dict.common.email}</dt>
+              <dd className="font-medium break-all">{user.email}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">{dict.forms.label.jobs}</dt>
+              <dd className="font-medium">{user.jobTitle}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">{dict.forms.label.department}</dt>
+              <dd className="font-medium">{user.department || "-"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">{dict.dashboard.workHours}</dt>
+              <dd className="font-medium">
+                {[user.workStartTime, user.workEndTime].filter(Boolean).join(" – ") || "-"} WIB
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">{dict.forms.label.period}</dt>
+              <dd className="font-medium">
+                {[user.startDate, user.endDate].filter(Boolean).join(" – ") || "-"}
+              </dd>
+            </div>
+            {user.faceEnrolledAt ? (
+              <div>
+                <dt className="text-xs text-slate-500">{t.faceTitle}</dt>
+                <dd className="font-medium">{user.faceEnrolledAt}</dd>
+              </div>
+            ) : null}
+          </dl>
+        )}
         <form onSubmit={handleSave} className="space-y-4">
-          <div>
-            <label htmlFor="prof-nama" className="block text-xs font-semibold mb-1">{t.name}</label>
+          <FormField label={t.name} htmlFor="prof-nama" hint={dict.forms.help.name} error={errors.name}>
             <input
-              {...fieldProps("name", "prof-nama")}
+              id="prof-nama"
               maxLength={PROFILE_LIMITS.nameMax}
               autoComplete="name"
               value={valNama}
               onChange={(e) => setNama(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
+              className={fieldInputClass(!!errors.name)}
             />
-            {fieldError("name", "prof-nama")}
-          </div>
-          <div>
-            <label htmlFor="prof-nik" className="block text-xs font-semibold mb-1">{t.nik}</label>
+          </FormField>
+          <FormField label={t.nik} htmlFor="prof-nik" hint={dict.forms.help.nik} error={errors.nik}>
             <input
-              {...fieldProps("nik", "prof-nik")}
+              id="prof-nik"
               inputMode="numeric"
               maxLength={PROFILE_LIMITS.nikLength}
               value={valNik}
               onKeyDown={blockNonDigitKey}
               onChange={(e) => setNik(digitsOnly(e.target.value))}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
+              className={fieldInputClass(!!errors.nik)}
             />
-            {fieldError("nik", "prof-nik")}
-          </div>
-          <div>
-            <label htmlFor="prof-hp" className="block text-xs font-semibold mb-1">{t.phone}</label>
+          </FormField>
+          <FormField label={t.phone} htmlFor="prof-hp" hint={dict.forms.help.phone} error={errors.phone}>
             <input
-              {...fieldProps("phone", "prof-hp")}
+              id="prof-hp"
               maxLength={PROFILE_LIMITS.phoneMax}
               type="tel"
               inputMode="numeric"
               value={valNoHp}
               onKeyDown={blockNonDigitKey}
               onChange={(e) => setNoHp(digitsOnly(e.target.value))}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
+              className={fieldInputClass(!!errors.phone)}
             />
-            {fieldError("phone", "prof-hp")}
-          </div>
-          <div>
-            <label htmlFor="prof-asal" className="block text-xs font-semibold mb-1">{t.school}</label>
+          </FormField>
+          <FormField label={t.school} htmlFor="prof-asal" hint={dict.forms.help.school} error={errors.school}>
             <input
-              {...fieldProps("school", "prof-asal")}
+              id="prof-asal"
               maxLength={PROFILE_LIMITS.schoolMax}
               value={valAsal}
               onChange={(e) => setAsalSekolah(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
+              className={fieldInputClass(!!errors.school)}
             />
-            {fieldError("school", "prof-asal")}
-          </div>
-          <div>
-            <label htmlFor="prof-alamat" className="block text-xs font-semibold mb-1">{t.address}</label>
+          </FormField>
+          <FormField label={t.address} htmlFor="prof-alamat" hint={dict.forms.help.address} error={errors.address}>
             <textarea
-              {...fieldProps("address", "prof-alamat")}
+              id="prof-alamat"
               maxLength={PROFILE_LIMITS.addressMax}
               rows={3}
               value={valAlamat}
               onChange={(e) => setAlamat(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3.5 py-2 text-sm"
+              className={fieldInputClass(!!errors.address)}
             />
-            {fieldError("address", "prof-alamat")}
-          </div>
+          </FormField>
           <button
             type="submit"
             disabled={saveMutation.isPending}

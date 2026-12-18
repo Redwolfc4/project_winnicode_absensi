@@ -9,7 +9,7 @@ import { toFieldErrors } from "../../../lib/validation";
 import { useLanguage } from "../../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../../components/ui/FormField";
 import PasswordChecklist from "../../../components/ui/PasswordChecklist";
-import { toast } from "sonner";
+import { toast } from "../../../lib/toast";
 import type { ForgetStep } from "../../../types/app/sign-in/forget/page";
 import {
   ApiMessageDtoSchema,
@@ -46,7 +46,10 @@ export default function ForgetPasswordPage() {
     setFieldErrors({});
     const parsed = ForgetRequestSchema.safeParse({ email, jobs });
     if (!parsed.success) {
-      setFieldErrors(toFieldErrors(parsed.error));
+      const errors = toFieldErrors(parsed.error);
+      setFieldErrors(errors);
+      const firstError = Object.values(errors)[0];
+      if (firstError) toast.warning(firstError);
       return;
     }
     try {
@@ -72,7 +75,10 @@ export default function ForgetPasswordPage() {
     setFieldErrors({});
     const parsed = ResetPasswordRequestSchema.safeParse({ otp, password_baru: passwordBaru });
     if (!parsed.success) {
-      setFieldErrors(toFieldErrors(parsed.error));
+      const errors = toFieldErrors(parsed.error);
+      setFieldErrors(errors);
+      const firstError = Object.values(errors)[0];
+      if (firstError) toast.warning(firstError);
       return;
     }
     try {
@@ -98,31 +104,29 @@ export default function ForgetPasswordPage() {
         </p>
 
         {step === 1 ? (
-          <form onSubmit={handleRequestOtp} className="space-y-4">
-            <FormField label={dict.common.email} htmlFor="forget-email" required error={fieldErrors.email}>
+          <form onSubmit={handleRequestOtp} noValidate className="space-y-4">
+            <FormField label={dict.common.email} htmlFor="forget-email" required hint={dict.forms.help.email} error={fieldErrors.email}>
               <input
                 id="forget-email"
                 type="email"
                 required
-                aria-invalid={!!fieldErrors.email}
-                aria-describedby={fieldErrors.email ? "forget-email-helper" : undefined}
                 value={email}
                 onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
                 placeholder={t.emailPlaceholder}
                 className={fieldInputClass(!!fieldErrors.email)}
               />
             </FormField>
-            <FormField label={dict.signIn.roleLabel} htmlFor="forget-jobs" required error={fieldErrors.jobs}>
+            <FormField label={dict.signIn.roleLabel} htmlFor="forget-jobs" required hint={dict.forms.help.jobs} error={fieldErrors.jobs}>
               <select
                 id="forget-jobs"
-                aria-invalid={!!fieldErrors.jobs}
-                aria-describedby={fieldErrors.jobs ? "forget-jobs-helper" : undefined}
                 value={jobs}
                 onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
                 className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900")}
               >
                 <option value="Magang">Magang</option>
                 <option value="Karyawan">Karyawan</option>
+                <option value="Sub Admin">Sub Admin</option>
+                <option value="Admin">Admin</option>
               </select>
             </FormField>
             <button
@@ -133,15 +137,13 @@ export default function ForgetPasswordPage() {
             </button>
           </form>
         ) : (
-          <form onSubmit={handleReset} className="space-y-4">
+          <form onSubmit={handleReset} noValidate className="space-y-4">
             <FormField label={t.otpLabel} htmlFor="reset-otp" required error={fieldErrors.otp}>
               <input
                 id="reset-otp"
                 type="text"
                 inputMode="numeric"
                 required
-                aria-invalid={!!fieldErrors.otp}
-                aria-describedby={fieldErrors.otp ? "reset-otp-helper" : undefined}
                 value={otp}
                 onChange={(e) => { setOtp(e.target.value); clearFieldError("otp"); }}
                 placeholder={t.otpPlaceholder}
@@ -155,7 +157,7 @@ export default function ForgetPasswordPage() {
                   type="password"
                   required
                   aria-invalid={!!fieldErrors.password_baru}
-                  aria-describedby={fieldErrors.password_baru ? "reset-password-helper" : undefined}
+                  aria-describedby={fieldErrors.password_baru ? "reset-password-error" : undefined}
                   value={passwordBaru}
                   onChange={(e) => { setPasswordBaru(e.target.value); clearFieldError("password_baru"); }}
                   placeholder={t.newPasswordPlaceholder}

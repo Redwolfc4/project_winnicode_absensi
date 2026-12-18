@@ -126,6 +126,8 @@ pub struct UserPublic {
     pub absen: AbsenCounts,
     #[serde(default)]
     pub face_enrolled: bool,
+    #[serde(default)]
+    pub face_enrolled_at: Option<String>,
 }
 
 impl From<UserDoc> for UserPublic {
@@ -148,6 +150,7 @@ impl From<UserDoc> for UserPublic {
             waktu_akhir_kerja: u.waktu_akhir_kerja,
             absen: u.absen,
             face_enrolled: !u.face_embedding.is_empty(),
+            face_enrolled_at: u.face_enrolled_at,
         }
     }
 }
@@ -184,6 +187,12 @@ pub struct AbsenDoc {
     /// "kantor" | "di_luar" | "tanpa_lokasi" | "" (data lama).
     #[serde(default)]
     pub location_status: String,
+    /// Tanggal ISO (YYYY-MM-DD) dalam WIB; dipakai filter rentang. Diisi dari `tanggal_hadir` saat backfill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tanggal_iso: Option<chrono::NaiveDate>,
+    /// Catatan keluar bebas teks dari user saat check-out (kosong bila tidak diisi).
+    #[serde(default)]
+    pub catatan_keluar: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -25,6 +25,7 @@ use super::{
 /// Bukti opsional yang menyertai check-in/out: descriptor wajah, foto, dan titik GPS.
 #[derive(Default)]
 pub struct AbsenEvidence {
+    pub note: String,
     pub descriptor: Option<Vec<f64>>,
     pub photo_bytes: Option<Vec<u8>>,
     pub latitude: Option<f64>,
@@ -197,6 +198,8 @@ impl AppServices {
                     accuracy_m: evidence.accuracy_m,
                     distance_m,
                     location_status: location_status.clone(),
+                    tanggal_iso: Some(today),
+                    catatan_keluar: String::new(),
                     },
                     inc_field,
                 )
@@ -241,6 +244,16 @@ impl AppServices {
             if !location_status.is_empty() {
                 extra.insert("location_status", location_status.clone());
             }
+            let note: String = evidence
+                .note
+                .trim()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(200)
+                .collect();
+            if !note.is_empty() {
+                extra.insert("catatan_keluar", note);
+            }
             self.attendance
                 .update_checkout(rec_id, oid, &waktu_str, status_bson, extra)
                 .await?;
@@ -274,6 +287,7 @@ impl AppServices {
             page: 1,
             per_page: 100,
             filters: filters.clone(),
+                    ..Default::default()
         };
         // Akun yang ikut dihitung: tanpa filter = semua; dengan filter = hasil pencarian yang sama
         // dengan tabel (search + jobs + department), dikumpulkan per halaman 100.
@@ -375,6 +389,8 @@ impl AppServices {
                 "accuracy_m": r.accuracy_m,
                 "distance_m": r.distance_m,
                 "location_status": r.location_status,
+                "tanggal_iso": r.tanggal_iso.map(|d| d.format("%Y-%m-%d").to_string()),
+                "catatan_keluar": r.catatan_keluar,
             }));
         }
         Ok((items, page.total))
@@ -428,6 +444,8 @@ impl AppServices {
                     accuracy_m: None,
                     distance_m: None,
                     location_status: String::new(),
+                    tanggal_iso: Some(today),
+                    catatan_keluar: String::new(),
                 };
                 if self.attendance.insert_with_counter(doc, "absen.tidak_hadir").await.is_ok() {
                     marked_absent += 1;

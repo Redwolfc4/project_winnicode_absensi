@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { detectFaceDescriptor, loadFaceModels } from "../../lib/face";
+import FormField from "../ui/FormField";
 
 export interface AttendanceCaptureResult {
   descriptor: number[] | null;
   photo: File | null;
   geo: { latitude: number; longitude: number; accuracy: number } | null;
+  note?: string;
 }
 
 interface CameraOption {
@@ -25,6 +27,9 @@ interface AttendanceCaptureProps {
   withGeo: boolean;
   /** When set, a consent checkbox is shown and required (face enrollment). */
   consentLabel?: string;
+  /** When set, a free-text note field is shown (check-out note). */
+  noteLabel?: string;
+  notePlaceholder?: string;
   labels: {
     camera: string;
     faceDetected: string;
@@ -49,6 +54,8 @@ export default function AttendanceCapture({
   withPhoto,
   withGeo,
   consentLabel,
+  noteLabel,
+  notePlaceholder,
   labels,
   cancelLabel,
   onClose,
@@ -67,6 +74,7 @@ export default function AttendanceCapture({
     () => typeof navigator !== "undefined" && !navigator.geolocation,
   );
   const [consent, setConsent] = useState(false);
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   const stopStream = useCallback(() => {
@@ -240,6 +248,7 @@ export default function AttendanceCapture({
         descriptor: descriptorRef.current ? Array.from(descriptorRef.current) : null,
         photo,
         geo,
+        note: note.trim() || undefined,
       });
     } finally {
       setBusy(false);
@@ -259,10 +268,8 @@ export default function AttendanceCapture({
       <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-xl dark:bg-slate-900">
         <h2 className="mb-4 text-lg font-bold">{title}</h2>
 
-        <label htmlFor="attendance-camera" className="mb-1.5 block text-xs font-semibold">
-          {labels.camera}
-        </label>
-        <select
+        <FormField label={labels.camera} htmlFor="attendance-camera">
+          <select
           id="attendance-camera"
           value={selectedId}
           onChange={(e) => void switchCamera(e.target.value)}
@@ -275,7 +282,8 @@ export default function AttendanceCapture({
               {camera.label}
             </option>
           ))}
-        </select>
+          </select>
+        </FormField>
 
         {cameraError ? (
           <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-600 dark:bg-rose-950/40">
@@ -317,6 +325,22 @@ export default function AttendanceCapture({
                 ? labels.geoDenied
                 : labels.locating}
           </p>
+        )}
+
+        {noteLabel && (
+          <div className="mt-4">
+            <FormField label={noteLabel} htmlFor="attendance-note">
+              <textarea
+              id="attendance-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={notePlaceholder}
+              maxLength={200}
+              rows={2}
+              className="w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+              />
+            </FormField>
+          </div>
         )}
 
         {consentLabel && (

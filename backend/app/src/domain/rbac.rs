@@ -15,6 +15,8 @@ pub const SUPERUSER_DEPARTMENT: &str = "Superuser";
 pub const SUPERUSER_ROLE: &str = "Superuser";
 pub const DEFAULT_DEPARTMENT: &str = "Umum";
 pub const DEFAULT_ROLE: &str = "Default";
+/// Role departemen untuk akun Sub Admin (permission admin, kecuali `rbac.manage`).
+pub const SUB_ADMIN_ROLE: &str = "Sub Admin";
 /// Permission untuk mengelola RBAC. Role Superuser harus selalu memilikinya.
 pub const RBAC_MANAGE: &str = "rbac.manage";
 
@@ -76,6 +78,11 @@ pub fn default_role_keys() -> Vec<&'static str> {
 /// Permission role Superuser: seluruh katalog.
 pub fn superuser_role_keys() -> Vec<&'static str> {
     CATALOG.iter().map(|p| p.key).collect()
+}
+
+/// Permission role Sub Admin departemen: seluruh permission admin kecuali `rbac.manage`.
+pub fn sub_admin_role_keys() -> Vec<&'static str> {
+    sub_admin_grant_keys()
 }
 
 /// Permission admin yang diberikan sebagai override saat backfill akun Sub Admin lama.

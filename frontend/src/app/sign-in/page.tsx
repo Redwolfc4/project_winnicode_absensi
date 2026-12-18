@@ -9,9 +9,9 @@ import { BRAND, JOB_ROLES } from "../../data";
 import { getDictionary } from "../../languages";
 import { apiFetch } from "../../lib/api";
 import { toFieldErrors } from "../../lib/validation";
+import { toast } from "../../lib/toast";
 import { useLanguage } from "../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
-import { toast } from "sonner";
 import AuthShowcase from "../../components/auth/AuthShowcase";
 import SupportChatBubble from "../../components/SupportChatBubble";
 import {
@@ -41,6 +41,7 @@ export default function SignInPage() {
   const [jobs, setJobs] = useState("Magang");
 
   const signInMutation = useMutation({
+    // Kegagalan login tetap ditampilkan sebagai toast error lewat handler global.
     mutationFn: async (payload: SignInRequestDto) =>
       fromSignInResponse(
         await apiFetch("/api/auth/sign-in", {
@@ -48,11 +49,16 @@ export default function SignInPage() {
           body: JSON.stringify(payload),
         }, SignInResponseDtoSchema),
       ),
-    onSuccess: () => {
+    onSuccess: (res) => {
       // Sesi disimpan sebagai cookie HttpOnly oleh server; JS tidak menyimpan token.
-      router.push("/dashboard");
+      // Toast sukses eksplisit (handler global MutationCache juga menampilkannya; toast store men-dedupe pesan yang sama).
+      if (res.message) toast.success(res.message);
+      const target =
+        res.redirect && res.redirect.startsWith("/") && !res.redirect.startsWith("//")
+          ? res.redirect
+          : "/dashboard";
+      router.push(target);
     },
-    onError: (err: Error) => toast.error(err.message),
   });
 
   const handleSignIn = (e: FormEvent) => {
@@ -60,7 +66,10 @@ export default function SignInPage() {
     setFieldErrors({});
     const parsed = SignInRequestSchema.safeParse({ email, password, jobs });
     if (!parsed.success) {
-      setFieldErrors(toFieldErrors(parsed.error));
+      const errors = toFieldErrors(parsed.error);
+      setFieldErrors(errors);
+      const firstError = Object.values(errors)[0];
+      if (firstError) toast.warning(firstError);
       return;
     }
     signInMutation.mutate(parsed.data);
@@ -84,38 +93,34 @@ export default function SignInPage() {
           </Link>
         </div>
 
-        <form onSubmit={handleSignIn} className="space-y-5">
-          <FormField label={dict.common.email} htmlFor="signin-email" required error={fieldErrors.email}>
+        <form onSubmit={handleSignIn} noValidate className="space-y-5">
+          <FormField label={dict.common.email} htmlFor="signin-email" required hint={dict.forms.help.email} error={fieldErrors.email}>
             <input
               id="signin-email"
               type="email"
               required
-              aria-invalid={!!fieldErrors.email}
-              aria-describedby={fieldErrors.email ? "signin-email-helper" : undefined}
+
               value={email}
               onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
               placeholder={t.emailPlaceholder}
               className={fieldInputClass(!!fieldErrors.email, "", "lg")}
             />
           </FormField>
-          <FormField label={dict.common.password} htmlFor="signin-password" required error={fieldErrors.password}>
+          <FormField label={dict.common.password} htmlFor="signin-password" required hint={dict.forms.help.password} error={fieldErrors.password}>
             <input
               id="signin-password"
               type="password"
               required
-              aria-invalid={!!fieldErrors.password}
-              aria-describedby={fieldErrors.password ? "signin-password-helper" : undefined}
+
               value={password}
               onChange={(e) => { setPassword(e.target.value); clearFieldError("password"); }}
               placeholder={t.passwordPlaceholder}
               className={fieldInputClass(!!fieldErrors.password, "", "lg")}
             />
           </FormField>
-          <FormField label={t.roleLabel} htmlFor="signin-jobs" required error={fieldErrors.jobs}>
+          <FormField label={t.roleLabel} htmlFor="signin-jobs" required hint={dict.forms.help.jobs} error={fieldErrors.jobs}>
             <select
               id="signin-jobs"
-              aria-invalid={!!fieldErrors.jobs}
-              aria-describedby={fieldErrors.jobs ? "signin-jobs-helper" : undefined}
               value={jobs}
               onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
               className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900", "lg")}

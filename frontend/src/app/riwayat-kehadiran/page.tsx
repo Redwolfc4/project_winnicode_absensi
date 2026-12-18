@@ -1,17 +1,22 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import ActionMenu from "../../components/ui/ActionMenu";
 import ConfirmModal from "../../components/ui/ConfirmModal";
 import DataTable from "../../components/ui/DataTable";
+import DetailModal from "../../components/ui/DetailModal";
 import Pagination from "../../components/ui/Pagination";
+import TableBulkBar from "../../components/ui/TableBulkBar";
 import TableFilterBar from "../../components/ui/TableFilterBar";
 import { getDictionary } from "../../languages";
-import { apiFetch, fetchAttendance, useMeQuery } from "../../lib/api";
+import DateRangePicker, { defaultLast30Range, type DateRange } from "../../components/ui/DateRangePicker";
+import { apiFetch, fetchAttendance, fetchDepartments, useMeQuery } from "../../lib/api";
 import { useServerTable } from "../../lib/useServerTable";
+import { useSelection } from "../../lib/useSelection";
+import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
 import type { AttendanceRecord } from "../../models";
 import type { DataTableColumn } from "../../types/components/ui/table";
 import { ATTENDANCE_STATUS_VALUES } from "../../data";
@@ -26,15 +31,31 @@ export default function RiwayatKehadiranPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const meQuery = useMeQuery();
+  const [range, setRange] = useState<DateRange>(() => defaultLast30Range());
   const table = useServerTable({
     key: "attendance",
     fetcher: fetchAttendance,
     total: (r) => r.total,
+    initialFilters: { tanggal_from: range.start, tanggal_to: range.end },
   });
+  const departmentsQuery = useQuery({
+    queryKey: ["departments"],
+    queryFn: fetchDepartments,
+    enabled: (meQuery.data?.role ?? 3) !== 3,
+    staleTime: 60_000,
+  });
+  const handleRangeChange = (r: DateRange) => {
+    setRange(r);
+    table.setFilter("tanggal_from", r.start);
+    table.setFilter("tanggal_to", r.end);
+  };
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const selection = useSelection(`${table.search}|${JSON.stringify(table.filters)}`);
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.attendance;
   const [deleting, setDeleting] = useState<AttendanceRecord | null>(null);
+  const [detail, setDetail] = useState<AttendanceRecord | null>(null);
 
   useEffect(() => {
     if (meQuery.isError || table.query.isError) router.push("/sign-in");
@@ -60,6 +81,35 @@ export default function RiwayatKehadiranPage() {
       void queryClient.invalidateQueries({ queryKey: ["attendance"] });
     },
   });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: (ids: string[]) =>
+      apiFetch("/api/riwayat-kehadiran/bulk-delete", {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      }, ApiMessageDtoSchema),
+    onSuccess: () => {
+      setShowBulkConfirm(false);
+      selection.clear();
+      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+    },
+  });
+
+  const handleBulkDelete = () => {
+    if (selection.selectedKeys.size) setShowBulkConfirm(true);
+  };
+
+  const handleExport = (format: "csv" | "xlsx") => {
+    downloadExport(
+      buildExportUrl("/api/riwayat-kehadiran/export", format, selection.selectedKeys, {
+        q: table.search || undefined,
+        ...table.filters,
+        ...(table.sortBy
+          ? { sort_by: table.sortBy, sort_dir: table.sortDirection ?? "asc" }
+          : {}),
+      }),
+    );
+  };
 
   const user = meQuery.data || null;
   const statusLabels = t.status as Record<string, string>;
@@ -104,7 +154,10 @@ export default function RiwayatKehadiranPage() {
             render: (r: AttendanceRecord) => (
               <ActionMenu
                 label={dict.table.openActions}
-                items={[{ label: dict.common.delete, variant: "danger", onClick: () => setDeleting(r) }]}
+                items={[
+                  { label: dict.forms.detail, onClick: () => setDetail(r) },
+                  { label: dict.common.delete, variant: "danger" as const, onClick: () => setDeleting(r) },
+                ]}
               />
             ),
           },
@@ -114,6 +167,9 @@ export default function RiwayatKehadiranPage() {
 
   return (
     <AppShell user={user} title={t.title}>
+      <div className="mb-4">
+        <DateRangePicker value={range} onChange={handleRangeChange} />
+      </div>
       <TableFilterBar
         search={table.search}
         onSearchChange={table.setSearch}
@@ -128,6 +184,13 @@ export default function RiwayatKehadiranPage() {
           ...(isStaff
             ? [
                 {
+                  key: "department",
+                  icon: "department" as const,
+                  label: dict.table.filterDepartment,
+                  value: table.filters.department ?? "",
+                  options: (departmentsQuery.data ?? []).map((v) => ({ value: v, label: v })),
+                },
+                {
                   key: "jobs",
                   icon: "role" as const,
                   label: dict.table.filterRole,
@@ -139,10 +202,27 @@ export default function RiwayatKehadiranPage() {
         ]}
         onFilterChange={table.setFilter}
       />
+      <TableBulkBar
+        selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+        exportCsvLabel={dict.dashboard.exportCsv}
+        exportExcelLabel={dict.common.exportExcel}
+        deleteLabel={isStaff ? dict.common.deleteSelected : undefined}
+        onExport={handleExport}
+        onDelete={isStaff ? handleBulkDelete : undefined}
+        disabled={bulkDeleteMutation.isPending}
+      />
       <DataTable
         columns={columns}
         data={table.data?.items ?? []}
         rowKey={(r) => r.id}
+        selectable
+        selectedKeys={selection.selectedKeys}
+        onToggleRow={selection.toggle}
+        onToggleAll={(checked) =>
+          selection.toggleAll((table.data?.items ?? []).map((r) => r.id), checked)
+        }
+        selectAllLabel={dict.common.selectAllRows}
+        selectRowLabel={dict.common.selectRow}
         loading={table.query.isFetching}
         sortBy={table.sortBy}
         sortDirection={table.sortDirection}
@@ -157,12 +237,73 @@ export default function RiwayatKehadiranPage() {
         onPageChange={table.setPage}
         onPerPageChange={table.setPerPage}
       />
+      <DetailModal
+        open={!!detail}
+        title={detail ? `${dict.forms.detailAttendance} — ${detail.name}` : ""}
+        entries={
+          detail
+            ? [
+                { label: t.table.name, value: detail.name },
+                { label: dict.forms.label.jobs, value: detail.jobTitle },
+                { label: dict.forms.label.department, value: detail.department },
+                { label: t.table.date, value: detail.date },
+                { label: t.table.checkIn, value: detail.checkInTime },
+                { label: t.table.checkOut, value: detail.checkOutTime },
+                { label: t.table.status, value: statusLabel(detail.status) },
+                { label: "Lokasi", value: detail.locationStatus },
+                { label: "Jarak (m)", value: detail.distanceM != null ? Math.round(detail.distanceM) : "" },
+                { label: "Akurasi GPS (m)", value: detail.accuracyM != null ? Math.round(detail.accuracyM) : "" },
+                {
+                  label: "Koordinat",
+                  value:
+                    detail.latitude != null && detail.longitude != null ? (
+                      <a
+                        href={`https://www.google.com/maps?q=${detail.latitude},${detail.longitude}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-600 underline"
+                      >
+                        {detail.latitude.toFixed(6)}, {detail.longitude.toFixed(6)}
+                      </a>
+                    ) : (
+                      ""
+                    ),
+                },
+                { label: "Verifikasi wajah", value: detail.faceVerified == null ? "" : detail.faceVerified ? "✔" : "✘" },
+                { label: "Skor wajah", value: detail.faceScore != null ? detail.faceScore.toFixed(3) : "" },
+                { label: dict.attendanceCapture.noteLabel, value: detail.checkoutNoteText ?? "" },
+                {
+                  label: "Foto",
+                  value: detail.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={detail.photoUrl} alt={detail.name} className="max-h-48 rounded-xl object-cover" />
+                  ) : (
+                    ""
+                  ),
+                },
+              ]
+            : []
+        }
+        onClose={() => setDetail(null)}
+      />
       <ConfirmModal
         open={!!deleting}
-        message={t.confirmDelete}
+        message={dict.common.confirmDeleteNamed.replace(
+          "{name}",
+          deleting ? `${deleting.name} • ${deleting.date}` : "",
+        )}
         loading={deleteMutation.isPending}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && deleteMutation.mutate({ id: deleting.id })}
+      />
+      <ConfirmModal
+        open={showBulkConfirm}
+        title={dict.common.deleteSelected}
+        message={dict.common.bulkDeleteConfirm.replace("{count}", String(selection.count))}
+        confirmLabel={dict.common.deleteSelected}
+        loading={bulkDeleteMutation.isPending}
+        onClose={() => setShowBulkConfirm(false)}
+        onConfirm={() => bulkDeleteMutation.mutate([...selection.selectedKeys])}
       />
     </AppShell>
   );

@@ -121,7 +121,7 @@ pub async fn update_profile(
 }
 
 /// Membaca field multipart bertahap dengan batas ukuran agar input besar tidak dimuat penuh ke memori.
-async fn read_limited(
+pub(crate) async fn read_limited(
     field: &mut axum::extract::multipart::Field<'_>,
     max: usize,
     too_big_msg: &'static str,

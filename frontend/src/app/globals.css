@@ -38,6 +38,21 @@
   font-size: 112.5%;
 }
 
+/* Semua kontrol interaktif memakai cursor pointer saat hover.
+   (Preflight Tailwind v4 membuat <button> default-nya bukan pointer.) */
+@layer base {
+  button:not(:disabled),
+  [role="button"],
+  a[href],
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
 .a11y-xlarge {
   font-size: 125%;
 }

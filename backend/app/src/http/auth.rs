@@ -29,6 +29,14 @@ impl AuthUser {
         }
         Ok(())
     }
+
+    /// Require an effective RBAC permission (role + personal overrides).
+    pub async fn require_permission(&self, state: &AppState, key: &str) -> Result<(), AppError> {
+        let oid = parse_object_id(&self.0.user_id, "User ID")?;
+        crate::services::rbac::require_permission(&*state.services.users, &state.rbac, oid, key)
+            .await?;
+        Ok(())
+    }
 }
 
 /// Parse a hex `ObjectId` string with a consistent `400 Bad Request` error.

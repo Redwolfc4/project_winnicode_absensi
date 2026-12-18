@@ -33,23 +33,6 @@ impl AppServices {
         Ok(self.to_public_user(user).await)
     }
 
-    pub async fn create_admin(&self, mut user: UserDoc) -> Result<(), AppError> {
-        user.jobs = canonical_job(&user.jobs).to_string();
-        if user.email.trim().is_empty() || user.password.is_empty() || user.nama.trim().is_empty() {
-            return Err(AppError::bad_request(
-                "Nama, email, dan password wajib diisi",
-            ));
-        }
-        if !is_valid_email(&user.email) {
-            return Err(AppError::bad_request("Format email tidak valid"));
-        }
-        if self.users.find_by_email(&user.email).await?.is_some() {
-            return Err(AppError::bad_request("Email sudah terdaftar"));
-        }
-        self.users.insert(user).await?;
-        Ok(())
-    }
-
     pub async fn get_dashboard(
         &self,
         user_id: ObjectId,

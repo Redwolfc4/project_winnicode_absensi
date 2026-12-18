@@ -1,4 +1,6 @@
+import { cloneElement, isValidElement, type ReactElement } from "react";
 import type { FormFieldProps } from "../../types/components/ui/FormField";
+import FormHelper from "./FormHelper";
 
 /** Shared text-input styling; switches to a red border/ring when the field has an error. */
 export function fieldInputClass(hasError = false, extra = "", size: "md" | "lg" = "md"): string {
@@ -9,23 +11,45 @@ export function fieldInputClass(hasError = false, extra = "", size: "md" | "lg" 
   return `w-full rounded-xl border bg-transparent ${sizing} focus:outline-none focus:ring-2 ${state} ${extra}`;
 }
 
-/** Label + control + helper text. The helper note swaps to the error message (red) when `error` is set. */
+/**
+ * Label + control + helper text. Hint (note) selalu tampil bila ada dan tidak
+ * hilang saat error; pesan error tampil sebagai varian invalid di bawahnya.
+ * Untuk control DOM tunggal, `aria-describedby`/`aria-invalid` disuntikkan
+ * otomatis dari helper yang ter-render.
+ */
 export default function FormField({ label, htmlFor, hint, error, required, children }: FormFieldProps) {
+  const hintId = hint ? `${htmlFor}-helper` : undefined;
+  const errorId = error ? `${htmlFor}-error` : undefined;
+  const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
+
+  let control = children;
+  if (isValidElement(children) && typeof children.type === "string") {
+    const child = children as ReactElement<Record<string, unknown>>;
+    const existing = child.props["aria-describedby"] as string | undefined;
+    const merged =
+      [existing, describedBy].filter(Boolean).join(" ") || undefined;
+    control = cloneElement(child, {
+      "aria-describedby": merged,
+      ...(error ? { "aria-invalid": true } : {}),
+    } as Partial<Record<string, unknown>>);
+  }
+
   return (
     <div>
       <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-semibold">
         {label}
         {required && <span className="text-rose-500"> *</span>}
       </label>
-      {children}
-      {(error || hint) && (
-        <p
-          id={`${htmlFor}-helper`}
-          role={error ? "alert" : undefined}
-          className={`mt-1.5 text-xs ${error ? "text-rose-600 dark:text-rose-400" : "text-slate-500 dark:text-slate-400"}`}
-        >
-          {error ?? hint}
-        </p>
+      {control}
+      {hint && (
+        <FormHelper id={hintId} variant="note">
+          {hint}
+        </FormHelper>
+      )}
+      {error && (
+        <FormHelper id={errorId} variant="invalid">
+          {error}
+        </FormHelper>
       )}
     </div>
   );

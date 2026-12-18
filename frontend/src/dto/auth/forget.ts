@@ -4,21 +4,19 @@ import type { ForgetResult } from "../../models";
 
 export const ForgetRequestSchema = z.object({
   email: z.string().trim().email("Format email tidak valid"),
-  jobs: z.enum(["Magang", "Karyawan"]),
+  jobs: z.enum(["Admin", "Sub Admin", "Karyawan", "Magang"]),
 });
 export type ForgetRequestDto = z.infer<typeof ForgetRequestSchema>;
 
 export const ForgetResponseDtoSchema = z.object({
   token: z.string(),
   msg: z.string(),
-  otp_preview: z.string().optional(),
 });
 export type ForgetResponseDto = z.infer<typeof ForgetResponseDtoSchema>;
 
 export const fromForgetResponse = (dto: ForgetResponseDto): ForgetResult => ({
   resetToken: dto.token,
   message: dto.msg,
-  otpPreview: dto.otp_preview,
 });
 
 export const ResetPasswordRequestSchema = z.object({

@@ -19,6 +19,23 @@ const NO_REFRESH_PREFIXES = [
 
 let inflightRefresh: Promise<boolean> | null = null;
 
+/** Penanda untuk AppToaster: tampilkan toast "sesi berakhir" di halaman login setelah redirect. */
+export const SESSION_EXPIRED_FLAG = "session-expired";
+let redirecting = false;
+
+/**
+ * Sesi habis (401 setelah refresh gagal): langsung ke halaman login tanpa menunggu render/proses
+ * lain. Halaman publik (landing, sign-in) tidak dialihkan agar tidak berputar.
+ */
+function redirectToSignIn() {
+  if (typeof window === "undefined" || redirecting) return;
+  const path = window.location.pathname;
+  if (path === "/" || path.startsWith("/sign-in")) return;
+  redirecting = true;
+  sessionStorage.setItem(SESSION_EXPIRED_FLAG, "1");
+  window.location.replace("/sign-in");
+}
+
 /**
  * Menukar refresh token (cookie HttpOnly) menjadi access token baru.
  * Panggilan paralel berbagi satu permintaan yang sama.
@@ -57,6 +74,12 @@ export async function apiFetch<T = Record<string, unknown>>(
   const canRefresh = !NO_REFRESH_PREFIXES.some((p) => path.startsWith(p));
   if (res.status === 401 && canRefresh && (await refreshSession())) {
     res = await send(path, options);
+  }
+
+  // Cek status auth lebih dulu, sebelum membaca body atau memproses hasil.
+  if (res.status === 401 && canRefresh) {
+    redirectToSignIn();
+    throw new Error("Sesi berakhir");
   }
 
   const data = await res.json().catch(() => ({}));

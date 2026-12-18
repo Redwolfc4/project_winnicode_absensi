@@ -65,6 +65,7 @@ export default function SupportChatBubble() {
   const drag = useFloatingDrag();
 
   const askMutation = useMutation({
+    meta: { silent: true }, // balasan tampil inline di bubble
     mutationFn: async (payload: AskRequestDto) =>
       fromAskResponse(
         await apiFetch("/api/ask", {

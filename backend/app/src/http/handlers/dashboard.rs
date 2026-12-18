@@ -152,6 +152,7 @@ pub async fn post_absen(
     AuthUser(claims): AuthUser,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
+    AuthUser(claims.clone()).require_permission(&state, "absensi.write").await?;
     let mut user_id_field: Option<String> = None;
     let mut status_hadir: Option<serde_json::Value> = None;
     let mut action = String::new();
@@ -171,6 +172,9 @@ pub async fn post_absen(
             }
             Some("action") => {
                 action = field.text().await.map_err(bad_field)?;
+            }
+            Some("catatan_keluar") => {
+                evidence.note = field.text().await.map_err(bad_field)?;
             }
             Some("latitude") => {
                 evidence.latitude = field
@@ -225,7 +229,7 @@ pub async fn post_absen(
     Ok((StatusCode::OK, Json(payload)))
 }
 
-/// Role yang ditetapkan dari `jobs`. Sama dengan jalur `kelola-admin/create-account`.
+/// Role yang ditetapkan dari `jobs`.
 fn role_for_jobs(jobs: &str) -> i32 {
     match jobs {
         "Admin" => 1,
@@ -250,6 +254,7 @@ pub async fn admin_add_user(
     Json(body): Json<AdminAddUserReq>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
+    auth.require_permission(&state, "users.manage").await?;
     validate_password_policy(&body.password)
         .map_err(|e| AppError::bad_request(e.to_string()))?;
     let jobs = canonical_job(&body.jobs).to_string();
@@ -301,6 +306,7 @@ pub async fn admin_edit_user(
     Json(body): Json<AdminEditUserReq>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
+    auth.require_permission(&state, "users.manage").await?;
     let oid = parse_object_id(&body.id, "ID user")?;
     let target = state
         .services
@@ -343,6 +349,23 @@ pub async fn admin_edit_user(
     if let Some(v) = body.waktu_awal_kerja { set_doc.insert("waktu_awal_kerja", v); }
     if let Some(v) = body.waktu_akhir_kerja { set_doc.insert("waktu_akhir_kerja", v); }
 
+    // Sinkronkan role RBAC: jobs/departement berubah harus diikuti role_id/department_id,
+    // kalau tidak permission akun tetap dari departemen lama.
+    let mut mutated = target.clone();
+    mutated.role = new_role;
+    mutated.departement = set_doc
+        .get_str("departement")
+        .unwrap_or(&target.departement)
+        .to_string();
+    mutated.jobs = set_doc.get_str("jobs").unwrap_or(&target.jobs).to_string();
+    svc::sync_user_rbac(&state.rbac, &mut mutated).await?;
+    if let Some(v) = mutated.role_id {
+        set_doc.insert("role_id", v.to_hex());
+    }
+    if let Some(v) = mutated.department_id {
+        set_doc.insert("department_id", v.to_hex());
+    }
+
     state.services.users.update_fields(oid, set_doc).await?;
     Ok((
         StatusCode::OK,
@@ -356,6 +379,7 @@ pub async fn admin_delete_user(
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
+    auth.require_permission(&state, "users.manage").await?;
     let oid = parse_object_id(&id, "ID user")?;
     if parse_object_id(&auth.0.user_id, "User ID")? == oid {
         return Err(AppError::forbidden("Tidak bisa menghapus akun sendiri"));
@@ -381,21 +405,70 @@ pub async fn admin_delete_user(
     ))
 }
 
-pub async fn export_csv(
+pub async fn export_users(
     State(state): State<AppState>,
     auth: AuthUser,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
     auth.require_admin()?;
-    let csv = state.services.export_csv(auth.0.role).await?;
+    auth.require_permission(&state, "export.csv").await?;
+    let format = params
+        .get("format")
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| "csv".to_string());
+    let ids = crate::services::export::parse_export_ids(params.get("ids"))?;
+    let query = crate::domain::paging::PageQuery::from_params(
+        &params,
+        &["jobs", "department", "start", "end"],
+    );
+    let include_admins = params.get("scope").is_some_and(|s| s == "all");
+    let table = state
+        .services
+        .export_user_table(auth.0.role, include_admins, &query, ids)
+        .await?;
+    crate::services::export::export_response(&table, &format, "data_karyawan_magang")
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BulkDeleteReq {
+    pub ids: Vec<String>,
+}
+
+pub async fn bulk_delete_users(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<BulkDeleteReq>,
+) -> Result<impl IntoResponse, AppError> {
+    auth.require_admin()?;
+    let requested = crate::services::export::parse_bulk_ids(&body.ids)?;
+    let caller_id = parse_object_id(&auth.0.user_id, "User ID")?;
+    let targets = state.services.users.find_by_ids(&requested).await?;
+    let mut eligible: Vec<bson::oid::ObjectId> = Vec::new();
+    let mut super_eligible: Vec<bson::oid::ObjectId> = Vec::new();
+    for target in &targets {
+        let Some(tid) = target.id else { continue };
+        if tid == caller_id || target.role < auth.0.role {
+            continue;
+        }
+        if target.role == 1 {
+            super_eligible.push(tid);
+        } else {
+            eligible.push(tid);
+        }
+    }
+    if !super_eligible.is_empty() {
+        let total_super = state.services.users.list_by_role(1).await?.len();
+        let deletable = total_super.saturating_sub(1).min(super_eligible.len());
+        eligible.extend(super_eligible.into_iter().take(deletable));
+    }
+    let deleted = state.services.users.delete_by_ids(&eligible).await?;
     Ok((
         StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (
-                header::CONTENT_DISPOSITION,
-                "attachment; filename=\"data_karyawan_magang.csv\"",
-            ),
-        ],
-        csv,
+        Json(json!({
+            "result": "success",
+            "msg": format!("{deleted} pengguna dihapus"),
+            "deleted": deleted,
+            "requested": requested.len(),
+        })),
     ))
 }

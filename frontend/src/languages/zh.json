@@ -14,7 +14,16 @@
     "light": "浅色",
     "dark": "深色",
     "close": "关闭",
-    "slide": "幻灯片"
+    "slide": "幻灯片",
+    "success": "操作成功",
+    "failed": "出错了，请重试。",
+    "exportExcel": "导出 Excel",
+    "deleteSelected": "删除所选",
+    "bulkDeleteConfirm": "删除 {count} 个所选项目？此操作无法撤销。",
+    "selectedCount": "已选 {count} 项",
+    "selectAllRows": "选择本页所有行",
+    "selectRow": "选择行",
+    "confirmDeleteNamed": "删除 {name}？此操作无法撤销。"
   },
   "shell": {
     "primaryNav": "主导航",
@@ -23,7 +32,9 @@
     "notifications": "通知",
     "notificationsEmpty": "暂无通知",
     "markAllRead": "全部标为已读",
-    "language": "语言"
+    "language": "语言",
+    "confirmLogoutTitle": "退出 AbsensiKu？",
+    "confirmLogoutBody": "{name} 的会话将结束，您需要重新登录才能继续。"
   },
   "nav": {
     "dashboard": "仪表盘",
@@ -31,10 +42,46 @@
     "tasks": "任务与进度",
     "profile": "我的资料",
     "changePassword": "修改密码",
-    "manageAdmins": "管理员管理",
     "supportHistory": "帮助记录",
     "settings": "设置",
-    "manageUsers": "用户管理"
+    "manageUsers": "用户管理",
+    "rbac": "权限管理"
+  },
+  "rbac": {
+    "title": "权限管理",
+    "subtitle": "管理部门角色权限和每位用户的单独覆盖。",
+    "tabRoles": "角色与部门",
+    "tabUsers": "用户覆盖",
+    "department": "部门",
+    "role": "角色",
+    "save": "保存",
+    "saved": "已保存",
+    "adminOnly": "管理员",
+    "superuserLocked": "超级管理员角色始终拥有全部权限。",
+    "searchUser": "搜索姓名/邮箱...",
+    "selectUser": "选择用户",
+    "inherit": "继承",
+    "grant": "授予",
+    "revoke": "撤销",
+    "effective": "生效",
+    "noDepartment": "暂无部门",
+    "noRole": "暂无角色"
+  },
+  "adminTools": {
+    "notifyTitle": "发送通知",
+    "targetUser": "指定用户",
+    "targetAll": "全部参与者",
+    "searchUser": "搜索用户...",
+    "titleLabel": "标题",
+    "bodyLabel": "内容",
+    "send": "发送",
+    "sent": "已发送",
+    "cronTitle": "自动标记缺勤",
+    "runCron": "立即运行",
+    "cronDone": "完成",
+    "markedAbsent": "已标记缺勤",
+    "health": "服务器状态",
+    "ok": "OK"
   },
   "landing": {
     "headerCta": "登录 / 注册",
@@ -358,6 +405,9 @@
     "delete": "删除",
     "confirmDelete": "删除此任务？",
     "progressNote": "通过 Next.js 发送",
+    "progressNoteLabel": "进度备注（可选）",
+    "progressNotePlaceholder": "说明成果或遇到的问题...",
+    "done": "完成",
     "empty": "暂无任务。",
     "progressInputPlaceholder": "任务成果链接..."
   },
@@ -391,18 +441,6 @@
     "newLabel": "新密码",
     "confirmLabel": "确认新密码"
   },
-  "admins": {
-    "title": "管理员管理",
-    "create": "+ 创建管理员账户",
-    "table": {
-      "name": "姓名",
-      "email": "邮箱",
-      "role": "角色",
-      "department": "部门",
-      "action": "操作"
-    },
-    "confirmDelete": "删除此管理员？"
-  },
   "support": {
     "title": "帮助记录",
     "processing": "处理中",
@@ -434,7 +472,9 @@
     "geoAccuracyPrefix": "已获取定位，精度 ±",
     "grantCamera": "请允许访问相机以继续",
     "loadingModel": "正在加载人脸模型…",
-    "consent": "我同意将我的面部录入为考勤验证模板"
+    "consent": "我同意将我的面部录入为考勤验证模板",
+    "noteLabel": "签退备注（可选）",
+    "notePlaceholder": "例如：会议结束、提前离开..."
   },
   "table": {
     "searchPlaceholder": "搜索...",
@@ -474,5 +514,76 @@
     "last30Days": "过去30天",
     "reset": "重置",
     "presetGroup": "快捷日期范围"
+  },
+  "forms": {
+    "detail": "详情",
+    "detailUser": "用户详情",
+    "detailAttendance": "考勤详情",
+    "detailTask": "任务详情",
+    "detailTicket": "工单详情",
+    "label": {
+      "name": "姓名",
+      "email": "邮箱",
+      "password": "密码",
+      "jobs": "职位",
+      "department": "部门",
+      "period": "工作期间",
+      "taskName": "任务标题",
+      "recipient": "接收人邮箱",
+      "deadline": "截止时间",
+      "link": "参考附件",
+      "description": "描述",
+      "progressLink": "进度证明"
+    },
+    "help": {
+      "name": "与证件一致，最多100个字符。",
+      "email": "有效邮箱，用于登录和通知。",
+      "password": "至少8位，包含大小写字母、数字和符号。",
+      "jobs": "决定账号权限。",
+      "department": "例如：IT、HR、财务。",
+      "period": "先选开始日期，再选结束日期。",
+      "taskName": "简明扼要，最多150个字符。",
+      "recipient": "接收任务的员工/实习生邮箱。",
+      "deadline": "提交截止时间。",
+      "link": "可选。粘贴链接或上传支持文件。",
+      "description": "说明预期结果。",
+      "progressLink": "粘贴结果链接或上传证明文件。",
+      "nik": "16 位身份证号",
+      "phone": "可联系的有效电话号码",
+      "school": "毕业学校或大学",
+      "address": "当前居住地址",
+      "workHours": "正常工作时间（开始–结束）"
+    },
+    "err": {
+      "required": "必填",
+      "email": "邮箱格式无效",
+      "tooLong": "过长（最多 {max} 个字符）",
+      "period": "请选择开始和结束日期",
+      "periodOrder": "结束日期不能早于开始日期",
+      "url": "链接必须以 http:// 或 https:// 开头，或来自上传",
+      "fileType": "文件须为 PDF、PNG、JPG 或 WEBP",
+      "fileSize": "文件大小不得超过 5 MB"
+    },
+    "upload": {
+      "link": "链接",
+      "file": "上传文件",
+      "urlPlaceholder": "https://…",
+      "choose": "选择文件",
+      "hint": "PDF、PNG、JPG 或 WEBP · 最大 5 MB",
+      "uploading": "上传中…",
+      "done": "已上传",
+      "remove": "删除文件",
+      "open": "打开文件"
+    },
+    "range": {
+      "placeholder": "选择期间",
+      "start": "开始",
+      "end": "结束",
+      "prev": "上个月",
+      "next": "下个月",
+      "clear": "清除",
+      "apply": "完成"
+    },
+    "sessionExpired": "您的会话已过期，请重新登录"
   }
 }

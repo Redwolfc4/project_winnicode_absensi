@@ -22,6 +22,8 @@ pub struct ListSpec {
     pub sort: &'static [(&'static str, &'static str)],
     /// (kunci filter dari klien, ekspresi SQL) dengan perbandingan sama-dengan.
     pub filters: &'static [(&'static str, &'static str)],
+    /// Kolom tanggal untuk filter rentang `tanggal_from`/`tanggal_to` (None = tidak didukung).
+    pub date_column: Option<&'static str>,
     /// ORDER BY bawaan, juga dipakai sebagai pemutus seri agar urutan halaman stabil.
     pub tie_breaker: &'static str,
 }
@@ -56,6 +58,14 @@ fn push_where(
         // Kunci yang tidak ada di whitelist diabaikan, bukan dipercaya.
         if let Some((_, expr)) = spec.filters.iter().find(|(k, _)| *k == key.as_str()) {
             qb.push(" AND ").push(*expr).push(" = ").push_bind(value.clone());
+        }
+    }
+    if let Some(col) = spec.date_column {
+        if let Some(from) = q.tanggal_from {
+            qb.push(" AND ").push(col).push(" >= ").push_bind(from);
+        }
+        if let Some(to) = q.tanggal_to {
+            qb.push(" AND ").push(col).push(" <= ").push_bind(to);
         }
     }
 }
@@ -101,6 +111,7 @@ mod tests {
         search: &["u.nama", "u.email"],
         sort: &[("name", "u.nama")],
         filters: &[("jobs", "u.jobs")],
+        date_column: None,
         tie_breaker: "u.id DESC",
     };
 

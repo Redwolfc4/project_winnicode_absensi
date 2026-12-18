@@ -29,6 +29,7 @@ pub async fn migrate(pool: &PgPool, verbose: bool) -> Result<(), AppError> {
         .await
         .unwrap_or_default(); // tabel belum ada = belum ada migrasi yang jalan
     MIGRATOR.run(pool).await?;
+    backfill_attendance_dates(pool).await?;
     if !verbose {
         return Ok(());
     }
@@ -40,6 +41,30 @@ pub async fn migrate(pool: &PgPool, verbose: bool) -> Result<(), AppError> {
         }
     }
     validate_schema(pool).await
+}
+
+/// Mengisi `tanggal_iso` dari teks `tanggal_hadir` lama yang masih kosong.
+/// Tanggal yang gagal diparsing dibiarkan null (tidak ikut filter rentang).
+async fn backfill_attendance_dates(pool: &PgPool) -> Result<(), AppError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, tanggal_hadir FROM absen_magang WHERE tanggal_iso IS NULL")
+            .fetch_all(pool)
+            .await?;
+    let mut filled = 0usize;
+    for (id, tanggal) in rows {
+        if let Ok(date) = crate::absensi_core::parse_tanggal_indo_en(&tanggal) {
+            sqlx::query("UPDATE absen_magang SET tanggal_iso = $1 WHERE id = $2")
+                .bind(date)
+                .bind(&id)
+                .execute(pool)
+                .await?;
+            filled += 1;
+        }
+    }
+    if filled > 0 {
+        println!("[migrate] backfill tanggal_iso: {filled} baris");
+    }
+    Ok(())
 }
 
 /// Tabel yang wajib ada setelah migrasi; kekurangan dilaporkan sebagai error.

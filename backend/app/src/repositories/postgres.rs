@@ -120,6 +120,7 @@ const ABSEN_EXTRA_COLUMNS: Columns = &[
     ("accuracy_m", Kind::F64),
     ("distance_m", Kind::F64),
     ("location_status", Kind::Str),
+    ("catatan_keluar", Kind::Str),
 ];
 
 fn type_mismatch(column: &str) -> AppError {
@@ -213,6 +214,8 @@ macro_rules! user_insert {
 }
 
 pub(crate) const USER_SELECT_BY_ID: &str = concat!("SELECT ", user_cols!(), " FROM users WHERE id = $1");
+pub(crate) const USER_SELECT_BY_ROLE: &str =
+    concat!("SELECT ", user_cols!(), " FROM users WHERE role = $1 ORDER BY id");
 pub(crate) const USER_SELECT_NO_RBAC: &str =
     concat!("SELECT ", user_cols!(), " FROM users WHERE role_id IS NULL ORDER BY id");
 
@@ -447,6 +450,30 @@ impl UserRepository for PgUserRepo {
             .await?;
         Ok(())
     }
+
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<UserDoc>, AppError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+        let rows = sqlx::query(concat!("SELECT ", user_cols!(), " FROM users WHERE id = ANY($1)"))
+            .bind(&hex)
+            .fetch_all(&self.pool)
+            .await?;
+        users_from_rows(rows)
+    }
+
+    async fn delete_by_ids(&self, ids: &[ObjectId]) -> Result<u64, AppError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+        let result = sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(&hex)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected())
+    }
 }
 
 // ---------- Attendance ----------
@@ -454,7 +481,8 @@ impl UserRepository for PgUserRepo {
 macro_rules! absen_cols {
     () => {
         "id, user_id, status_hadir, waktu_hadir, waktu_keluar, ket_keluar, tanggal_hadir, photo_key, \
-         face_score, face_verified, latitude, longitude, accuracy_m, distance_m, location_status"
+         face_score, face_verified, latitude, longitude, accuracy_m, distance_m, location_status, \
+         tanggal_iso, catatan_keluar"
     };
 }
 
@@ -463,7 +491,7 @@ macro_rules! absen_insert {
         concat!(
             "INSERT INTO absen_magang (",
             absen_cols!(),
-            ") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+            ") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
             $tail
         )
     };
@@ -486,6 +514,8 @@ pub(crate) fn absen_from_row(r: &PgRow) -> Result<AbsenDoc, AppError> {
         accuracy_m: r.try_get("accuracy_m")?,
         distance_m: r.try_get("distance_m")?,
         location_status: r.try_get("location_status")?,
+        tanggal_iso: r.try_get("tanggal_iso")?,
+        catatan_keluar: r.try_get("catatan_keluar")?,
     })
 }
 
@@ -531,6 +561,8 @@ async fn insert_absen_row<'e, E: sqlx::PgExecutor<'e>>(
         .bind(doc.accuracy_m)
         .bind(doc.distance_m)
         .bind(&doc.location_status)
+        .bind(doc.tanggal_iso)
+        .bind(&doc.catatan_keluar)
         .execute(executor)
         .await?
         .rows_affected())
@@ -731,6 +763,36 @@ impl AttendanceRepository for PgAttendanceRepo {
             .await?;
         Ok(())
     }
+
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<AbsenDoc>, AppError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+        let mut qb = QueryBuilder::<Postgres>::new("SELECT ");
+        qb.push(ATTENDANCE_LIST.columns)
+            .push(" ")
+            .push(ATTENDANCE_LIST.from)
+            .push(" WHERE a.id = ANY(")
+            .push_bind(hex)
+            .push(")");
+        let rows = qb.build().fetch_all(&self.pool).await?;
+        rows.iter()
+            .map(|r| attendance_row_from_row(r).map(|row| row.doc))
+            .collect::<Result<Vec<_>, AppError>>()
+    }
+
+    async fn delete_by_ids(&self, ids: &[ObjectId]) -> Result<u64, AppError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+        let result = sqlx::query("DELETE FROM absen_magang WHERE id = ANY($1)")
+            .bind(&hex)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected())
+    }
 }
 
 // ---------- Tasks ----------
@@ -875,6 +937,32 @@ impl TaskRepository for PgTaskRepo {
             .await?;
         Ok(())
     }
+
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<TaskDoc>, AppError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+        let rows = sqlx::query("SELECT * FROM tasks WHERE id = ANY($1)")
+            .bind(&hex)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|r| task_from_row(r))
+            .collect::<Result<Vec<_>, AppError>>()
+    }
+
+    async fn delete_by_ids(&self, ids: &[ObjectId]) -> Result<u64, AppError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+        let result = sqlx::query("DELETE FROM tasks WHERE id = ANY($1)")
+            .bind(&hex)
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected())
+    }
 }
 
 // ---------- Support (faq) ----------
@@ -960,6 +1048,20 @@ impl SupportRepository for PgSupportRepo {
             .await?;
         Ok(())
     }
+
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<FaqDoc>, AppError> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let hex: Vec<String> = ids.iter().map(|i| i.to_hex()).collect();
+        let rows = sqlx::query("SELECT * FROM faq WHERE id = ANY($1)")
+            .bind(&hex)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|r| faq_from_row(r))
+            .collect::<Result<Vec<_>, AppError>>()
+    }
 }
 
 // ---------- Spesifikasi daftar server-side (whitelist kolom untuk search/sort/filter) ----------
@@ -984,6 +1086,7 @@ const STAFF_LIST: ListSpec = ListSpec {
     search: USER_SEARCH,
     sort: USER_SORT,
     filters: USER_FILTERS,
+    date_column: None,
     tie_breaker: "id DESC",
 };
 
@@ -994,6 +1097,7 @@ const ALL_LIST: ListSpec = ListSpec {
     search: USER_SEARCH,
     sort: USER_SORT,
     filters: USER_FILTERS,
+    date_column: None,
     tie_breaker: "id DESC",
 };
 
@@ -1002,19 +1106,19 @@ const ATTENDANCE_LIST: ListSpec = ListSpec {
     base: "TRUE",
     columns: "a.id, a.user_id, a.status_hadir, a.waktu_hadir, a.waktu_keluar, a.ket_keluar, \
               a.tanggal_hadir, a.photo_key, a.face_score, a.face_verified, a.latitude, a.longitude, \
-              a.accuracy_m, a.distance_m, a.location_status, \
+              a.accuracy_m, a.distance_m, a.location_status, a.tanggal_iso, a.catatan_keluar, \
               COALESCE(u.nama, '-') AS owner_nama, COALESCE(u.jobs, '-') AS owner_jobs, \
               COALESCE(u.departement, '-') AS owner_departement",
     search: &["u.nama", "u.email", "a.tanggal_hadir"],
-    // `tanggal` memakai id: ObjectId berurutan waktu, sedangkan tanggal_hadir berupa teks bertanggal Indonesia.
     sort: &[
-        ("date", "a.id"),
+        ("date", "COALESCE(a.tanggal_iso::text, a.id)"),
         ("name", "u.nama"),
         ("check_in", "a.waktu_hadir"),
         ("check_out", "a.waktu_keluar"),
         ("status", "(a.status_hadir #>> '{}')"),
     ],
-    filters: &[("status", "(a.status_hadir #>> '{}')"), ("jobs", "u.jobs")],
+    filters: &[("status", "(a.status_hadir #>> '{}')"), ("jobs", "u.jobs"), ("department", "u.departement")],
+    date_column: Some("a.tanggal_iso"),
     tie_breaker: "a.id DESC",
 };
 
@@ -1025,6 +1129,7 @@ const TASK_LIST: ListSpec = ListSpec {
     search: &["task_name", "email", "description_task", "departement"],
     sort: &[("name", "task_name"), ("email", "email"), ("deadline", "deadline"), ("status", "status"), ("created", "id")],
     filters: &[("status", "status")],
+    date_column: None,
     tie_breaker: "id DESC",
 };
 
@@ -1035,6 +1140,7 @@ const FAQ_LIST: ListSpec = ListSpec {
     search: &["no_ticket", "name", "email", "message"],
     sort: &[("ticket", "no_ticket"), ("name", "name"), ("email", "email"), ("status", "status"), ("created", "id")],
     filters: &[("status", "status")],
+    date_column: None,
     tie_breaker: "id DESC",
 };
 
@@ -1337,6 +1443,8 @@ mod tests {
             accuracy_m: None,
             distance_m: None,
             location_status: "kantor".into(),
+            tanggal_iso: None,
+            catatan_keluar: String::new(),
         };
         let first = mk(Bson::Int32(1));
         repo.insert(first.clone()).await.unwrap();
@@ -1477,7 +1585,7 @@ mod tests {
             waktu_hadir: "08:00:00".into(), waktu_keluar: String::new(), ket_keluar: Bson::Null,
             tanggal_hadir: "15 december 2026".into(), photo_key: String::new(), face_score: None,
             face_verified: false, latitude: None, longitude: None, accuracy_m: None,
-            distance_m: None, location_status: String::new(),
+            distance_m: None, location_status: String::new(), tanggal_iso: None, catatan_keluar: String::new(),
         }).await.unwrap();
 
         let q = PageQuery { q: tag.clone(), per_page: 10, page: 1, ..Default::default() };
@@ -1504,7 +1612,7 @@ mod tests {
             waktu_hadir: "08:00:00".into(), waktu_keluar: String::new(), ket_keluar: Bson::Null,
             tanggal_hadir: "16 december 2026".into(), photo_key: String::new(), face_score: None,
             face_verified: false, latitude: None, longitude: None, accuracy_m: None,
-            distance_m: None, location_status: String::new(),
+            distance_m: None, location_status: String::new(), tanggal_iso: None, catatan_keluar: String::new(),
         };
         repo.insert_with_counter(mk(), "absen.hadir").await.unwrap();
         assert_eq!(users.find_by_id(uid).await.unwrap().unwrap().absen.hadir, 1);
@@ -1530,7 +1638,7 @@ mod tests {
             waktu_hadir: "08:00:00".into(), waktu_keluar: String::new(), ket_keluar: Bson::Null,
             tanggal_hadir: tanggal, photo_key: String::new(), face_score: None,
             face_verified: false, latitude: None, longitude: None, accuracy_m: None,
-            distance_m: None, location_status: String::new(),
+            distance_m: None, location_status: String::new(), tanggal_iso: None, catatan_keluar: String::new(),
         };
         let (d1, d2) = (format!("hari-1 {tag}"), format!("hari-2 {tag}"));
         // satu user hanya boleh satu absen per tanggal (indeks unik), jadi pakai user berbeda.

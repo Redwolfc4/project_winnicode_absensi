@@ -8,6 +8,16 @@ export const DashboardResponseDtoSchema = z.object({
     .object({
       sudah_masuk: z.boolean(),
       sudah_keluar: z.boolean(),
+      latest: z
+        .object({
+          id: z.string().nullable().optional(),
+          status_hadir: z.union([z.number(), z.string()]),
+          waktu_hadir: z.string(),
+          waktu_keluar: z.string(),
+          tanggal_hadir: z.string(),
+        })
+        .nullable()
+        .optional(),
     })
     .optional(),
   karyawan_magang: z.array(UserDtoSchema).optional(),
@@ -22,6 +32,15 @@ export const fromDashboardResponse = (dto: DashboardResponseDto): Dashboard => (
   todayStatus: dto.today_status && {
     hasCheckedIn: dto.today_status.sudah_masuk,
     hasCheckedOut: dto.today_status.sudah_keluar,
+    latest: dto.today_status.latest
+      ? {
+          id: dto.today_status.latest.id ?? "",
+          status: dto.today_status.latest.status_hadir,
+          checkInTime: dto.today_status.latest.waktu_hadir,
+          checkOutTime: dto.today_status.latest.waktu_keluar,
+          date: dto.today_status.latest.tanggal_hadir,
+        }
+      : null,
   },
   interns: dto.karyawan_magang?.map(fromUserDto),
   total: dto.total,
@@ -51,6 +70,12 @@ export const AdminAddUserRequestDtoSchema = z.object({
   departement: z.string(),
   mulai_kerja: z.string(),
   akhir_kerja: z.string(),
+  nik: z.string().optional(),
+  no_hp: z.string().optional(),
+  alamat: z.string().optional(),
+  asal_sekolah: z.string().optional(),
+  waktu_awal_kerja: z.string().optional(),
+  waktu_akhir_kerja: z.string().optional(),
 });
 export type AdminAddUserRequestDto = z.infer<typeof AdminAddUserRequestDtoSchema>;
 
@@ -62,6 +87,12 @@ export interface AdminAddUserForm {
   department: string;
   startDate: string;
   endDate: string;
+  nik?: string;
+  phone?: string;
+  address?: string;
+  school?: string;
+  workStartTime?: string;
+  workEndTime?: string;
 }
 
 export const toAdminAddUserRequest = (form: AdminAddUserForm): AdminAddUserRequestDto => ({
@@ -72,6 +103,12 @@ export const toAdminAddUserRequest = (form: AdminAddUserForm): AdminAddUserReque
   departement: form.department,
   mulai_kerja: form.startDate,
   akhir_kerja: form.endDate,
+  ...(form.nik ? { nik: form.nik } : {}),
+  ...(form.phone ? { no_hp: form.phone } : {}),
+  ...(form.address ? { alamat: form.address } : {}),
+  ...(form.school ? { asal_sekolah: form.school } : {}),
+  ...(form.workStartTime ? { waktu_awal_kerja: form.workStartTime } : {}),
+  ...(form.workEndTime ? { waktu_akhir_kerja: form.workEndTime } : {}),
 });
 
 export const AdminEditUserRequestDtoSchema = z.object({
@@ -81,6 +118,12 @@ export const AdminEditUserRequestDtoSchema = z.object({
   jobs: z.string().optional(),
   mulai_kerja: z.string().optional(),
   akhir_kerja: z.string().optional(),
+  nik: z.string().optional(),
+  no_hp: z.string().optional(),
+  alamat: z.string().optional(),
+  asal_sekolah: z.string().optional(),
+  waktu_awal_kerja: z.string().optional(),
+  waktu_akhir_kerja: z.string().optional(),
 });
 export type AdminEditUserRequestDto = z.infer<typeof AdminEditUserRequestDtoSchema>;
 
@@ -91,4 +134,10 @@ export const toAdminEditUserRequest = (user: User): AdminEditUserRequestDto => (
   jobs: user.jobTitle,
   mulai_kerja: user.startDate,
   akhir_kerja: user.endDate,
+  nik: user.nik,
+  no_hp: user.phone,
+  alamat: user.address,
+  asal_sekolah: user.school,
+  waktu_awal_kerja: user.workStartTime,
+  waktu_akhir_kerja: user.workEndTime,
 });

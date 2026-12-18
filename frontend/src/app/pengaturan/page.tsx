@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import AppShell from "../../components/AppShell";
+import AdminTools from "../../components/settings/AdminTools";
 import ThemeSelect from "../../components/ThemeSelect";
 import NavIcon from "../../components/ui/NavIcon";
 import LanguageSelect from "../../components/ui/LanguageSelect";
@@ -62,6 +63,8 @@ export default function PengaturanPage() {
             />
           </div>
         </div>
+
+        <AdminTools />
       </div>
     </AppShell>
   );

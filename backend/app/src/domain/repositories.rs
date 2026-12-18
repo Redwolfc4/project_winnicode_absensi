@@ -59,6 +59,8 @@ pub trait UserRepository: Send + Sync {
     ) -> Result<(), AppError>;
     async fn inc_absen(&self, id: ObjectId, field: &str) -> Result<(), AppError>;
     async fn delete_by_id(&self, id: ObjectId) -> Result<(), AppError>;
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<UserDoc>, AppError>;
+    async fn delete_by_ids(&self, ids: &[ObjectId]) -> Result<u64, AppError>;
 }
 
 #[async_trait]
@@ -100,6 +102,8 @@ pub trait AttendanceRepository: Send + Sync {
     ) -> Result<(), AppError>;
     async fn update_status(&self, id: ObjectId, status_hadir: i32) -> Result<(), AppError>;
     async fn delete_by_id(&self, id: ObjectId) -> Result<(), AppError>;
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<AbsenDoc>, AppError>;
+    async fn delete_by_ids(&self, ids: &[ObjectId]) -> Result<u64, AppError>;
 }
 
 #[async_trait]
@@ -120,6 +124,8 @@ pub trait TaskRepository: Send + Sync {
         progress_note: &str,
     ) -> Result<(), AppError>;
     async fn delete_by_id(&self, id: ObjectId) -> Result<(), AppError>;
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<TaskDoc>, AppError>;
+    async fn delete_by_ids(&self, ids: &[ObjectId]) -> Result<u64, AppError>;
 }
 
 #[async_trait]
@@ -128,6 +134,7 @@ pub trait SupportRepository: Send + Sync {
     async fn search(&self, query: &PageQuery) -> Result<Page<FaqDoc>, AppError>;
     async fn update_status(&self, id: ObjectId, status: &str) -> Result<(), AppError>;
     async fn delete_by_id(&self, id: ObjectId) -> Result<(), AppError>;
+    async fn find_by_ids(&self, ids: &[ObjectId]) -> Result<Vec<FaqDoc>, AppError>;
 }
 
 

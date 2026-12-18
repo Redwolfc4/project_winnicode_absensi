@@ -23,4 +23,5 @@ export interface User {
   workEndTime: string;
   attendance: AttendanceCounts;
   faceEnrolled: boolean;
+  faceEnrolledAt?: string | null;
 }

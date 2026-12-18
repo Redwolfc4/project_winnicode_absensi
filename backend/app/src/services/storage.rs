@@ -13,15 +13,21 @@ pub const PHOTO_PREFIX: &str = "avatars/";
 pub const ATTENDANCE_PREFIX: &str = "attendance/";
 pub const MAX_PHOTO_BYTES: usize = 2 * 1024 * 1024;
 
+pub const DOCUMENT_PREFIX: &str = "documents/";
+pub const MAX_DOCUMENT_BYTES: usize = 5 * 1024 * 1024;
+
 pub struct Storage {
     internal: Option<Box<Bucket>>,
     public: Option<Box<Bucket>>,
+    /// Bucket dokumen (terpisah dari foto): tulis lewat endpoint internal, baca via presigned publik.
+    docs_internal: Option<Box<Bucket>>,
+    docs_public: Option<Box<Bucket>>,
     ttl_secs: u32,
 }
 
 impl Storage {
     pub fn from_config(cfg: &AppConfig) -> Self {
-        let mk = |endpoint: &str| -> Option<Box<Bucket>> {
+        let mk = |endpoint: &str, bucket: &str| -> Option<Box<Bucket>> {
             if cfg.minio_access_key.trim().is_empty()
                 || cfg.minio_secret_key.trim().is_empty()
                 || endpoint.trim().is_empty()
@@ -40,7 +46,7 @@ impl Storage {
                 region: cfg.minio_region.clone(),
                 endpoint: endpoint.to_string(),
             };
-            Bucket::new(&cfg.minio_bucket, region, creds)
+            Bucket::new(bucket, region, creds)
                 .ok()
                 .map(|b| b.with_path_style())
         };
@@ -50,8 +56,10 @@ impl Storage {
             &cfg.minio_public_endpoint
         };
         Self {
-            internal: mk(&cfg.minio_endpoint),
-            public: mk(public_endpoint),
+            internal: mk(&cfg.minio_endpoint, &cfg.minio_bucket),
+            public: mk(public_endpoint, &cfg.minio_bucket),
+            docs_internal: mk(&cfg.minio_endpoint, &cfg.minio_documents_bucket),
+            docs_public: mk(public_endpoint, &cfg.minio_documents_bucket),
             ttl_secs: cfg.photo_url_ttl_secs,
         }
     }
@@ -70,6 +78,42 @@ impl Storage {
             .await
             .map(|_| ())
             .map_err(|e| e.to_string())
+    }
+
+    /// Membuat bucket dokumen bila belum ada (best-effort; gagal hanya dicatat, upload akan menolak sendiri).
+    pub async fn ensure_documents_bucket(&self, cfg: &AppConfig) {
+        let Some(bucket) = &self.docs_internal else { return };
+        match bucket.exists().await {
+            Ok(true) => {}
+            _ => {
+                let creds = Credentials::new(Some(&cfg.minio_access_key), Some(&cfg.minio_secret_key), None, None, None);
+                let region = Region::Custom { region: cfg.minio_region.clone(), endpoint: cfg.minio_endpoint.clone() };
+                if let Ok(creds) = creds {
+                    match Bucket::create_with_path_style(&cfg.minio_documents_bucket, region, creds, s3::BucketConfiguration::default()).await {
+                        Ok(_) => tracing::info!(bucket = %cfg.minio_documents_bucket, "bucket dokumen dibuat"),
+                        Err(e) => tracing::warn!(error = %e, "gagal membuat bucket dokumen"),
+                    }
+                }
+            }
+        }
+    }
+
+    pub async fn put_document(&self, key: &str, bytes: &[u8], content_type: &str) -> Result<(), String> {
+        let bucket = self.docs_internal.as_ref().ok_or_else(|| "storage belum dikonfigurasi".to_string())?;
+        bucket
+            .put_object_with_content_type(key, bytes, content_type)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub async fn presign_document(&self, key: &str) -> Result<String, String> {
+        let bucket = self
+            .docs_public
+            .as_ref()
+            .or(self.docs_internal.as_ref())
+            .ok_or_else(|| "storage belum dikonfigurasi".to_string())?;
+        bucket.presign_get(key, self.ttl_secs, None).await.map_err(|e| e.to_string())
     }
 
     pub async fn presign(&self, key: &str) -> Result<String, String> {
@@ -122,6 +166,19 @@ pub fn sniff_image(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// Dokumen yang boleh diunggah: PDF atau gambar (PNG/JPG/WEBP), dikenali dari magic bytes.
+pub fn sniff_document(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.starts_with(b"%PDF-") {
+        Some(("application/pdf", "pdf"))
+    } else {
+        sniff_image(bytes)
+    }
+}
+
+pub fn document_key(user_id: &str, ext: &str) -> String {
+    format!("{DOCUMENT_PREFIX}{user_id}/{}.{}", uuid::Uuid::new_v4(), ext)
+}
+
 pub fn avatar_key(user_id: &str, ext: &str) -> String {
     format!("{PHOTO_PREFIX}{user_id}/{}.{}", uuid::Uuid::new_v4(), ext)
 }
@@ -133,6 +190,14 @@ pub fn attendance_key(user_id: &str, ext: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn documents_accept_pdf_and_images_only() {
+        assert_eq!(sniff_document(b"%PDF-1.7 ..."), Some(("application/pdf", "pdf")));
+        assert_eq!(sniff_document(b"\x89PNG\r\n\x1a\nrest"), Some(("image/png", "png")));
+        assert_eq!(sniff_document(b"MZ\x90\x00 exe"), None);
+        assert_eq!(sniff_document(b"<script>alert(1)</script>"), None);
+    }
 
     #[test]
     fn sniff_detects_supported_image_types() {

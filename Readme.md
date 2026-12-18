@@ -15,7 +15,7 @@
 Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur modern:
 - **Backend API:** Rust (`axum`, `tokio`, `mongodb`, `jsonwebtoken`, `chrono-tz`) di folder `backend/`
 - **Frontend Web:** Next.js App Router (TypeScript + Tailwind CSS v4 + Bun) di folder `frontend/`
-- **Database:** Tetap menggunakan **MongoDB** (database `absen` dengan koleksi `users`, `absen_magang`, `tasks`, `faq`, `angka_notif`, `gmail_service`) dan kompatibel penuh dengan data eksisting (termasuk hash password SHA-256 dan token JWT).
+- **Database:** **PostgreSQL** sebagai database utama (`absensi` via sqlx); MongoDB hanya sumber data lama untuk perintah migrasi `migrate-mongo`. Hash password SHA-256 & token JWT lama tetap kompatibel.
 
 ---
 
@@ -29,11 +29,12 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
 - **Dashboard (`/dashboard`)**:
   - *Karyawan / Magang:* Absen masuk & keluar real-time WIB (`Asia/Jakarta`) serta ringkasan Hadir, Telat, Tidak Hadir, Libur.
   - *Admin / Sub Admin:* Manajemen akun Karyawan/Magang (Tambah, Edit, Hapus) dan ekspor data ke CSV (`/api/dashboard/export/csv`).
-- **Riwayat Kehadiran (`/riwayat-kehadiran`)**: Filter berdasarkan tanggal serta edit/hapus status kehadiran (Admin/Sub Admin).
+- **Riwayat Kehadiran (`/riwayat-kehadiran`)**: Filter rentang tanggal (WIB), status, peran, dan departemen; detail bukti absensi (admin) serta edit/hapus status kehadiran (Admin/Sub Admin).
 - **Tugas & Progres (`/task`)**: Pemberian & persetujuan tugas oleh Admin/Sub Admin serta pengiriman progres oleh Karyawan/Magang.
 - **Profil Saya (`/my-profiles`)**: Pembaruan data profil dan upload foto profil via MinIO (`/api/profiles/upload`).
 - **Ubah Password (`/change-password`)**: Pembaruan password akun.
-- **Kelola Admin (`/kelola-admin`)**: CRUD akun Admin / Sub Admin (khusus Admin Superuser).
+- **Kelola Pengguna (`/kelola-pengguna`)**: CRUD semua akun termasuk Admin / Sub Admin (superuser mengelola semua tingkatan).
+- **Kelola Akses (`/rbac`)**: Atur permission per role departemen dan override personal per akun (butuh permission `rbac.manage`).
 - **Riwayat Bantuan (`/riwayat-bantuan`)**: Pengelolaan tiket bantuan (`Diproses` / `Selesai`).
 
 ---
@@ -49,7 +50,7 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
 │   │   ├── main.rs        # Entrypoint server Axum
 │   │   ├── config.rs      # Konfigurasi environment
 │   │   ├── error.rs       # AppError terpusat -> JSON { result: "error", msg }
-│   │   ├── domain/        # Entitas & DTO MongoDB
+│   │   ├── domain/        # Entitas & DTO (PostgreSQL)
 │   │   ├── http/          # Router, AuthUser extractor, & handlers
 │   │   └── docs/          # OpenAPI 3.0.3 spec & Swagger UI
 │   ├── DECISIONS.md       # Architecture Decision Records
@@ -68,7 +69,8 @@ Proyek ini telah dimigrasikan dari monolith Python/Flask menjadi arsitektur mode
 
 - **Rust & Cargo** (`rustup` stable) — untuk menjalankan dan membangun backend `backend/`
 - **Bun** (v1.x+) — untuk menjalankan dan membangun frontend `frontend/`
-- **MongoDB** (Atlas atau lokal) — database `absen`
+- **PostgreSQL** — database utama (lihat `docker-compose.dev.yml`); MongoDB hanya untuk migrasi data lama
+- **MongoDB** (Atlas atau lokal) — sumber data lama untuk `migrate-mongo`
 - **MinIO** (Docker, opsional) — penyimpanan foto profil S3-compatible; jalankan lewat `docker compose -f docker-compose.dev.yml up -d`. Tanpa MinIO, upload foto profil nonaktif.
 
 ---

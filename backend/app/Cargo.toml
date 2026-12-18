@@ -39,4 +39,5 @@ uuid = { version = "1", features = ["v4"] }
 redis = { version = "1.8.5", features = ["tokio-comp", "connection-manager"] }
 lapin = "4.13.0"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-native-tls", "postgres", "migrate", "macros", "json", "chrono"] }
+rust_xlsxwriter = "0.106.0"
 

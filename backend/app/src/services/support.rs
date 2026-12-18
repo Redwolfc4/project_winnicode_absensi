@@ -45,8 +45,8 @@ impl AppServices {
     pub async fn update_support_status(&self, id: ObjectId, status: &str) -> Result<&'static str, AppError> {
         match canonical_support_status(status) {
             "Selesai" => {
-                self.support.delete_by_id(id).await?;
-                Ok("Tiket bantuan selesai dan ditutup")
+                self.support.update_status(id, "Selesai").await?;
+                Ok("Tiket bantuan ditandai selesai")
             }
             "Diproses" => {
                 self.support.update_status(id, "Diproses").await?;

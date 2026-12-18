@@ -6,7 +6,8 @@ export type NavKey =
   | "changePassword"
   | "manageUsers"
   | "supportHistory"
-  | "settings";
+  | "settings"
+  | "rbac";
 
 export type NavIconName =
   | "dashboard"
@@ -17,7 +18,8 @@ export type NavIconName =
   | "users"
   | "shield-check"
   | "life-buoy"
-  | "settings";
+  | "settings"
+  | "bell";
 
 export interface NavItem {
   href: string;
@@ -26,4 +28,6 @@ export interface NavItem {
   module: string;
   icon: NavIconName;
   allowedRoles?: number[];
+  /** Permission efektif yang wajib dimiliki agar menu tampil (UI saja; backend enforcement). */
+  permission?: string;
 }

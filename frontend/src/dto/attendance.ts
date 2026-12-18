@@ -20,6 +20,8 @@ export const AttendanceItemDtoSchema = z.object({
   accuracy_m: z.number().nullable().optional(),
   distance_m: z.number().nullable().optional(),
   location_status: z.string().optional(),
+  tanggal_iso: z.string().nullable().optional(),
+  catatan_keluar: z.string().optional(),
 });
 export type AttendanceItemDto = z.infer<typeof AttendanceItemDtoSchema>;
 
@@ -48,6 +50,8 @@ export const fromAttendanceItemDto = (dto: AttendanceItemDto): AttendanceRecord 
   accuracyM: dto.accuracy_m,
   distanceM: dto.distance_m,
   locationStatus: dto.location_status,
+  dateIso: dto.tanggal_iso,
+  checkoutNoteText: dto.catatan_keluar ?? "",
 });
 
 export const fromAttendanceListResponse = (

@@ -102,6 +102,8 @@ async fn build_state(cfg: &AppConfig) -> Result<AppState, AppError> {
         http: reqwest::Client::new(),
     };
 
+    services.storage.ensure_documents_bucket(cfg).await;
+
     Ok(AppState {
         db,
         cache,

@@ -5,12 +5,12 @@ export interface ApiMessage {
 export interface SignInResult {
   token?: string;
   message?: string;
+  redirect?: string;
 }
 
 export interface ForgetResult {
   resetToken: string;
   message: string;
-  otpPreview?: string;
 }
 
 export interface AskResult {

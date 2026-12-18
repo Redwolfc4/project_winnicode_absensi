@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use chrono::NaiveDate;
+
 use serde::{Deserialize, Serialize};
 
 pub const PER_PAGE_OPTIONS: [u32; 4] = [10, 25, 50, 100];
@@ -19,6 +21,9 @@ pub struct PageQuery {
     pub page: u32,
     pub per_page: u32,
     pub filters: BTreeMap<String, String>,
+    /// Rentang tanggal inklusif `tanggal_from`..=`tanggal_to` (YYYY-MM-DD, WIB).
+    pub tanggal_from: Option<NaiveDate>,
+    pub tanggal_to: Option<NaiveDate>,
 }
 
 impl PageQuery {
@@ -37,7 +42,14 @@ impl PageQuery {
                     .then(|| ((*key).to_string(), value.to_string()))
             })
             .collect();
+        let date = |key: &str| {
+            params
+                .get(key)
+                .and_then(|v| NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d").ok())
+        };
         Self {
+            tanggal_from: date("tanggal_from"),
+            tanggal_to: date("tanggal_to"),
             q: params
                 .get("q")
                 .map(|v| v.trim().chars().take(SEARCH_MAX_CHARS).collect())
@@ -57,13 +69,15 @@ impl PageQuery {
     /// Kunci stabil untuk cache hasil daftar.
     pub fn cache_key(&self) -> String {
         format!(
-            "{}|{}|{}|{}|{}|{:?}",
+            "{}|{}|{}|{}|{}|{:?}|{:?}|{:?}",
             self.q,
             self.sort_by.as_deref().unwrap_or(""),
             self.desc,
             self.page,
             self.per_page,
-            self.filters
+            self.filters,
+            self.tanggal_from,
+            self.tanggal_to
         )
     }
 }
