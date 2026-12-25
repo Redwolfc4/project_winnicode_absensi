@@ -22,6 +22,26 @@ type ResetClaims struct {
 	jwt.RegisteredClaims
 }
 
+type DocsClaims struct {
+	UserID      string `json:"_id"`
+	Role        int32  `json:"role"`
+	KeyVerified bool   `json:"key_verified"`
+	jwt.RegisteredClaims
+}
+
+func parseHS256Claims(tokenStr, secret string, dst jwt.Claims) error {
+	tok, err := jwt.ParseWithClaims(tokenStr, dst, func(t *jwt.Token) (any, error) {
+		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
+			return nil, errors.New("unexpected signing method")
+		}
+		return []byte(secret), nil
+	})
+	if err != nil || !tok.Valid {
+		return errors.New("invalid token")
+	}
+	return nil
+}
+
 func StringToUUIDLike(data string) string {
 	encoded := base64.RawURLEncoding.EncodeToString([]byte(data))
 	slice := func(start, end int) string {
@@ -64,13 +84,7 @@ func CreateAccessJWT(userID, jobs string, role int32, secret string, ttlMinutes 
 
 func DecodeJWT(tokenStr, secret string) (*Claims, error) {
 	claims := &Claims{}
-	tok, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
-		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
-			return nil, errors.New("unexpected signing method")
-		}
-		return []byte(secret), nil
-	})
-	if err != nil || !tok.Valid {
+	if err := parseHS256Claims(tokenStr, secret, claims); err != nil {
 		return nil, errors.New("invalid token")
 	}
 	return claims, nil
@@ -89,14 +103,29 @@ func CreateResetToken(jti, secret string, ttlMinutes int64) (string, error) {
 
 func DecodeResetToken(tokenStr, secret string) (*ResetClaims, error) {
 	claims := &ResetClaims{}
-	tok, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
-		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
-			return nil, errors.New("unexpected signing method")
-		}
-		return []byte(secret), nil
-	})
-	if err != nil || !tok.Valid {
+	if err := parseHS256Claims(tokenStr, secret, claims); err != nil {
 		return nil, errors.New("invalid reset token")
+	}
+	return claims, nil
+}
+
+func CreateDocsToken(userID string, role int32, keyVerified bool, secret string, ttlMinutes int64) (string, error) {
+	claims := DocsClaims{
+		UserID:      userID,
+		Role:        role,
+		KeyVerified: keyVerified,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(time.Duration(ttlMinutes) * time.Minute)),
+		},
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return tok.SignedString([]byte(secret))
+}
+
+func DecodeDocsToken(tokenStr, secret string) (*DocsClaims, error) {
+	claims := &DocsClaims{}
+	if err := parseHS256Claims(tokenStr, secret, claims); err != nil {
+		return nil, errors.New("invalid docs token")
 	}
 	return claims, nil
 }

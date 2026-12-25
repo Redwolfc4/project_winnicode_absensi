@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ensureGSAP, gsap } from "../../lib/gsap";
 import { isMotionReduced, subscribeMotion } from "../../lib/motion";
 import type {
   CarouselItemProps,
@@ -73,28 +74,29 @@ export function HorizontalScrollSection({
   const { overflow, height, top } = metrics;
   const pinned = enabled && overflow > 0;
 
-  // Terjemahkan posisi scroll vertikal menjadi geseran horizontal.
+  // GSAP ScrollTrigger: scrub posisi scroll vertikal menjadi geseran horizontal mulus.
   useEffect(() => {
     const outer = outerRef.current;
     const track = trackRef.current;
     if (!pinned || !outer || !track) return;
-    let frame = 0;
-    const apply = () => {
-      frame = 0;
-      const progress = Math.min(1, Math.max(0, (top - outer.getBoundingClientRect().top) / overflow));
-      track.style.transform = `translate3d(${-progress * overflow}px,0,0)`;
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(apply);
-    };
-    apply();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
+
+    ensureGSAP();
+    const ctx = gsap.context(() => {
+      gsap.to(track, {
+        x: -overflow,
+        ease: "none",
+        scrollTrigger: {
+          trigger: outer,
+          start: () => `top ${top}px`,
+          end: () => `+=${overflow}`,
+          scrub: 0.55,
+          invalidateOnRefresh: true,
+        },
+      });
+    }, outer);
+
     return () => {
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      if (frame) cancelAnimationFrame(frame);
-      track.style.transform = "";
+      ctx.revert();
     };
   }, [pinned, overflow, top]);
 

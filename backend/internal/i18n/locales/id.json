@@ -29,6 +29,9 @@
   "common.superuser_only": "Hanya Admin Superuser yang dapat mengakses fitur ini",
   "common.user_not_found": "User tidak ditemukan",
   "common.docs_superuser_only": "Dokumentasi API production hanya untuk superuser",
+  "common.csrf_invalid": "Permintaan ditolak (CSRF token atau origin tidak valid)",
+  "common.docs_login_required": "Login Superuser dan kunci API Docs (.env) diperlukan",
+  "common.docs_invalid_key": "Kunci akses API Docs (DOCS_ACCESS_KEY) salah atau belum dikonfigurasi",
 
   "validation.field_unknown": "Field tidak dikenal: %s",
   "validation.field_required": "%s wajib diisi",

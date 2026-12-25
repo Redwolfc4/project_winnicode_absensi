@@ -29,6 +29,9 @@
   "common.superuser_only": "Only Admin Superuser can access this feature",
   "common.user_not_found": "User not found",
   "common.docs_superuser_only": "Production API documentation is only available for superusers",
+  "common.csrf_invalid": "Request rejected (invalid CSRF token or origin)",
+  "common.docs_login_required": "Superuser login and API Docs key (.env) are required",
+  "common.docs_invalid_key": "Invalid or unconfigured API Docs access key (DOCS_ACCESS_KEY)",
 
   "validation.field_unknown": "Unknown field: %s",
   "validation.field_required": "%s is required",

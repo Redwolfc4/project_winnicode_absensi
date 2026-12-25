@@ -42,7 +42,7 @@ export async function downloadExport(url: string): Promise<void> {
   if (res.status === 401) {
     const refreshed = await fetch("/api/auth/refresh", {
       method: "POST",
-      headers: withLocaleHeader(),
+      headers: withLocaleHeader(undefined, "POST"),
       credentials: "same-origin",
     }).catch(() => null);
     if (refreshed?.ok) res = await attempt();

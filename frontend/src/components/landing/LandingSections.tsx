@@ -11,9 +11,9 @@ const STATUS_BARS = ["bg-emerald-400", "bg-amber-400", "bg-rose-400", "bg-sky-40
 
 export function QuickFacts({ landing }: LandingSectionProps) {
   return (
-    <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    <section data-gsap="stagger-group" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
       {landing.quickFacts.map((f) => (
-        <div key={f.title} className={`${CARD} border-l-4 border-l-[#ff66c4] p-6`}>
+        <div key={f.title} data-gsap-item="" className={`${CARD} border-l-4 border-l-[#ff66c4] p-6`}>
           <h3 className="font-bold text-lg mb-1">{f.title}</h3>
           <p className={BODY}>{f.desc}</p>
         </div>
@@ -123,16 +123,16 @@ export function StatusSection({ landing }: LandingSectionProps) {
 
 export function StackSection({ landing }: LandingSectionProps) {
   return (
-    <section className="mt-24 rounded-3xl bg-slate-900 dark:bg-slate-900/70 border border-slate-800 text-white p-8 md:p-12">
+    <section data-gsap="reveal-up" className="mt-24 rounded-3xl bg-slate-900 dark:bg-slate-900/70 border border-slate-800 text-white p-8 md:p-12">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[#ff66c4] mb-3">{landing.stackEyebrow}</p>
           <h2 className="text-2xl md:text-3xl font-bold tracking-tight mb-4">{landing.stackTitle}</h2>
           <p className="text-slate-300 leading-relaxed">{landing.stackDesc}</p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div data-gsap="stagger-group" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {landing.stackItems.map((t) => (
-            <div key={t.title} className="rounded-2xl bg-white/5 border border-white/10 p-5 border-t-4 border-t-[#ff66c4]">
+            <div key={t.title} data-gsap-item="" className="rounded-2xl bg-white/5 border border-white/10 p-5 border-t-4 border-t-[#ff66c4]">
               <h3 className="font-semibold text-sm mb-1">{t.title}</h3>
               <p className="text-xs text-slate-400 leading-relaxed">{t.desc}</p>
             </div>
@@ -147,10 +147,11 @@ export function FaqSection({ landing }: LandingSectionProps) {
   return (
     <section className="mt-24">
       <SectionHeading eyebrow={landing.faqEyebrow} title={landing.faqTitle} />
-      <div className="space-y-3">
+      <div data-gsap="stagger-group" className="space-y-3">
         {landing.faq.map((item) => (
           <details
             key={item.q}
+            data-gsap-item=""
             className="group rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-6 py-4 shadow-sm open:shadow-md"
           >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">

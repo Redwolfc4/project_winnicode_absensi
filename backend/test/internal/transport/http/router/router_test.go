@@ -2,36 +2,66 @@ package router_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"absensiku/internal/config"
+	"absensiku/internal/core"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/router"
 )
 
 func TestPublicAndProtectedRoutes(t *testing.T) {
+	secret := "test-secret-key-0123456789abcdef"
 	state := &httptransport.AppState{
 		Config: config.AppConfig{
-			SecretKey:     "test-secret-key-0123456789abcdef",
+			AppEnv:        config.EnvDevelopment,
+			SecretKey:     secret,
 			CorsOrigin:    "http://localhost:3000",
 			BaseURL:       "http://localhost:3000",
 			EnableAPIDocs: true,
+			DocsAccessKey: "env-docs-key-2026",
 		},
 	}
 	app := router.NewApp(state)
 
-	t.Run("Positive/PublicRoutesAccessible", func(t *testing.T) {
+	t.Run("Positive/LandingPageAndAuthenticatedDocs", func(t *testing.T) {
+		// Landing page HTML at /
+		respHome, err := app.Test(httptest.NewRequest(http.MethodGet, "/", nil))
+		if err != nil || respHome.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 for /, got %d err=%v", respHome.StatusCode, err)
+		}
+		homeBytes, _ := io.ReadAll(respHome.Body)
+		if !strings.Contains(string(homeBytes), "AbsensiKu Go Fiber API") || !strings.Contains(string(homeBytes), "/apidocs") {
+			t.Fatalf("landing page missing expected HTML content")
+		}
+
+		// Public time endpoint
 		resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/waktu-jakarta", nil))
 		if err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("expected 200 for /api/waktu-jakarta, got %d err=%v", resp.StatusCode, err)
 		}
 
-		respDocs, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/docs/openapi.json", nil))
+		// Docs accessible ONLY with valid Superuser JWT + matching X-Docs-Key
+		superJWT, _ := core.CreateAccessJWT("5f8c0c8b3b9b5c002f3e93e5", "Admin", 1, secret, 60)
+		reqDocs := httptest.NewRequest(http.MethodGet, "/api/docs/openapi.json", nil)
+		reqDocs.Header.Set("Authorization", "Bearer "+superJWT)
+		reqDocs.Header.Set("X-Docs-Key", "env-docs-key-2026")
+		respDocs, err := app.Test(reqDocs)
 		if err != nil || respDocs.StatusCode != http.StatusOK {
-			t.Fatalf("expected 200 for /api/docs/openapi.json, got %d err=%v", respDocs.StatusCode, err)
+			t.Fatalf("expected 200 for authenticated Superuser + X-Docs-Key, got %d err=%v", respDocs.StatusCode, err)
+		}
+
+		// Dedicated docs_token cookie also grants /apidocs HTML access
+		docsCookie, _ := core.CreateDocsToken("5f8c0c8b3b9b5c002f3e93e5", 1, true, secret, 60)
+		reqUI := httptest.NewRequest(http.MethodGet, "/apidocs", nil)
+		reqUI.AddCookie(&http.Cookie{Name: "docs_token", Value: docsCookie})
+		respUI, err := app.Test(reqUI)
+		if err != nil || respUI.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 for authenticated /apidocs, got %d err=%v", respUI.StatusCode, err)
 		}
 
 		reqLogin := httptest.NewRequest(http.MethodPost, "/api/auth/sign-in", strings.NewReader("{invalid"))
@@ -42,7 +72,70 @@ func TestPublicAndProtectedRoutes(t *testing.T) {
 		}
 	})
 
-	t.Run("Negative/ProtectedRoutesRejectUnauthenticatedAndForgedToken", func(t *testing.T) {
+	t.Run("Negative/DocsGateProtectedRoutesAndCSRF", func(t *testing.T) {
+		// Unauthenticated /apidocs redirects to /apidocs/login, JSON spec returns 401
+		respUI, err := app.Test(httptest.NewRequest(http.MethodGet, "/apidocs", nil))
+		if err != nil || respUI.StatusCode != http.StatusFound {
+			t.Fatalf("expected 302 redirect to /apidocs/login, got %d err=%v", respUI.StatusCode, err)
+		}
+		respJSON, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/docs/openapi.json", nil))
+		if err != nil || respJSON.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("expected 401 for unauthenticated openapi.json, got %d err=%v", respJSON.StatusCode, err)
+		}
+
+		// Valid Superuser JWT WITHOUT X-Docs-Key must still fail 401
+		superJWT, _ := core.CreateAccessJWT("5f8c0c8b3b9b5c002f3e93e5", "Admin", 1, secret, 60)
+		reqNoKey := httptest.NewRequest(http.MethodGet, "/api/docs/openapi.json", nil)
+		reqNoKey.Header.Set("Authorization", "Bearer "+superJWT)
+		respNoKey, _ := app.Test(reqNoKey)
+		if respNoKey.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("expected 401 when X-Docs-Key missing, got %d", respNoKey.StatusCode)
+		}
+
+		// Non-superuser (role=3) even WITH X-Docs-Key must fail 403
+		userJWT, _ := core.CreateAccessJWT("5f8c0c8b3b9b5c002f3e93e5", "Magang", 3, secret, 60)
+		reqRole3 := httptest.NewRequest(http.MethodGet, "/api/docs/openapi.json", nil)
+		reqRole3.Header.Set("Authorization", "Bearer "+userJWT)
+		reqRole3.Header.Set("X-Docs-Key", "env-docs-key-2026")
+		respRole3, _ := app.Test(reqRole3)
+		if respRole3.StatusCode != http.StatusForbidden {
+			t.Fatalf("expected 403 for non-superuser accessing docs, got %d", respRole3.StatusCode)
+		}
+
+		// CSRF: cross-site Origin rejected 403
+		reqCrossOrigin := httptest.NewRequest(http.MethodPost, "/api/auth/sign-in", strings.NewReader("{}"))
+		reqCrossOrigin.Header.Set("Origin", "https://evil.example")
+		respCross, _ := app.Test(reqCrossOrigin)
+		if respCross.StatusCode != http.StatusForbidden {
+			t.Fatalf("expected 403 for disallowed Origin, got %d", respCross.StatusCode)
+		}
+
+		// CSRF: Sec-Fetch-Site: cross-site rejected 403
+		reqFetch := httptest.NewRequest(http.MethodPost, "/api/auth/sign-in", strings.NewReader("{}"))
+		reqFetch.Header.Set("Sec-Fetch-Site", "cross-site")
+		respFetch, _ := app.Test(reqFetch)
+		if respFetch.StatusCode != http.StatusForbidden {
+			t.Fatalf("expected 403 for Sec-Fetch-Site: cross-site, got %d", respFetch.StatusCode)
+		}
+
+		// CSRF: cookie-authenticated mutation without X-CSRF-Token rejected 403
+		reqCookieMut := httptest.NewRequest(http.MethodPost, "/apidocs/logout", nil)
+		reqCookieMut.AddCookie(&http.Cookie{Name: "csrf_token", Value: core.CreateCSRFToken(secret)})
+		respCookieMut, _ := app.Test(reqCookieMut)
+		if respCookieMut.StatusCode != http.StatusForbidden {
+			t.Fatalf("expected 403 when X-CSRF-Token missing on docs mutation, got %d", respCookieMut.StatusCode)
+		}
+
+		// CSRF: valid double-submit HMAC token passes CSRFGuard
+		validCSRF := core.CreateCSRFToken(secret)
+		reqValidLogout := httptest.NewRequest(http.MethodPost, "/apidocs/logout", nil)
+		reqValidLogout.AddCookie(&http.Cookie{Name: "csrf_token", Value: validCSRF})
+		reqValidLogout.Header.Set("X-CSRF-Token", validCSRF)
+		respValidLogout, _ := app.Test(reqValidLogout)
+		if respValidLogout.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 for valid double-submit CSRF on /apidocs/logout, got %d", respValidLogout.StatusCode)
+		}
+
 		for _, tc := range []struct {
 			method string
 			path   string

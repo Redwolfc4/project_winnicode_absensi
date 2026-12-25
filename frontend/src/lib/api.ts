@@ -37,12 +37,23 @@ function redirectToSignIn() {
   window.location.replace("/sign-in");
 }
 
-/** Membaca bahasa aktif frontend (`id`, `en`, `zh`) untuk disinkronkan ke backend via header `X-Lang`. */
-export function withLocaleHeader(init?: HeadersInit): Headers {
+function readCSRFCookie(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.match(/(?:^|; )csrf_token=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+/** Membaca bahasa aktif (`X-Lang`) dan token CSRF cookie (`X-CSRF-Token`) untuk disinkronkan ke backend. */
+export function withLocaleHeader(init?: HeadersInit, method = "GET"): Headers {
   const headers = new Headers(init);
   if (!headers.has("X-Lang")) {
     const lang = useAppStore.getState().language || "id";
     headers.set("X-Lang", lang);
+  }
+  const upper = method.toUpperCase();
+  if (upper !== "GET" && upper !== "HEAD" && upper !== "OPTIONS" && !headers.has("X-CSRF-Token")) {
+    const csrf = readCSRFCookie();
+    if (csrf) headers.set("X-CSRF-Token", csrf);
   }
   return headers;
 }
@@ -55,7 +66,7 @@ export function refreshSession(): Promise<boolean> {
   if (!inflightRefresh) {
     inflightRefresh = fetch("/api/auth/refresh", {
       method: "POST",
-      headers: withLocaleHeader(),
+      headers: withLocaleHeader(undefined, "POST"),
       credentials: "include",
     })
       .then((res) => res.ok)
@@ -68,7 +79,7 @@ export function refreshSession(): Promise<boolean> {
 }
 
 function send(path: string, options: RequestInit): Promise<Response> {
-  const headers = withLocaleHeader(options.headers);
+  const headers = withLocaleHeader(options.headers, options.method ?? "GET");
   if (!headers.has("Content-Type") && options.body && typeof options.body === "string") {
     headers.set("Content-Type", "application/json");
   }

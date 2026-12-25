@@ -78,6 +78,7 @@ func (h AuthHandler) SignIn(c *fiber.Ctx) error {
 	h.State.Services.Limiter.Clear(ctx, limitKey)
 
 	setSessionCookies(c, h.State.Config.IsHTTPS(), out.UUIDToken, out.RefreshRaw)
+	middleware.EnsureCSRFCookie(c, h.State.Config)
 	return c.Status(http.StatusOK).JSON(dto.SignInResponse{
 		Result:   "success",
 		Redirect: "/dashboard",
@@ -96,6 +97,7 @@ func (h AuthHandler) Refresh(c *fiber.Ctx) error {
 		return err
 	}
 	setSessionCookies(c, h.State.Config.IsHTTPS(), out.UUIDToken, out.RefreshRaw)
+	middleware.EnsureCSRFCookie(c, h.State.Config)
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(c.UserContext(), "auth.session_refreshed"),
@@ -110,7 +112,7 @@ func (h AuthHandler) Logout(c *fiber.Ctx) error {
 	}
 	expired := time.Unix(1, 0)
 	c.Cookie(&fiber.Cookie{Name: "token_key", Value: "", Path: "/", Expires: expired, MaxAge: -1, HTTPOnly: true})
-	c.Cookie(&fiber.Cookie{Name: "csrf_token", Value: "", Path: "/", Expires: expired, MaxAge: -1, HTTPOnly: true})
+	c.Cookie(&fiber.Cookie{Name: DocsCookieName, Value: "", Path: "/", Expires: expired, MaxAge: -1, HTTPOnly: true})
 	c.Cookie(&fiber.Cookie{Name: RefreshCookie, Value: "", Path: refreshPath, Expires: expired, MaxAge: -1, HTTPOnly: true})
 	return c.Status(http.StatusOK).JSON(dto.RedirectMessageResponse{
 		Result:   "success",

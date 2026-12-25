@@ -182,4 +182,3 @@ func PrintServiceHealthReport(services map[string]dto.ServiceHealth) {
 		}
 	}
 }
-

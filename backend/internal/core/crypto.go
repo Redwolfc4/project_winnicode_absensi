@@ -1,6 +1,7 @@
 package core
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -135,6 +136,33 @@ func OTPDigest(secret, jti, otp string) string {
 	h.Write([]byte("|"))
 	h.Write([]byte(otp))
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// CreateCSRFToken issues an HMAC-SHA256 signed random nonce (`nonce.mac`) bound to secret.
+func CreateCSRFToken(secret string) string {
+	nonce := make([]byte, 24)
+	if _, err := rand.Read(nonce); err != nil {
+		panic(fmt.Sprintf("csrf nonce generation failed: %v", err))
+	}
+	nonceHex := hex.EncodeToString(nonce)
+	return nonceHex + "." + csrfMAC(nonceHex, secret)
+}
+
+// VerifyCSRFToken checks signature and structural integrity of a double-submit CSRF token.
+func VerifyCSRFToken(token, secret string) bool {
+	parts := strings.Split(strings.TrimSpace(token), ".")
+	if len(parts) != 2 || len(parts[0]) != 48 || len(parts[1]) != 64 {
+		return false
+	}
+	expected := csrfMAC(parts[0], secret)
+	return ConstantTimeEq([]byte(parts[1]), []byte(expected))
+}
+
+func csrfMAC(nonceHex, secret string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("csrf|"))
+	mac.Write([]byte(nonceHex))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func ValidatePasswordPolicy(password string) error {

@@ -29,6 +29,9 @@
   "common.superuser_only": "仅超级管理员可使用此功能",
   "common.user_not_found": "未找到用户",
   "common.docs_superuser_only": "生产环境 API 文档仅限超级管理员访问",
+  "common.csrf_invalid": "请求被拒绝（CSRF 令牌或来源无效）",
+  "common.docs_login_required": "需要超级管理员登录及 API 文档密钥 (.env)",
+  "common.docs_invalid_key": "API 文档访问密钥 (DOCS_ACCESS_KEY) 错误或未配置",
 
   "validation.field_unknown": "未知字段: %s",
   "validation.field_required": "%s 不能为空",

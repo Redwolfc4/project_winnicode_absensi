@@ -132,6 +132,41 @@ func TestResetTokenAndJWTRoundtrip(t *testing.T) {
 	})
 }
 
+func TestCSRFAndDocsTokens(t *testing.T) {
+	secret := "test-csrf-and-docs-secret-key"
+
+	t.Run("Positive/CSRFCookieAndDocsJWTRoundtrip", func(t *testing.T) {
+		tok := core.CreateCSRFToken(secret)
+		if !core.VerifyCSRFToken(tok, secret) {
+			t.Fatalf("expected newly created CSRF token to verify: %q", tok)
+		}
+
+		docsTok, err := core.CreateDocsToken("5f8c0c8b3b9b5c002f3e93e5", 1, true, secret, 60)
+		if err != nil {
+			t.Fatalf("CreateDocsToken: %v", err)
+		}
+		claims, err := core.DecodeDocsToken(docsTok, secret)
+		if err != nil || claims.Role != 1 || !claims.KeyVerified {
+			t.Fatalf("unexpected docs claims: %+v err=%v", claims, err)
+		}
+	})
+
+	t.Run("Negative/TamperedCSRFAndWrongSecretDocsJWT", func(t *testing.T) {
+		tok := core.CreateCSRFToken(secret)
+		if core.VerifyCSRFToken(tok, "wrong-secret") {
+			t.Fatal("expected wrong secret CSRF verification to fail")
+		}
+		if core.VerifyCSRFToken(tok+"x", secret) || core.VerifyCSRFToken("invalid.token", secret) || core.VerifyCSRFToken("", secret) {
+			t.Fatal("expected tampered or empty CSRF token to fail")
+		}
+
+		docsTok, _ := core.CreateDocsToken("5f8c0c8b3b9b5c002f3e93e5", 1, true, secret, 60)
+		if _, err := core.DecodeDocsToken(docsTok, "wrong-secret"); err == nil {
+			t.Fatal("expected wrong secret docs token decode to fail")
+		}
+	})
+}
+
 func TestObjectIDHex(t *testing.T) {
 	t.Run("Positive/GenerateAndParse", func(t *testing.T) {
 		a := core.NewObjectIDHex()

@@ -31,11 +31,12 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     state.Config.CorsOrigin,
 		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
-		AllowHeaders:     "Content-Type,Authorization,Accept,X-Lang,Accept-Language",
+		AllowHeaders:     "Content-Type,Authorization,Accept,X-Lang,Accept-Language,X-CSRF-Token,X-Docs-Key",
 		AllowCredentials: true,
 	}))
 	app.Use(middleware.SecurityHeaders(state.Config))
 	app.Use(middleware.Locale())
+	app.Use(middleware.CSRFGuard(state.Config))
 
 	requireAuth := middleware.RequireAuth(state.Config)
 
@@ -52,14 +53,7 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	cronH := handlers.CronHandler{State: state}
 	docsH := handlers.DocsHandler{State: state}
 
-	app.Get("/", func(c *fiber.Ctx) error {
-		return c.JSON(fiber.Map{
-			"result":  "success",
-			"service": "AbsensiKu Go Fiber API",
-			"docs":    "/apidocs",
-			"health":  "/health",
-		})
-	})
+	app.Get("/", healthH.Landing)
 
 	// System
 	app.Get("/health", healthH.Health)
@@ -67,8 +61,11 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	app.Get("/waktu-jakarta", healthH.WaktuJakarta)
 	app.Get("/api/waktu-jakarta", healthH.WaktuJakarta)
 
-	// API Docs
+	// API Docs (protected by Superuser login + optional DOCS_ACCESS_KEY + CSRF)
 	if state.Config.EnableAPIDocs {
+		app.Get("/apidocs/login", docsH.LoginPage)
+		app.Post("/apidocs/login", docsH.LoginSubmit)
+		app.Post("/apidocs/logout", docsH.Logout)
 		app.Get("/apidocs", docsH.SwaggerUI)
 		app.Get("/api/docs", docsH.SwaggerUI)
 		app.Get("/api/docs/openapi.json", docsH.OpenAPIJSON)

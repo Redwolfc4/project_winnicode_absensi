@@ -4,10 +4,11 @@ import { useMutation } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { BRAND, JOB_ROLES } from "../../data";
 import { getDictionary } from "../../languages";
 import { apiFetch } from "../../lib/api";
+import { useGsapReveal } from "../../lib/gsap";
 import { toFieldErrors } from "../../lib/validation";
 import { toast } from "../../lib/toast";
 import { useLanguage } from "../../lib/useLanguage";
@@ -23,6 +24,8 @@ import {
 import type { FieldErrors } from "../../types/lib/schemas";
 
 export default function SignInPage() {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useGsapReveal(cardRef);
   const router = useRouter();
   const language = useLanguage();
   const dict = getDictionary(language);
@@ -79,8 +82,8 @@ export default function SignInPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4 sm:p-6 lg:grid lg:grid-cols-2 lg:items-stretch lg:p-0">
-      <div className="w-full max-w-xl p-8 sm:p-10 lg:self-center lg:justify-self-center">
-        <div className="mb-6 flex justify-center">
+      <div ref={cardRef} className="w-full max-w-xl p-8 sm:p-10 lg:self-center lg:justify-self-center">
+        <div data-gsap="hero-item" className="mb-6 flex justify-center">
           <Link href="/" aria-label={BRAND.name} className="inline-flex">
             <Image
               src={BRAND.wordmarkSrc}
@@ -93,7 +96,7 @@ export default function SignInPage() {
           </Link>
         </div>
 
-        <form onSubmit={handleSignIn} noValidate className="space-y-5">
+        <form data-gsap="hero-item" onSubmit={handleSignIn} noValidate className="space-y-5">
           <FormField label={dict.common.email} htmlFor="signin-email" required hint={dict.forms.help.email} error={fieldErrors.email}>
             <input
               id="signin-email"

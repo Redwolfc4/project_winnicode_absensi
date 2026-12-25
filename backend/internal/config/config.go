@@ -89,6 +89,7 @@ type AppConfig struct {
 	RequireGeofence      bool
 	FaceMatchThreshold   float64
 	EnableAPIDocs        bool
+	DocsAccessKey        string
 }
 
 func Load() AppConfig {
@@ -208,6 +209,7 @@ func Load() AppConfig {
 		RequireGeofence:      envFlag("REQUIRE_GEOFENCE", strictEnv),
 		FaceMatchThreshold:   faceThreshold,
 		EnableAPIDocs:        enableDocs,
+		DocsAccessKey:        strings.TrimSpace(os.Getenv("DOCS_ACCESS_KEY")),
 	}
 }
 
