@@ -13,7 +13,15 @@ import Pagination from "../../components/ui/Pagination";
 import TableFilterBar from "../../components/ui/TableFilterBar";
 import TableBulkBar from "../../components/ui/TableBulkBar";
 import { getDictionary } from "../../languages";
-import { apiFetch, fetchDashboard, fetchDepartments, useMeQuery } from "../../lib/api";
+import {
+  adminAddUser,
+  adminBulkDeleteUsers,
+  adminDeleteUser,
+  adminEditUser,
+  fetchDashboard,
+  fetchDepartments,
+  useMeQuery,
+} from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import { useServerTable } from "../../lib/useServerTable";
 import { useSelection } from "../../lib/useSelection";
@@ -21,7 +29,6 @@ import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
 import { useUserFilters } from "../../lib/useUserFilters";
 import type { User } from "../../models";
 import type { DataTableColumn } from "../../types/components/ui/table";
-import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 import {
   type AdminAddUserRequestDto,
   toAdminAddUserRequest,
@@ -72,27 +79,22 @@ export default function KelolaPenggunaPage() {
     void queryClient.invalidateQueries({ queryKey: ["departments"] });
     void queryClient.invalidateQueries({ queryKey: ["activity-timeline", "users"] });
   };
-  const post = async (path: string, body?: unknown) =>
-    fromApiMessage(
-      await apiFetch(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }, ApiMessageDtoSchema),
-    );
-
   const addMutation = useMutation({
-    mutationFn: (payload: AdminAddUserRequestDto) => post("/api/dashboard/admin/add", payload),
+    mutationFn: (payload: AdminAddUserRequestDto) => adminAddUser(payload),
     onSuccess: () => {
       setShowAdd(false);
       refresh();
     },
   });
   const editMutation = useMutation({
-    mutationFn: (u: User) => post("/api/dashboard/admin/edit", toAdminEditUserRequest(u)),
+    mutationFn: (u: User) => adminEditUser(toAdminEditUserRequest(u)),
     onSuccess: () => {
       setEditing(null);
       refresh();
     },
   });
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => post(`/api/dashboard/admin/delete/${id}`),
+    mutationFn: (id: string) => adminDeleteUser(id),
     onSuccess: () => {
       setDeleting(null);
       refresh();
@@ -100,7 +102,7 @@ export default function KelolaPenggunaPage() {
   });
 
   const bulkDeleteMutation = useMutation({
-    mutationFn: (ids: string[]) => post("/api/dashboard/admin/bulk-delete", { ids }),
+    mutationFn: (ids: string[]) => adminBulkDeleteUsers(ids),
     onSuccess: () => {
       setShowBulkConfirm(false);
       selection.clear();

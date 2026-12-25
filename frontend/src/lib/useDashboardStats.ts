@@ -1,23 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { z } from "zod";
-import { apiFetch } from "./api";
+import { DashboardStatsSchema, fetchDashboardStats, type DashboardStats } from "./api";
 
-export const DayStatSchema = z.object({
-  date: z.string(),
-  hadir: z.number(),
-  telat: z.number(),
-  tidak_hadir: z.number(),
-  libur: z.number(),
-});
-export const DashboardStatsSchema = z.object({
-  staff_total: z.number(),
-  days: z.array(DayStatSchema),
-  totals: z.object({ hadir: z.number(), telat: z.number(), tidak_hadir: z.number(), libur: z.number() }),
-  latest: DayStatSchema.nullable(),
-});
-export type DashboardStats = z.infer<typeof DashboardStatsSchema>;
+export type { DashboardStats };
 
 export interface DashboardStatsParams {
   start?: string;
@@ -68,11 +54,7 @@ export function useDashboardStats(enabled: boolean, params: DashboardStatsParams
       first = false;
     };
 
-    const fetchOnce = () =>
-      apiFetch(`/api/dashboard/stats${qs ? `?${qs}` : ""}`, {}, DashboardStatsSchema).then(
-        (d) => apply(d),
-        () => undefined,
-      );
+    const fetchOnce = () => fetchDashboardStats(qs).then((d) => apply(d), () => undefined);
 
     const connect = () => {
       if (closed) return;

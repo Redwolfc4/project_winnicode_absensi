@@ -14,7 +14,14 @@ import TableBulkBar from "../../components/ui/TableBulkBar";
 import TableFilterBar from "../../components/ui/TableFilterBar";
 import { getDictionary } from "../../languages";
 import DateRangePicker, { defaultLast30Range, type DateRange } from "../../components/ui/DateRangePicker";
-import { apiFetch, fetchAttendance, fetchDepartments, useMeQuery } from "../../lib/api";
+import {
+  bulkDeleteAttendance,
+  deleteAttendance,
+  fetchAttendance,
+  fetchDepartments,
+  updateAttendanceStatus,
+  useMeQuery,
+} from "../../lib/api";
 import { useServerTable } from "../../lib/useServerTable";
 import { useSelection } from "../../lib/useSelection";
 import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
@@ -22,7 +29,6 @@ import type { AttendanceRecord } from "../../models";
 import type { DataTableColumn } from "../../types/components/ui/table";
 import { ATTENDANCE_STATUS_VALUES } from "../../data";
 import { useLanguage } from "../../lib/useLanguage";
-import { ApiMessageDtoSchema } from "../../dto/common";
 import {
   type DeleteAttendanceRequestDto,
   type UpdateAttendanceRequestDto,
@@ -63,11 +69,7 @@ export default function RiwayatKehadiranPage() {
   }, [meQuery.isError, table.query.isError, router]);
 
   const editMutation = useMutation({
-    mutationFn: (payload: UpdateAttendanceRequestDto) =>
-      apiFetch("/api/riwayat-kehadiran/edit", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, ApiMessageDtoSchema),
+    mutationFn: (payload: UpdateAttendanceRequestDto) => updateAttendanceStatus(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["attendance"] });
       void queryClient.invalidateQueries({ queryKey: ["activity-timeline", "absen_magang"] });
@@ -75,11 +77,7 @@ export default function RiwayatKehadiranPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (payload: DeleteAttendanceRequestDto) =>
-      apiFetch("/api/riwayat-kehadiran/delete", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, ApiMessageDtoSchema),
+    mutationFn: (payload: DeleteAttendanceRequestDto) => deleteAttendance(payload),
     onSuccess: () => {
       setDeleting(null);
       void queryClient.invalidateQueries({ queryKey: ["attendance"] });
@@ -87,11 +85,7 @@ export default function RiwayatKehadiranPage() {
   });
 
   const bulkDeleteMutation = useMutation({
-    mutationFn: (ids: string[]) =>
-      apiFetch("/api/riwayat-kehadiran/bulk-delete", {
-        method: "POST",
-        body: JSON.stringify({ ids }),
-      }, ApiMessageDtoSchema),
+    mutationFn: (ids: string[]) => bulkDeleteAttendance(ids),
     onSuccess: () => {
       setShowBulkConfirm(false);
       selection.clear();

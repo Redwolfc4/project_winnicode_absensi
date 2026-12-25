@@ -2,23 +2,14 @@
 
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { z } from "zod";
-import { apiFetch } from "../lib/api";
+import {
+  fetchNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  type AppNotification,
+} from "../lib/api";
 
-const NotificationSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  body: z.string(),
-  read: z.boolean(),
-  created_at: z.string(),
-});
-const NotificationListSchema = z.object({
-  result: z.string(),
-  items: z.array(NotificationSchema),
-  unread: z.number(),
-});
-
-export type AppNotification = z.infer<typeof NotificationSchema>;
+export type { AppNotification };
 
 const KEY = ["notifications"];
 
@@ -30,7 +21,7 @@ export function useNotifications() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: KEY,
-    queryFn: () => apiFetch("/api/notifications", {}, NotificationListSchema),
+    queryFn: fetchNotifications,
     refetchInterval: 60_000,
   });
 
@@ -49,7 +40,7 @@ export function useMarkRead() {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { silent: true }, // tandai-dibaca: tanpa toast
-    mutationFn: (id: string) => apiFetch(`/api/notifications/${id}/read`, { method: "POST" }),
+    mutationFn: markNotificationRead,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }
@@ -58,7 +49,7 @@ export function useMarkAllRead() {
   const queryClient = useQueryClient();
   return useMutation({
     meta: { silent: true },
-    mutationFn: () => apiFetch("/api/notifications/read-all", { method: "POST" }),
+    mutationFn: markAllNotificationsRead,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }

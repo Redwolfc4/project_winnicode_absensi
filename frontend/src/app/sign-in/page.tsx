@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useRef, useState } from "react";
 import { BRAND, JOB_ROLES } from "../../data";
 import { getDictionary } from "../../languages";
-import { apiFetch } from "../../lib/api";
+import { signIn } from "../../lib/api";
 import { useGsapReveal } from "../../lib/gsap";
 import { toFieldErrors } from "../../lib/validation";
 import { toast } from "../../lib/toast";
@@ -18,8 +18,6 @@ import AuthShowcase from "../../components/auth/AuthShowcase";
 import SupportChatBubble from "../../components/SupportChatBubble";
 import {
   SignInRequestSchema,
-  SignInResponseDtoSchema,
-  fromSignInResponse,
   type SignInRequestDto,
 } from "../../dto";
 import type { FieldErrors } from "../../types/lib/schemas";
@@ -46,13 +44,7 @@ export default function SignInPage() {
 
   const signInMutation = useMutation({
     // Kegagalan login tetap ditampilkan sebagai toast error lewat handler global.
-    mutationFn: async (payload: SignInRequestDto) =>
-      fromSignInResponse(
-        await apiFetch("/api/auth/sign-in", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }, SignInResponseDtoSchema),
-      ),
+    mutationFn: (payload: SignInRequestDto) => signIn(payload),
     onSuccess: (res) => {
       // Sesi disimpan sebagai cookie HttpOnly oleh server; JS tidak menyimpan token.
       // Toast sukses eksplisit (handler global MutationCache juga menampilkannya; toast store men-dedupe pesan yang sama).

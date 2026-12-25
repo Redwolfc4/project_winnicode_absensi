@@ -37,6 +37,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, rbac
 	}
 	summary.OverridesCreated = overridesCreated
 
+	// 🪪 Jaga aturan 1 akun = maksimal 1 wajah terdaftar
+	if err := seedFaces(ctx, pool); err != nil {
+		return summary, err
+	}
+
 	// 📅 Menu Absensi & Riwayat Kehadiran
 	attendanceCreated, err := seedAttendance(ctx, pool, svc, userByEmail)
 	if err != nil {

@@ -11,38 +11,27 @@ import (
 	"absensiku/internal/service"
 )
 
-// 🔐 Query & data target contoh override izin personal user.
-const (
-	queryInsertUserPermissionGrant = `
-INSERT INTO user_permissions (user_id, permission_id, effect)
-VALUES ($1, $2, 'grant')
-ON CONFLICT DO NOTHING`
+// 🔐 Query bersihkan override izin khusus admin yang terlanjur menempel pada akun selain admin (role > 2).
+const queryRevokeSeededNonAdminGrants = `
+DELETE FROM user_permissions up
+USING users u, permissions p
+WHERE up.user_id = u.id
+  AND up.permission_id = p.id
+  AND u.role > 2
+  AND p.admin_only = TRUE
+  AND up.effect = 'grant'`
 
-	defaultRbacOverrideEmail      = "andi.karyawan@absensiku.test"
-	defaultRbacOverridePermission = "export.csv"
-)
-
-// 🔐 seedRbac ensures department roles exist and adds a sample personal override for /rbac.
-func seedRbac(ctx context.Context, pool *pgxpool.Pool, rbac *repository.RbacRepo, userByEmail map[string]domain.User) (int, error) {
+// 🔐 seedRbac ensures department roles exist without granting admin-only overrides to non-admin accounts.
+func seedRbac(ctx context.Context, pool *pgxpool.Pool, rbac *repository.RbacRepo, _ map[string]domain.User) (int, error) {
 	if err := service.SeedRbacDefaults(ctx, rbac); err != nil {
 		return 0, err
 	}
-	created := 0
-	if andi, ok := userByEmail[defaultRbacOverrideEmail]; ok {
-		perm, err := rbac.FindPermissionByKey(ctx, defaultRbacOverridePermission)
-		if err != nil {
-			return 0, err
-		}
-		if perm != nil {
-			tag, err := pool.Exec(ctx, queryInsertUserPermissionGrant, andi.ID, perm.ID)
-			if err != nil {
-				return 0, apperror.Internal(err)
-			}
-			if tag.RowsAffected() > 0 {
-				created++
-				rbac.Cache().Bump(ctx, "rbac")
-			}
-		}
+	tag, err := pool.Exec(ctx, queryRevokeSeededNonAdminGrants)
+	if err != nil {
+		return 0, apperror.Internal(err)
 	}
-	return created, nil
+	if tag.RowsAffected() > 0 {
+		rbac.Cache().Bump(ctx, "rbac")
+	}
+	return 0, nil
 }

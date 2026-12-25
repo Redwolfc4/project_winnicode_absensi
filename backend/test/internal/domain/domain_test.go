@@ -34,6 +34,17 @@ func TestRbacResolveAndCatalog(t *testing.T) {
 		if len(domain.SuperuserRoleKeys()) != len(domain.Catalog) {
 			t.Fatal("superuser must have all catalog permissions")
 		}
+		adminOnly := map[string]bool{}
+		for _, p := range domain.Catalog {
+			if p.AdminOnly {
+				adminOnly[p.Key] = true
+			}
+		}
+		for _, k := range domain.DefaultRoleKeys() {
+			if adminOnly[k] {
+				t.Fatalf("non-admin DefaultRoleKeys must not include admin permission %q", k)
+			}
+		}
 	})
 
 	t.Run("Negative/RevokeOverridesRoleAndGrant", func(t *testing.T) {

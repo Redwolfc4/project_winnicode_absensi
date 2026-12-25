@@ -11,7 +11,11 @@ import Pagination from "../../components/ui/Pagination";
 import TableFilterBar from "../../components/ui/TableFilterBar";
 import TableBulkBar from "../../components/ui/TableBulkBar";
 import { getDictionary } from "../../languages";
-import { apiFetch, fetchSupportTickets, useMeQuery } from "../../lib/api";
+import {
+  fetchSupportTickets,
+  updateSupportStatus,
+  useMeQuery,
+} from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import { usePermission } from "../../hooks/usePermission";
 import { useServerTable } from "../../lib/useServerTable";
@@ -19,7 +23,6 @@ import { useSelection } from "../../lib/useSelection";
 import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
 import type { SupportTicket } from "../../models";
 import type { DataTableColumn } from "../../types/components/ui/table";
-import { ApiMessageDtoSchema } from "../../dto/common";
 import type { UpdateTicketStatusRequestDto } from "../../dto/support";
 
 const STATUSES = ["Menunggu", "Diproses", "Selesai"];
@@ -40,11 +43,7 @@ export default function RiwayatBantuanPage() {
   }, [meQuery.isError, table.query.isError, router]);
 
   const statusMutation = useMutation({
-    mutationFn: (payload: UpdateTicketStatusRequestDto) =>
-      apiFetch("/api/update-status-bantuan", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, ApiMessageDtoSchema),
+    mutationFn: (payload: UpdateTicketStatusRequestDto) => updateSupportStatus(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["support-tickets"] });
       void queryClient.invalidateQueries({ queryKey: ["activity-timeline", "faq"] });

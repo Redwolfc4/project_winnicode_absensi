@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getDictionary } from "../languages";
-import { apiFetch } from "../lib/api";
+import { logoutSession } from "../lib/api";
 import { useLanguage } from "../lib/useLanguage";
 import ConfirmModal from "./ui/ConfirmModal";
 
@@ -22,7 +22,7 @@ export default function LogoutButton({ userName, className }: LogoutButtonProps)
 
   const handleLogout = async () => {
     try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
+      await logoutSession();
     } catch {
       // Abaikan error jaringan saat logout agar sesi client tetap dibersihkan.
     }

@@ -45,7 +45,10 @@ func TestVerifyFaceTemplates(t *testing.T) {
 		mismatching[i] = 1.0
 	}
 
-	t.Run("Positive/RegisteredFaceMatches", func(t *testing.T) {
+	t.Run("Positive/RegisteredFaceMatchesAndLimitIsOne", func(t *testing.T) {
+		if service.MaxFacesPerUser != 1 {
+			t.Fatalf("expected MaxFacesPerUser == 1, got %d", service.MaxFacesPerUser)
+		}
 		score, verified, err := service.VerifyFaceTemplates(matching, [][]float64{registered}, true, 0.6)
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)

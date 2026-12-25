@@ -106,12 +106,12 @@ body {
   }
 }
 
-@keyframes face-ring-spin {
+@keyframes face-ring-orbit {
   from {
-    transform: rotate(0deg);
+    stroke-dashoffset: 100;
   }
   to {
-    transform: rotate(360deg);
+    stroke-dashoffset: 0;
   }
 }
 
@@ -119,11 +119,9 @@ body {
   0%,
   100% {
     opacity: 1;
-    transform: scale(1);
   }
   50% {
-    opacity: 0.38;
-    transform: scale(1.015);
+    opacity: 0.35;
   }
 }
 
@@ -144,8 +142,8 @@ body {
   }
 }
 
-.animate-face-spin {
-  animation: face-ring-spin 2.2s linear infinite;
+.animate-face-orbit {
+  animation: face-ring-orbit 1.8s linear infinite;
 }
 
 .animate-face-blink {

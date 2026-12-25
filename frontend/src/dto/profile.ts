@@ -62,7 +62,7 @@ export const FaceTemplateDtoSchema = z.object({
 export const FaceListResponseDtoSchema = z.object({
   result: z.string().optional(),
   items: z.array(FaceTemplateDtoSchema).default([]),
-  max_faces: z.number().default(5),
+  max_faces: z.number().default(1),
 });
 
 export type FaceListResponseDto = z.infer<typeof FaceListResponseDtoSchema>;
@@ -83,11 +83,13 @@ export const toEnrollFaceFormData = (
   descriptor: number[],
   photo: File | null,
   label?: string,
+  userId?: string,
 ): FormData => {
   const body = new FormData();
   body.append("descriptor", JSON.stringify(descriptor));
   body.append("consent", "true");
   if (label?.trim()) body.append("label", label.trim());
+  if (userId?.trim()) body.append("user_id", userId.trim());
   if (photo) body.append("photo", photo);
   return body;
 };

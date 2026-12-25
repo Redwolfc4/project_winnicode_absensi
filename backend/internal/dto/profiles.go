@@ -3,6 +3,7 @@ package dto
 import "time"
 
 type EnrollFaceRequest struct {
+	UserID     string    `json:"user_id,omitempty"`
 	Descriptor []float64 `json:"descriptor"`
 	Consent    bool      `json:"consent"`
 	Label      string    `json:"label"`

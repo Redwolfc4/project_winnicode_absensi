@@ -9,16 +9,19 @@ import FormField from "../../components/ui/FormField";
 import SelectField from "../../components/ui/SelectField";
 import UserNameSelect from "../../components/ui/UserNameSelect";
 import { getDictionary } from "../../languages";
-import { apiFetch, useMeQuery } from "../../lib/api";
+import {
+  fetchRbacCatalog,
+  fetchUserPermissions,
+  saveRolePermissions,
+  saveUserOverrides,
+  useMeQuery,
+} from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import type { User } from "../../models";
-import { ApiMessageDtoSchema } from "../../dto/common";
-import {
-  RbacCatalogDtoSchema,
-  UserPermissionsDtoSchema,
-  type PermissionDto,
-  type RoleDto,
-  type UserPermissionsDto,
+import type {
+  PermissionDto,
+  RoleDto,
+  UserPermissionsDto,
 } from "../../dto/rbac";
 
 const card =
@@ -102,7 +105,7 @@ export default function RbacPage() {
 
   const catalogQuery = useQuery({
     queryKey: ["rbac", "catalog"],
-    queryFn: () => apiFetch("/api/rbac/catalog", {}, RbacCatalogDtoSchema),
+    queryFn: fetchRbacCatalog,
   });
   const catalog = catalogQuery.data;
   const departments = useMemo(() => catalog?.departments ?? [], [catalog]);
@@ -126,17 +129,13 @@ export default function RbacPage() {
 
   const saveRoleMutation = useMutation({
     mutationFn: (payload: { permissions: string[] }) =>
-      apiFetch(`/api/rbac/roles/${selectedRole?.id}/permissions`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, ApiMessageDtoSchema),
+      saveRolePermissions(selectedRole!.id, payload.permissions),
     onSuccess: invalidateRbac,
   });
 
   const userPermsQuery = useQuery({
     queryKey: ["rbac", "user-permissions", selectedUser?.id],
-    queryFn: () =>
-      apiFetch(`/api/rbac/users/${selectedUser!.id}/permissions`, {}, UserPermissionsDtoSchema),
+    queryFn: () => fetchUserPermissions(selectedUser!.id),
     enabled: !!selectedUser,
   });
 
@@ -155,10 +154,7 @@ export default function RbacPage() {
 
   const saveUserMutation = useMutation({
     mutationFn: (payload: { overrides: { permission: string; effect: "grant" | "revoke" }[] }) =>
-      apiFetch(`/api/rbac/users/${selectedUser!.id}/permissions`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, ApiMessageDtoSchema),
+      saveUserOverrides(selectedUser!.id, payload.overrides),
     onSuccess: invalidateRbac,
   });
 

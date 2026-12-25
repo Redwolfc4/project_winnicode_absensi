@@ -18,20 +18,27 @@ import Pagination from "../../components/ui/Pagination";
 import TableFilterBar from "../../components/ui/TableFilterBar";
 import TableBulkBar from "../../components/ui/TableBulkBar";
 import { getDictionary } from "../../languages";
-import { apiFetch, fetchTasks, useMeQuery } from "../../lib/api";
+import {
+  addTask,
+  advanceTaskStage,
+  bulkDeleteTasks,
+  deleteTask,
+  editTask,
+  fetchTasks,
+  submitTaskProgress,
+  useMeQuery,
+} from "../../lib/api";
 import { useServerTable } from "../../lib/useServerTable";
 import { useSelection } from "../../lib/useSelection";
 import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
 import type { Task } from "../../models";
 import type { DataTableColumn } from "../../types/components/ui/table";
 import { useLanguage } from "../../lib/useLanguage";
-import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 import {
   type AddTaskRequestDto,
   type DeleteTaskRequestDto,
   type SubmitTaskRequestDto,
   type UpdateTaskRequestDto,
-  TaskWorkflowResponseDtoSchema,
   toAddTaskRequest,
   toSubmitTaskRequest,
 } from "../../dto/tasks";
@@ -69,13 +76,7 @@ export default function TaskPage() {
   };
 
   const addMutation = useMutation({
-    mutationFn: async (payload: AddTaskRequestDto) =>
-      fromApiMessage(
-        await apiFetch("/api/tasks/add", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (payload: AddTaskRequestDto) => addTask(payload),
     onSuccess: () => {
       setShowAdd(false);
       void invalidateTasks();
@@ -83,20 +84,12 @@ export default function TaskPage() {
   });
 
   const editMutation = useMutation({
-    mutationFn: (payload: UpdateTaskRequestDto) =>
-      apiFetch("/api/tasks/edit", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, ApiMessageDtoSchema),
+    mutationFn: (payload: UpdateTaskRequestDto) => editTask(payload),
     onSuccess: () => invalidateTasks(),
   });
 
   const advanceMutation = useMutation({
-    mutationFn: (payload: { id: string }) =>
-      apiFetch("/api/tasks/advance", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, TaskWorkflowResponseDtoSchema),
+    mutationFn: (payload: { id: string }) => advanceTaskStage(payload),
     onSuccess: (res, vars) => {
       setDetail((prev) =>
         prev && prev.id === vars.id
@@ -108,11 +101,7 @@ export default function TaskPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (payload: DeleteTaskRequestDto) =>
-      apiFetch("/api/tasks/delete", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      }, ApiMessageDtoSchema),
+    mutationFn: (payload: DeleteTaskRequestDto) => deleteTask(payload),
     onSuccess: () => {
       setDeleting(null);
       void invalidateTasks();
@@ -120,11 +109,7 @@ export default function TaskPage() {
   });
 
   const bulkDeleteMutation = useMutation({
-    mutationFn: (ids: string[]) =>
-      apiFetch("/api/tasks/bulk-delete", {
-        method: "POST",
-        body: JSON.stringify({ ids }),
-      }, ApiMessageDtoSchema),
+    mutationFn: (ids: string[]) => bulkDeleteTasks(ids),
     onSuccess: () => {
       setShowBulkConfirm(false);
       selection.clear();
@@ -149,13 +134,7 @@ export default function TaskPage() {
   };
 
   const submitProgressMutation = useMutation({
-    mutationFn: async (payload: SubmitTaskRequestDto) =>
-      fromApiMessage(
-        await apiFetch("/api/tasks/user/update", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (payload: SubmitTaskRequestDto) => submitTaskProgress(payload),
     onSuccess: () => {
       setProgressTask(null);
       void invalidateTasks();

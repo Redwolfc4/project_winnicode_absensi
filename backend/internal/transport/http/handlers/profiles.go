@@ -168,11 +168,31 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 	})
 }
 
+func resolveTargetFaceUserID(callerID string, callerRole int32, requestedUserID string) (string, error) {
+	callerOID, err := core.ParseObjectID(callerID, "label.user_id")
+	if err != nil {
+		return "", err
+	}
+	req := strings.TrimSpace(requestedUserID)
+	if req == "" || req == callerOID {
+		return callerOID, nil
+	}
+	if callerRole > 2 {
+		return "", apperror.ForbiddenKey("rbac.permission_denied", "users.manage")
+	}
+	return core.ParseObjectID(req, "label.user_id")
+}
+
 func (h ProfilesHandler) ListFaces(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
+	oid, err := resolveTargetFaceUserID(claims.UserID, claims.Role, c.Query("user_id"))
 	if err != nil {
 		return err
+	}
+	if oid != claims.UserID {
+		if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "users.read"); err != nil {
+			return err
+		}
 	}
 	items, err := h.State.Services.ListUserFaces(c.UserContext(), oid)
 	if err != nil {
@@ -195,6 +215,9 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 		form, err := c.MultipartForm()
 		if err != nil {
 			return apperror.BadRequestKey("common.invalid_form", err)
+		}
+		if vals := form.Value["user_id"]; len(vals) > 0 {
+			body.UserID = vals[0]
 		}
 		if vals := form.Value["consent"]; len(vals) > 0 {
 			parsedConsent, _ := strconv.ParseBool(strings.TrimSpace(vals[0]))
@@ -232,9 +255,14 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 			return apperror.BadRequestKey("profile.face_data_invalid")
 		}
 	}
-	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
+	oid, err := resolveTargetFaceUserID(claims.UserID, claims.Role, body.UserID)
 	if err != nil {
 		return err
+	}
+	if oid != claims.UserID {
+		if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "users.manage"); err != nil {
+			return err
+		}
 	}
 	ctx := c.UserContext()
 	created, err := h.State.Services.EnrollUserFace(ctx, oid, body.Label, body.Descriptor, photoBytes)
@@ -244,6 +272,9 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
 	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, "face_enrolled", "", "", actor, created.Label)
 	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, oid, "face_enrolled", oid)
+	if oid != claims.UserID {
+		h.State.Services.EnqueueUserNotification(oid, "Wajah Didaftarkan Admin", created.Label+" · oleh "+actor.Name)
+	}
 	return c.Status(http.StatusOK).JSON(dto.EnrollFaceResponse{
 		Result:       "success",
 		Msg:          i18n.T(ctx, "profile.face_enrolled"),
@@ -254,9 +285,14 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 
 func (h ProfilesHandler) DeleteFace(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	userID, err := core.ParseObjectID(claims.UserID, "label.user_id")
+	userID, err := resolveTargetFaceUserID(claims.UserID, claims.Role, c.Query("user_id"))
 	if err != nil {
 		return err
+	}
+	if userID != claims.UserID {
+		if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "users.manage"); err != nil {
+			return err
+		}
 	}
 	faceID, err := core.ParseObjectID(c.Params("id"), "label.user_id")
 	if err != nil {
@@ -270,6 +306,9 @@ func (h ProfilesHandler) DeleteFace(c *fiber.Ctx) error {
 	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
 	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, userID, "face_deleted", "", "", actor, deletedLabel)
 	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, userID, "face_deleted", userID)
+	if userID != claims.UserID {
+		h.State.Services.EnqueueUserNotification(userID, "Data Wajah Dihapus Admin", deletedLabel+" · oleh "+actor.Name)
+	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "profile.face_deleted"),

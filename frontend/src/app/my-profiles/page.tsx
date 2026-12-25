@@ -9,14 +9,21 @@ import ConfirmModal from "../../components/ui/ConfirmModal";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
 import FormHelper from "../../components/ui/FormHelper";
 import PhotoCropModal from "../../components/profile/PhotoCropModal";
+import UserNameSelect from "../../components/ui/UserNameSelect";
 import { getDictionary } from "../../languages";
-import { apiFetch, useProfileFacesQuery, useProfileQuery } from "../../lib/api";
+import {
+  deleteProfileFace,
+  enrollProfileFace,
+  updateProfile,
+  useProfileFacesQuery,
+  useProfileQuery,
+} from "../../lib/api";
 import { blockNonDigitKey, digitsOnly } from "../../lib/digits";
 import { useLanguage } from "../../lib/useLanguage";
 import { toFieldErrors } from "../../lib/validation";
-import type { FaceTemplate } from "../../models";
-import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
+import type { FaceTemplate, User } from "../../models";
 import {
+  PHOTO_MIME_TYPES,
   PROFILE_LIMITS,
   ProfileFormSchema,
   ProfilePhotoSchema,
@@ -32,7 +39,9 @@ export default function MyProfilesPage() {
   const dict = getDictionary(language);
   const t = dict.profile;
   const { data, isError } = useProfileQuery();
-  const facesQuery = useProfileFacesQuery();
+  const [faceTarget, setFaceTarget] = useState<User | null>(null);
+  const targetFaceUserId = faceTarget?.id;
+  const facesQuery = useProfileFacesQuery(targetFaceUserId);
 
   const [nama, setNama] = useState<string | null>(null);
   const [noHp, setNoHp] = useState<string | null>(null);
@@ -43,6 +52,7 @@ export default function MyProfilesPage() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const [photoDragging, setPhotoDragging] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [showEnroll, setShowEnroll] = useState(false);
   const [deletingFace, setDeletingFace] = useState<FaceTemplate | null>(null);
@@ -72,13 +82,8 @@ export default function MyProfilesPage() {
   };
 
   const saveMutation = useMutation({
-    mutationFn: async (payload: { form: ReturnType<typeof ProfileFormSchema.parse>; photo: File | null }) =>
-      fromApiMessage(
-        await apiFetch("/api/profiles", {
-          method: "POST",
-          body: toUpdateProfileFormData(payload.form, payload.photo),
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (payload: { form: ReturnType<typeof ProfileFormSchema.parse>; photo: File | null }) =>
+      updateProfile(toUpdateProfileFormData(payload.form, payload.photo)),
     onSuccess: () => {
       clearPhoto();
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
@@ -86,38 +91,53 @@ export default function MyProfilesPage() {
   });
 
   const enrollMutation = useMutation({
-    mutationFn: async (payload: { descriptor: number[]; photo: File | null; label?: string }) =>
-      fromApiMessage(
-        await apiFetch("/api/profiles/face", {
-          method: "POST",
-          body: toEnrollFaceFormData(payload.descriptor, payload.photo, payload.label),
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (payload: { descriptor: number[]; photo: File | null; label?: string }) =>
+      enrollProfileFace(toEnrollFaceFormData(payload.descriptor, payload.photo, payload.label, targetFaceUserId)),
     onSuccess: () => {
       setShowEnroll(false);
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
       void queryClient.invalidateQueries({ queryKey: ["profile", "faces"] });
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 
   const deleteFaceMutation = useMutation({
-    mutationFn: async (faceId: string) =>
-      fromApiMessage(
-        await apiFetch(`/api/profiles/face/${encodeURIComponent(faceId)}`, {
-          method: "DELETE",
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (faceId: string) => deleteProfileFace(faceId, targetFaceUserId),
     onSuccess: () => {
       setDeletingFace(null);
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
       void queryClient.invalidateQueries({ queryKey: ["profile", "faces"] });
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
+
+  const handleImageCandidate = (file: File | undefined | null) => {
+    if (!file) return;
+    if (!(PHOTO_MIME_TYPES as readonly string[]).includes(file.type)) {
+      setErrors((prev) => ({ ...prev, photo: dict.forms.err.fileType }));
+      return;
+    }
+    setErrors((prev) => {
+      const { photo: _photo, ...rest } = prev;
+      void _photo;
+      return rest;
+    });
+    setCropFile(file);
+  };
 
   const handlePickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (file) setCropFile(file);
+    handleImageCandidate(file);
+  };
+
+  const handleDropPhoto = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setPhotoDragging(false);
+    handleImageCandidate(e.dataTransfer.files?.[0]);
   };
 
   const handleCropApplied = (cropped: File) => {
@@ -156,17 +176,62 @@ export default function MyProfilesPage() {
   return (
     <AppShell user={user} title={t.title}>
       <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
-        <div className="flex items-center gap-4 mb-5">
-          <img
-            src={valPhoto || "/avatar-default.png"}
-            alt={valNama}
-            className="h-16 w-16 rounded-full object-cover border border-pink-200"
+        <label
+          onDragEnter={(e) => {
+            e.preventDefault();
+            setPhotoDragging(true);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!photoDragging) setPhotoDragging(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            setPhotoDragging(false);
+          }}
+          onDrop={handleDropPhoto}
+          className={`group mb-5 flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed p-3.5 transition ${
+            photoDragging
+              ? "border-[#ff66c4] bg-pink-50/70 dark:bg-pink-950/30"
+              : "border-slate-200 bg-slate-50/50 hover:border-pink-300 hover:bg-pink-50/30 dark:border-slate-700/80 dark:bg-slate-800/30 dark:hover:border-pink-800"
+          }`}
+        >
+          <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-pink-200 shadow-xs transition group-hover:border-[#ff66c4] dark:border-pink-900/60">
+            <img
+              src={valPhoto || "/avatar-default.png"}
+              alt={valNama}
+              className="h-full w-full object-cover"
+            />
+            <span
+              aria-hidden="true"
+              className={`absolute inset-0 flex flex-col items-center justify-center bg-slate-950/55 text-[10px] font-semibold text-white transition-opacity ${
+                photoDragging ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+              }`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mb-0.5 h-5 w-5">
+                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
+            </span>
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-800 transition group-hover:text-[#fa1fa6] dark:text-slate-100">
+              {t.changePhoto}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {photoDragging ? t.photoDropActive : t.photoDropHint}
+            </p>
+          </div>
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label={t.changePhoto}
+            aria-describedby={errors.photo ? "prof-photo-error" : undefined}
+            onChange={handlePickPhoto}
+            className="hidden"
           />
-          <label className="inline-block cursor-pointer rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
-            {t.changePhoto}
-            <input type="file" accept="image/png,image/jpeg,image/webp" aria-describedby={errors.photo ? "prof-photo-error" : undefined} onChange={handlePickPhoto} className="hidden" />
-          </label>
-        </div>
+        </label>
         {errors.photo && (
           <FormHelper id="prof-photo-error" variant="invalid">
             {errors.photo}
@@ -281,12 +346,12 @@ export default function MyProfilesPage() {
                 )}
               </div>
               <p className="mt-0.5 text-sm text-slate-500">
-                {user?.faceEnrolled || (facesQuery.data?.items.length ?? 0) > 0
+                {(facesQuery.data?.items.length ?? 0) > 0 || (!targetFaceUserId && user?.faceEnrolled)
                   ? t.faceRegistered
                   : t.faceNotRegistered}
               </p>
             </div>
-            {(facesQuery.data?.items.length ?? 0) < (facesQuery.data?.maxFaces ?? 5) && (
+            {(facesQuery.data?.items.length ?? 0) < (facesQuery.data?.maxFaces ?? 1) && (
               <button
                 type="button"
                 onClick={() => {
@@ -295,10 +360,24 @@ export default function MyProfilesPage() {
                 }}
                 className="rounded-xl bg-[#ff66c4] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#fa1fa6]"
               >
-                {(facesQuery.data?.items.length ?? 0) > 0 ? `+ ${t.addFace}` : t.enrollFace}
+                {t.enrollFace}
               </button>
             )}
           </div>
+
+          {user && user.role <= 2 && (
+            <div className="mt-4 max-w-sm">
+              <FormField label={t.selectFaceOwner} htmlFor="profile-face-user">
+                <UserNameSelect
+                  id="profile-face-user"
+                  value={faceTarget?.email ?? ""}
+                  placeholder={`${t.ownAccount} (${user.name})`}
+                  ariaLabel={t.selectFaceOwner}
+                  onChange={(_email, picked) => setFaceTarget(picked)}
+                />
+              </FormField>
+            </div>
+          )}
 
           <div className="mt-4">
             <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">

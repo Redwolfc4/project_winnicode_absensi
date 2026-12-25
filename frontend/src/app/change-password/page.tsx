@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import { getDictionary } from "../../languages";
-import { apiFetch, useMeQuery } from "../../lib/api";
+import { changePassword, useMeQuery } from "../../lib/api";
 import { toFieldErrors } from "../../lib/validation";
 import { toast } from "../../lib/toast";
 import { useLanguage } from "../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
 import PasswordChecklist from "../../components/ui/PasswordChecklist";
-import { ApiMessageDtoSchema, ChangePasswordRequestSchema, fromApiMessage, type ChangePasswordRequestDto } from "../../dto";
+import { ChangePasswordRequestSchema, type ChangePasswordRequestDto } from "../../dto";
 import type { FieldErrors } from "../../types/lib/schemas";
 
 export default function ChangePasswordPage() {
@@ -37,13 +37,7 @@ export default function ChangePasswordPage() {
   }, [isError, router]);
 
   const mutation = useMutation({
-    mutationFn: async (payload: ChangePasswordRequestDto) =>
-      fromApiMessage(
-        await apiFetch("/api/auth/change-password", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (payload: ChangePasswordRequestDto) => changePassword(payload),
     onSuccess: () => {
       setFieldErrors({});
       setPasswordLama("");

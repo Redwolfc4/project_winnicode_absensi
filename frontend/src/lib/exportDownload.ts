@@ -1,4 +1,4 @@
-import { withLocaleHeader } from "./api";
+import { refreshSession, withLocaleHeader } from "./api";
 
 /** URL unduhan export: baris terpilih bila ada, selain itu mengikuti filter aktif. */
 export function buildExportUrl(
@@ -40,12 +40,7 @@ export async function downloadExport(url: string): Promise<void> {
     fetch(url, { headers: withLocaleHeader(), credentials: "same-origin" });
   let res = await attempt();
   if (res.status === 401) {
-    const refreshed = await fetch("/api/auth/refresh", {
-      method: "POST",
-      headers: withLocaleHeader(undefined, "POST"),
-      credentials: "same-origin",
-    }).catch(() => null);
-    if (refreshed?.ok) res = await attempt();
+    if (await refreshSession()) res = await attempt();
   }
   if (!res.ok) return;
   const blob = await res.blob();

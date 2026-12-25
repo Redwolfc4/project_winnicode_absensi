@@ -18,7 +18,7 @@ import AttendanceCapture, {
 } from "../../components/attendance/AttendanceCapture";
 import ConfirmModal from "../../components/ui/ConfirmModal";
 import { getDictionary } from "../../languages";
-import { apiFetch, fetchDashboard } from "../../lib/api";
+import { adminBulkDeleteUsers, fetchDashboard, submitDashboardAttendance } from "../../lib/api";
 import { useServerTable } from "../../lib/useServerTable";
 import { useSelection } from "../../lib/useSelection";
 import { buildExportUrl, downloadExport } from "../../lib/exportDownload";
@@ -26,7 +26,6 @@ import TableBulkBar from "../../components/ui/TableBulkBar";
 import { useUserFilters } from "../../lib/useUserFilters";
 import { useLanguage } from "../../lib/useLanguage";
 import type { User } from "../../models";
-import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -73,13 +72,7 @@ export default function DashboardPage() {
   };
 
   const absenMutation = useMutation({
-    mutationFn: async (payload: FormData) =>
-      fromApiMessage(
-        await apiFetch("/api/dashboard/absen", {
-          method: "POST",
-          body: payload,
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (payload: FormData) => submitDashboardAttendance(payload),
     onSuccess: () => {
       setPendingAction(null);
       void invalidateDashboard();
@@ -87,13 +80,7 @@ export default function DashboardPage() {
   });
 
   const bulkDeleteMutation = useMutation({
-    mutationFn: async (ids: string[]) =>
-      fromApiMessage(
-        await apiFetch("/api/dashboard/admin/bulk-delete", {
-          method: "POST",
-          body: JSON.stringify({ ids }),
-        }, ApiMessageDtoSchema),
-      ),
+    mutationFn: (ids: string[]) => adminBulkDeleteUsers(ids),
     onSuccess: () => {
       setShowBulkConfirm(false);
       selection.clear();

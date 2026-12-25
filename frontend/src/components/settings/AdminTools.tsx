@@ -2,10 +2,9 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { z } from "zod";
 import { getDictionary } from "../../languages";
 import { usePermission } from "../../hooks/usePermission";
-import { apiFetch } from "../../lib/api";
+import { fetchSystemHealth, runCronTask, sendNotification } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import UserMultiSelect from "../ui/UserMultiSelect";
 
@@ -15,20 +14,6 @@ const btnCls =
   "rounded-xl bg-[#ff66c4] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#fa1fa6] disabled:opacity-50";
 const cardCls =
   "rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4";
-
-const SendNotificationResponseSchema = z.object({
-  result: z.string(),
-  msg: z.string().optional(),
-  queued: z.number().optional(),
-});
-const CronResponseSchema = z.object({
-  result: z.string(),
-  marked_absent: z.number(),
-});
-const HealthResponseSchema = z.object({
-  result: z.string().optional(),
-  status: z.string().optional(),
-});
 
 /** Alat admin di halaman Pengaturan: kirim notifikasi (1 / banyak / semua), cron alpa, dan status server. */
 export default function AdminTools() {
@@ -43,25 +28,18 @@ export default function AdminTools() {
 
   const healthQuery = useQuery({
     queryKey: ["admin-tools", "health"],
-    queryFn: () => apiFetch("/api/health", {}, HealthResponseSchema),
+    queryFn: fetchSystemHealth,
     enabled: allowed,
     refetchInterval: 60_000,
   });
 
   const sendMutation = useMutation({
     mutationFn: () =>
-      apiFetch(
-        "/api/notifications",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            emails: selectedEmails,
-            title: title.trim(),
-            body: body.trim(),
-          }),
-        },
-        SendNotificationResponseSchema,
-      ),
+      sendNotification({
+        emails: selectedEmails,
+        title: title.trim(),
+        body: body.trim(),
+      }),
     onSuccess: () => {
       setTitle("");
       setBody("");
@@ -70,7 +48,7 @@ export default function AdminTools() {
   });
 
   const cronMutation = useMutation({
-    mutationFn: () => apiFetch("/api/cron_task", {}, CronResponseSchema),
+    mutationFn: runCronTask,
   });
 
   if (loading || !allowed) return null;

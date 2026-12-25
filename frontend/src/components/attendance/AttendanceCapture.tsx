@@ -419,6 +419,19 @@ export default function AttendanceCapture({
   const strokeColor =
     ringState === "success" ? "#10b981" : ringState === "scanning" ? "#ff66c4" : "#f43f5e";
 
+  const scanProgress =
+    ringState === "error"
+      ? 0
+      : !livenessCheck || modelFailed
+        ? 100
+        : livenessStep === "left"
+          ? 25
+          : livenessStep === "right"
+            ? 55
+            : livenessStep === "center"
+              ? 80
+              : 100;
+
   const livenessPrompt =
     livenessStep === "left"
       ? labels.turnLeft ?? "Toleh ke kiri ←"
@@ -535,37 +548,66 @@ export default function AttendanceCapture({
                   )}
                 </div>
 
-                {/* SVG Ring Scanner halus muter + kedap-kedip mengikuti status */}
+                {/* SVG Oval Scanner tetap tegak di tempat dengan garis progress 0% -> 100% mengelilingi oval */}
                 <svg
                   viewBox="0 0 180 228"
-                  className="animate-face-blink pointer-events-none absolute h-56 w-44"
+                  className={`pointer-events-none absolute h-56 w-44 ${ringState === "error" ? "animate-face-blink" : ""}`}
                   aria-hidden="true"
                 >
+                  {/* Lintasan dasar oval */}
                   <ellipse
                     cx="90"
                     cy="114"
-                    rx="84"
-                    ry="108"
+                    rx="87"
+                    ry="111"
                     fill="none"
                     stroke={strokeColor}
                     strokeWidth="2.5"
-                    strokeOpacity="0.35"
+                    strokeOpacity="0.28"
                   />
-                  <g className="animate-face-spin origin-center">
-                    <ellipse
-                      cx="90"
-                      cy="114"
-                      rx="84"
-                      ry="108"
+                  {/* Progress busur mengelilingi oval dari titik atas (0% -> 100%) */}
+                  <path
+                    d="M 90 3 A 87 111 0 1 1 89.99 3 Z"
+                    pathLength={100}
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray="100"
+                    strokeDashoffset={100 - scanProgress}
+                    style={{ transition: "stroke-dashoffset 400ms ease-out, stroke 250ms ease" }}
+                  />
+                  {/* Garis pemindai yang muter menyusuri tepi oval (tanpa memiringkan oval) */}
+                  {ringState !== "success" && (
+                    <path
+                      d="M 90 3 A 87 111 0 1 1 89.99 3 Z"
+                      pathLength={100}
                       fill="none"
                       stroke={strokeColor}
                       strokeWidth="4.5"
                       strokeLinecap="round"
-                      strokeDasharray="130 65 45 65"
+                      strokeDasharray="24 76"
+                      className="animate-face-orbit"
                     />
-                  </g>
+                  )}
                 </svg>
               </div>
+
+              {modelReady && (
+                <div className="pointer-events-none absolute top-3 right-3">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shadow backdrop-blur-sm transition-colors ${
+                      ringState === "success"
+                        ? "bg-emerald-600/90"
+                        : ringState === "scanning"
+                          ? "bg-pink-600/90"
+                          : "bg-rose-600/90"
+                    }`}
+                  >
+                    {scanProgress}%
+                  </span>
+                </div>
+              )}
 
               {/* Pill instruksi mengambang di bagian bawah viewfinder */}
               <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">

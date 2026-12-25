@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	MaxFacesPerUser  = 5
+	MaxFacesPerUser  = 1
 	maxFaceLabelSize = 60
 )
 

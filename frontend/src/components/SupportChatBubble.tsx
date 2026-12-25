@@ -3,9 +3,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getDictionary } from "../languages";
-import { apiFetch } from "../lib/api";
+import { submitSupportAsk } from "../lib/api";
 import { useLanguage } from "../lib/useLanguage";
-import { AskRequestSchema, AskResponseDtoSchema, fromAskResponse, type AskRequestDto } from "../dto";
+import { AskRequestSchema, type AskRequestDto } from "../dto";
 import type { ChatMessage } from "../types/components/SupportChatBubble";
 import ResponseAlert from "./ResponseAlert";
 import BaseModal from "./ui/BaseModal";
@@ -66,13 +66,7 @@ export default function SupportChatBubble() {
 
   const askMutation = useMutation({
     meta: { silent: true }, // balasan tampil inline di bubble
-    mutationFn: async (payload: AskRequestDto) =>
-      fromAskResponse(
-        await apiFetch("/api/ask", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        }, AskResponseDtoSchema),
-      ),
+    mutationFn: (payload: AskRequestDto) => submitSupportAsk(payload),
     onSuccess: (res) => {
       setMessage({ type: "ok", text: `${res.message} (${t.ticketLabel}: ${res.ticketNo})` });
       setAskMsg("");

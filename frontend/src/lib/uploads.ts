@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { apiFetch } from "./api";
+import { uploadDocumentFile } from "./api";
 
 export const DOCUMENT_URL_PREFIX = "/api/uploads/document/";
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -16,6 +15,5 @@ export function validateDocument(file: File): "fileType" | "fileSize" | null {
 export async function uploadDocument(file: File): Promise<string> {
   const body = new FormData();
   body.append("file", file);
-  const res = await apiFetch("/api/uploads/document", { method: "POST", body }, z.object({ url: z.string() }));
-  return res.url;
+  return uploadDocumentFile(body);
 }

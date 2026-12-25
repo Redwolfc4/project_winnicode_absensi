@@ -1,22 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
-import { apiFetch } from "../lib/api";
-
-const MyPermissionsSchema = z.object({
-  result: z.string(),
-  permissions: z.array(z.string()),
-});
+import { fetchMyPermissions } from "../lib/api";
 
 /** Permission efektif akun yang sedang login (gabungan role + override personal). */
 export function useMyPermissions() {
   return useQuery({
     queryKey: ["rbac", "me"],
-    queryFn: async () => {
-      const res = await apiFetch("/api/rbac/me/permissions", {}, MyPermissionsSchema);
-      return new Set(res.permissions);
-    },
+    queryFn: fetchMyPermissions,
     staleTime: 60_000,
   });
 }

@@ -12,8 +12,11 @@ import (
 	"absensiku/internal/service"
 )
 
-// 🔔 Query cek duplikasi notifikasi berdasarkan user_id & judul.
-const queryNotificationExists = `SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = $1 AND title = $2)`
+// 🔔 Query cek duplikasi & normalisasi judul notifikasi selamat datang.
+const (
+	queryNotificationExists           = `SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = $1 AND title = $2)`
+	queryNormalizeWelcomeNotification = `UPDATE notifications SET title = 'Selamat datang di AbsensiKu' WHERE title = 'Selamat datang di AbsensiKu (Go Fiber)'`
+)
 
 type notificationSeedSpec struct {
 	Title string
@@ -25,7 +28,7 @@ type notificationSeedSpec struct {
 // 🔔 Daftar notifikasi awal untuk admin & user demo.
 var defaultNotificationSpecs = []notificationSeedSpec{
 	{
-		Title: "Selamat datang di AbsensiKu (Go Fiber)",
+		Title: "Selamat datang di AbsensiKu",
 		Body:  "Data awal untuk dashboard, absensi, tugas, bantuan, dan RBAC berhasil disiapkan.",
 		Read:  false,
 		Age:   15 * time.Minute,
@@ -40,6 +43,9 @@ var defaultNotificationSpecs = []notificationSeedSpec{
 
 // 🔔 seedNotifications seeds read and unread notifications for admin and demo users.
 func seedNotifications(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, userByEmail map[string]domain.User) (int, error) {
+	if _, err := pool.Exec(ctx, queryNormalizeWelcomeNotification); err != nil {
+		return 0, apperror.Internal(err)
+	}
 	notifRepo := repository.NewNotificationRepo(pool)
 	targets := make([]domain.User, 0, len(userByEmail)+1)
 	if admin, err := svc.Users.FindDefaultAdmin(ctx); err == nil && admin != nil {

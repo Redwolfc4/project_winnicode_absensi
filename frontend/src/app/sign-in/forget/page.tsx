@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { getDictionary } from "../../../languages";
-import { apiFetch } from "../../../lib/api";
+import { requestPasswordResetOtp, submitPasswordReset } from "../../../lib/api";
 import { toFieldErrors } from "../../../lib/validation";
 import { useLanguage } from "../../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../../components/ui/FormField";
@@ -13,12 +13,8 @@ import SelectField from "../../../components/ui/SelectField";
 import { toast } from "../../../lib/toast";
 import type { ForgetStep } from "../../../types/app/sign-in/forget/page";
 import {
-  ApiMessageDtoSchema,
   ForgetRequestSchema,
-  ForgetResponseDtoSchema,
   ResetPasswordRequestSchema,
-  fromApiMessage,
-  fromForgetResponse,
 } from "../../../dto";
 import type { FieldErrors } from "../../../types/lib/schemas";
 
@@ -54,15 +50,7 @@ export default function ForgetPasswordPage() {
       return;
     }
     try {
-      const dto = await apiFetch(
-        "/api/auth/forget",
-        {
-          method: "POST",
-          body: JSON.stringify(parsed.data),
-        },
-        ForgetResponseDtoSchema,
-      );
-      const res = fromForgetResponse(dto);
+      const res = await requestPasswordResetOtp(parsed.data);
       setToken(res.resetToken);
       toast.success(res.message);
       setStep(2);
@@ -83,12 +71,7 @@ export default function ForgetPasswordPage() {
       return;
     }
     try {
-      const res = fromApiMessage(
-        await apiFetch("/api/auth/forget/otp", {
-          method: "POST",
-          body: JSON.stringify({ token, ...parsed.data }),
-        }, ApiMessageDtoSchema),
-      );
+      const res = await submitPasswordReset({ token, ...parsed.data });
       toast.success(res.message ?? "");
       setTimeout(() => router.push("/sign-in"), 1200);
     } catch (e) {
