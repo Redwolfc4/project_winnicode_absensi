@@ -49,7 +49,7 @@ export default function SearchableSelect({
           setNeedle("");
           setOpen(!open);
         }}
-        className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff66c4] dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+        className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm transition hover:border-pink-400/70 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff66c4] dark:border-slate-700 dark:bg-slate-900 dark:hover:border-pink-500/60 dark:hover:bg-slate-800"
       >
         <FilterIcon name={filter.icon} className="h-4 w-4 text-[#fa1fa6]" />
         <span className="text-slate-500">{filter.label}:</span>

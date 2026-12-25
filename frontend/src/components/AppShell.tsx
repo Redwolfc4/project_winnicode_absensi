@@ -9,10 +9,18 @@ import NotificationBell from "./notifications/NotificationBell";
 import ThemeSelect from "./ThemeSelect";
 import NavIcon from "./ui/NavIcon";
 import LanguageSelect from "./ui/LanguageSelect";
-import { DEFAULT_AVATAR_URL, NAV_ITEMS, SETTINGS_LINKS, SETTINGS_NAV_ITEM, SIDEBAR_BRAND } from "../data";
+import {
+  DEFAULT_AVATAR_URL,
+  NAV_ITEMS,
+  SETTINGS_LINKS,
+  SETTINGS_NAV_ITEM,
+  SIDEBAR_BRAND,
+  filterVisibleNavItems,
+} from "../data";
 import { getDictionary, LANGUAGES, type Language } from "../languages";
 import { useLanguage } from "../lib/useLanguage";
 import { useMyPermissions } from "../hooks/usePermission";
+import { useRealtimeSync } from "../hooks/useRealtimeSync";
 import { useAppStore } from "../store/useAppStore";
 import type { AppShellProps } from "../types/components/AppShell";
 
@@ -26,15 +34,10 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
     document.documentElement.lang = language;
   }, [language]);
 
+  useRealtimeSync(Boolean(user));
+
   const { data: myPermissions, isLoading: permissionsLoading } = useMyPermissions();
-  const navItems = NAV_ITEMS.filter((item) => {
-    if (item.allowedRoles && !(user && item.allowedRoles.includes(user.role))) return false;
-    // Saat permission masih dimuat, tampilkan berdasarkan role saja (hindari menu kosong berkedip).
-    if (!permissionsLoading && item.permission && myPermissions && !myPermissions.has(item.permission)) {
-      return false;
-    }
-    return true;
-  });
+  const navItems = filterVisibleNavItems(NAV_ITEMS, user?.role, myPermissions, permissionsLoading);
 
   const showSettings =
     permissionsLoading ||
@@ -42,7 +45,7 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
     !myPermissions ||
     myPermissions.has(SETTINGS_NAV_ITEM.permission);
 
-  const activeItem = [...NAV_ITEMS, SETTINGS_NAV_ITEM].find((item) => item.href === pathname);
+  const activeItem = [...NAV_ITEMS, ...SETTINGS_LINKS, SETTINGS_NAV_ITEM].find((item) => item.href === pathname);
   const settingsActive =
     pathname === SETTINGS_NAV_ITEM.href || SETTINGS_LINKS.some((item) => item.href === pathname);
 

@@ -18,6 +18,8 @@
     "success": "Done",
     "failed": "Something went wrong. Please try again.",
     "exportExcel": "Export Excel",
+    "export": "Export",
+    "bulkAction": "Bulk Action",
     "deleteSelected": "Delete Selected",
     "bulkDeleteConfirm": "Delete {count} selected items? This cannot be undone.",
     "selectedCount": "{count} selected",
@@ -474,7 +476,16 @@
     "loadingModel": "Loading face model…",
     "consent": "I consent to my face being recorded as an attendance verification template",
     "noteLabel": "Check-out note (optional)",
-    "notePlaceholder": "E.g. meeting finished, leaving early..."
+    "notePlaceholder": "E.g. meeting finished, leaving early...",
+    "autoCountdown": "Ready — submitting automatically in {seconds}s…",
+    "submitting": "Submitting attendance…",
+    "turnLeft": "Turn head left ←",
+    "turnRight": "Turn head right →",
+    "lookCenter": "Look straight at the camera",
+    "livenessPassed": "Head-turn liveness passed",
+    "retryFailed": "Verification failed, please reposition your face",
+    "moveIntoArea": "Center your face inside the scanner circle",
+    "moveCloser": "Move a little closer to the camera"
   },
   "table": {
     "searchPlaceholder": "Search...",

@@ -9,6 +9,7 @@ import { toFieldErrors } from "../../../lib/validation";
 import { useLanguage } from "../../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../../components/ui/FormField";
 import PasswordChecklist from "../../../components/ui/PasswordChecklist";
+import SelectField from "../../../components/ui/SelectField";
 import { toast } from "../../../lib/toast";
 import type { ForgetStep } from "../../../types/app/sign-in/forget/page";
 import {
@@ -117,17 +118,17 @@ export default function ForgetPasswordPage() {
               />
             </FormField>
             <FormField label={dict.signIn.roleLabel} htmlFor="forget-jobs" required hint={dict.forms.help.jobs} error={fieldErrors.jobs}>
-              <select
+              <SelectField
                 id="forget-jobs"
+                hasError={!!fieldErrors.jobs}
                 value={jobs}
                 onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
-                className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900")}
               >
                 <option value="Magang">Magang</option>
                 <option value="Karyawan">Karyawan</option>
                 <option value="Sub Admin">Sub Admin</option>
                 <option value="Admin">Admin</option>
-              </select>
+              </SelectField>
             </FormField>
             <button
               type="submit"

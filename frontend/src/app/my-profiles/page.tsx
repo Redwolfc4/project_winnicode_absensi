@@ -254,7 +254,10 @@ export default function MyProfilesPage() {
           </p>
           <button
             type="button"
-            onClick={() => setShowEnroll(true)}
+            onClick={() => {
+              enrollMutation.reset();
+              setShowEnroll(true);
+            }}
             className="rounded-xl bg-[#ff66c4] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#fa1fa6]"
           >
             {user?.faceEnrolled ? t.reenrollFace : t.enrollFace}
@@ -278,6 +281,8 @@ export default function MyProfilesPage() {
           title={t.faceTitle}
           submitLabel={user?.faceEnrolled ? t.reenrollFace : t.enrollFace}
           faceRequired
+          livenessCheck
+          failed={enrollMutation.isError}
           withPhoto={false}
           withGeo={false}
           consentLabel={dict.attendanceCapture.consent}
@@ -290,8 +295,16 @@ export default function MyProfilesPage() {
             geoAccuracyPrefix: dict.attendanceCapture.geoAccuracyPrefix,
             grantCamera: dict.attendanceCapture.grantCamera,
             loadingModel: dict.attendanceCapture.loadingModel,
+            turnLeft: dict.attendanceCapture.turnLeft,
+            turnRight: dict.attendanceCapture.turnRight,
+            lookCenter: dict.attendanceCapture.lookCenter,
+            livenessPassed: dict.attendanceCapture.livenessPassed,
+            retryFailed: dict.attendanceCapture.retryFailed,
+            moveIntoArea: dict.attendanceCapture.moveIntoArea,
+            moveCloser: dict.attendanceCapture.moveCloser,
           }}
           cancelLabel={dict.common.cancel}
+          closeLabel={dict.common.close}
           onClose={() => setShowEnroll(false)}
           onCapture={(result) => {
             if (result.descriptor) enrollMutation.mutate(result.descriptor);

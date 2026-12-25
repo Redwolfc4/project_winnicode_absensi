@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchDashboard } from "../../lib/api";
 import type { User } from "../../models";
+import SelectField from "./SelectField";
 
 interface UserNameSelectProps {
   id?: string;
@@ -10,13 +11,15 @@ interface UserNameSelectProps {
   value: string;
   placeholder: string;
   ariaLabel?: string;
+  describedBy?: string;
+  hasError?: boolean;
   enabled?: boolean;
   className?: string;
   onChange: (email: string, user: User | null) => void;
 }
 
 /**
- * Dropdown `<select>` user yang hanya menampilkan Nama (`u.name`) di UI,
+ * Dropdown user yang hanya menampilkan Nama (`u.name`) di UI,
  * namun tetap mengembalikan `email` sebagai `value` / payload.
  */
 export default function UserNameSelect({
@@ -25,6 +28,8 @@ export default function UserNameSelect({
   value,
   placeholder,
   ariaLabel,
+  describedBy,
+  hasError = false,
   enabled = true,
   className,
   onChange,
@@ -38,20 +43,19 @@ export default function UserNameSelect({
   const users = usersQuery.data?.interns ?? [];
 
   return (
-    <select
+    <SelectField
       id={id}
       name={name}
       value={value}
+      hasError={hasError}
       aria-label={ariaLabel ?? placeholder}
+      aria-describedby={describedBy}
+      className={className}
       onChange={(e) => {
         const chosenEmail = e.target.value;
         const found = users.find((u) => u.email === chosenEmail) ?? null;
         onChange(chosenEmail, found);
       }}
-      className={
-        className ??
-        "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#ff66c4] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-      }
     >
       <option value="">{placeholder}</option>
       {users.map((u) => (
@@ -59,7 +63,6 @@ export default function UserNameSelect({
           {u.name}
         </option>
       ))}
-    </select>
+    </SelectField>
   );
 }
-

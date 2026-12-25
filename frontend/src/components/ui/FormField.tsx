@@ -6,9 +6,26 @@ import FormHelper from "./FormHelper";
 export function fieldInputClass(hasError = false, extra = "", size: "md" | "lg" = "md"): string {
   const state = hasError
     ? "border-rose-500 ring-2 ring-rose-100 focus:ring-rose-200 dark:border-rose-500 dark:ring-rose-950/60 dark:focus:ring-rose-900/50"
-    : "border-slate-300 focus:ring-[#ff66c4] dark:border-slate-700";
+    : "border-slate-300 hover:border-pink-400/70 focus:border-[#ff66c4] focus:ring-[#ff66c4] dark:border-slate-700 dark:hover:border-pink-500/60";
   const sizing = size === "lg" ? "px-4 py-3.5 text-base" : "px-3.5 py-2.5 text-sm";
-  return `w-full rounded-xl border bg-transparent ${sizing} focus:outline-none focus:ring-2 ${state} ${extra}`;
+  return `w-full rounded-xl border bg-transparent ${sizing} transition focus:outline-none focus:ring-2 ${state} ${extra}`;
+}
+
+/** Shared select styling matching FormField inputs with pointer cursor and right space for custom chevron. */
+export function fieldSelectClass(
+  hasError = false,
+  extra = "",
+  size: "md" | "lg" = "md",
+  compact = false,
+): string {
+  const base = compact
+    ? `rounded-lg border bg-white py-1.5 pl-2.5 pr-8 text-xs transition focus:outline-none focus:ring-2 dark:bg-slate-900 ${
+        hasError
+          ? "border-rose-500 ring-2 ring-rose-100 focus:ring-rose-200 dark:ring-rose-950/60"
+          : "border-slate-300 hover:border-pink-400/70 focus:border-[#ff66c4] focus:ring-[#ff66c4] dark:border-slate-700 dark:hover:border-pink-500/60"
+      }`
+    : fieldInputClass(hasError, "bg-white pr-10 dark:bg-slate-900", size);
+  return `appearance-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${base} ${extra}`;
 }
 
 /**

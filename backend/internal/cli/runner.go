@@ -198,6 +198,7 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 		Tasks:      repository.NewCachedTaskRepo(repository.NewTaskRepo(pool), cache),
 		Support:    repository.NewCachedSupportRepo(repository.NewSupportRepo(pool), cache),
 		Activity:   repository.NewActivityRepo(pool),
+		Realtime:   service.NewRealtimeHub(),
 		Resets:     repository.NewResetRepo(pool),
 		Sessions:   repository.NewSessionRepo(pool),
 		Rbac:       rbacRepo,
@@ -205,13 +206,6 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 		Storage:    storage,
 		Config:     cfg,
 	}
-
-	if err := ensureBootSeed(ctx, cfg, pool, services, rbacRepo, recreated); err != nil {
-		slog.Warn("⚠️ auto-seed startup gagal", "error", err)
-	}
-
-	serviceReport := service.CheckServices(ctx, cfg, pool, redisClient, amqpConn, storage, initErrors)
-	service.PrintServiceHealthReport(serviceReport)
 
 	state := &httptransport.AppState{
 		DB:            pool,
@@ -224,6 +218,14 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 		InitErrors:    initErrors,
 	}
 	state.SetAMQP(amqpConn)
+	services.AMQP = state.EnsureAMQP
+
+	if err := ensureBootSeed(ctx, cfg, pool, services, rbacRepo, recreated); err != nil {
+		slog.Warn("⚠️ auto-seed startup gagal", "error", err)
+	}
+
+	serviceReport := service.CheckServices(ctx, cfg, pool, redisClient, amqpConn, storage, initErrors)
+	service.PrintServiceHealthReport(serviceReport)
 
 	cleanup := func() {
 		if amqpConn != nil && !amqpConn.IsClosed() {
@@ -319,7 +321,7 @@ func RunServe(ctx context.Context, cfg config.AppConfig) error {
 	}()
 
 	if strings.TrimSpace(cfg.AMQPURL) != "" {
-		go service.RunNotificationWorker(ctx, state.Notifications, cfg.AMQPURL)
+		go service.RunNotificationWorker(ctx, state.Notifications, cfg.AMQPURL, state.Services.Realtime)
 	}
 
 	app := router.NewApp(state)

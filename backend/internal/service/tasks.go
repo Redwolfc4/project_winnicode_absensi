@@ -91,6 +91,21 @@ func taskToDTO(t domain.Task) dto.TaskItemResponse {
 	}
 }
 
+func (s *AppServices) ResolveTaskTargetUserID(ctx context.Context, task *domain.Task) string {
+	if task == nil {
+		return ""
+	}
+	if task.UserID != nil && *task.UserID != "" {
+		return *task.UserID
+	}
+	if s.Users != nil && strings.TrimSpace(task.Email) != "" {
+		if u, err := s.Users.FindByEmail(ctx, task.Email); err == nil && u != nil {
+			return u.ID
+		}
+	}
+	return ""
+}
+
 func (s *AppServices) AddTask(ctx context.Context, task domain.Task, actor ActivityActor) error {
 	if strings.TrimSpace(task.TaskName) == "" || strings.TrimSpace(task.Email) == "" {
 		return apperror.BadRequestKey("task.required_fields")
@@ -102,14 +117,20 @@ func (s *AppServices) AddTask(ctx context.Context, task domain.Task, actor Activ
 	if err != nil {
 		return err
 	}
+	targetUID := ""
 	if target != nil {
 		uid := target.ID
+		targetUID = uid
 		task.UserID = &uid
 	}
 	if err := s.Tasks.Insert(ctx, task); err != nil {
 		return err
 	}
 	s.RecordActivity(ctx, domain.ActivityEntityTasks, task.ID, "created", "", task.Status, actor, task.TaskName)
+	s.Realtime.PublishEntityChange(domain.ActivityEntityTasks, task.ID, "created", targetUID)
+	if targetUID != "" && targetUID != actor.ID {
+		s.EnqueueUserNotification(targetUID, "Tugas Baru: "+task.TaskName, "Deadline "+task.Deadline+" · oleh "+actor.Name)
+	}
 	return nil
 }
 
@@ -133,5 +154,10 @@ func (s *AppServices) AdvanceTaskWorkflow(ctx context.Context, id string, actor 
 		return "", 0, err
 	}
 	s.RecordActivity(ctx, domain.ActivityEntityTasks, id, "advanced", task.Status, nextStatus, actor, "")
+	targetUID := s.ResolveTaskTargetUserID(ctx, task)
+	s.Realtime.PublishEntityChange(domain.ActivityEntityTasks, id, "advanced", targetUID)
+	if targetUID != "" && targetUID != actor.ID {
+		s.EnqueueUserNotification(targetUID, "Status Tugas Naik: "+task.TaskName, task.Status+" → "+nextStatus+" · oleh "+actor.Name)
+	}
 	return nextStatus, nextStep, nil
 }

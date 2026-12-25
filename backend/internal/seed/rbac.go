@@ -11,11 +11,16 @@ import (
 	"absensiku/internal/service"
 )
 
-// 🔐 Query tambah override izin personal user.
-const queryInsertUserPermissionGrant = `
+// 🔐 Query & data target contoh override izin personal user.
+const (
+	queryInsertUserPermissionGrant = `
 INSERT INTO user_permissions (user_id, permission_id, effect)
 VALUES ($1, $2, 'grant')
 ON CONFLICT DO NOTHING`
+
+	defaultRbacOverrideEmail      = "andi.karyawan@absensiku.test"
+	defaultRbacOverridePermission = "export.csv"
+)
 
 // 🔐 seedRbac ensures department roles exist and adds a sample personal override for /rbac.
 func seedRbac(ctx context.Context, pool *pgxpool.Pool, rbac *repository.RbacRepo, userByEmail map[string]domain.User) (int, error) {
@@ -23,8 +28,8 @@ func seedRbac(ctx context.Context, pool *pgxpool.Pool, rbac *repository.RbacRepo
 		return 0, err
 	}
 	created := 0
-	if andi, ok := userByEmail["andi.karyawan@absensiku.test"]; ok {
-		perm, err := rbac.FindPermissionByKey(ctx, "export.csv")
+	if andi, ok := userByEmail[defaultRbacOverrideEmail]; ok {
+		perm, err := rbac.FindPermissionByKey(ctx, defaultRbacOverridePermission)
 		if err != nil {
 			return 0, err
 		}

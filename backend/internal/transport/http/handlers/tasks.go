@@ -149,8 +149,10 @@ func (h TasksHandler) EditTask(c *fiber.Ctx) error {
 	}
 	if len(changedFields) > 0 {
 		prevStatus := ""
+		taskName := ""
 		if prevTask != nil {
 			prevStatus = prevTask.Status
+			taskName = prevTask.TaskName
 		}
 		action := "updated"
 		toStatus := prevStatus
@@ -160,6 +162,11 @@ func (h TasksHandler) EditTask(c *fiber.Ctx) error {
 		}
 		actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
 		h.State.Services.RecordActivity(ctx, domain.ActivityEntityTasks, oid, action, prevStatus, toStatus, actor, strings.Join(changedFields, ", "))
+		targetUID := h.State.Services.ResolveTaskTargetUserID(ctx, prevTask)
+		h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityTasks, oid, action, targetUID)
+		if targetUID != "" && targetUID != claims.UserID {
+			h.State.Services.EnqueueUserNotification(targetUID, "Tugas Diperbarui: "+taskName, strings.Join(changedFields, ", ")+" · oleh "+actor.Name)
+		}
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
@@ -208,6 +215,7 @@ func (h TasksHandler) DeleteTask(c *fiber.Ctx) error {
 	if err := h.State.Services.Tasks.DeleteByID(c.UserContext(), oid); err != nil {
 		return err
 	}
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityTasks, oid, "deleted", "")
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(c.UserContext(), "task.deleted"),
@@ -233,6 +241,9 @@ func (h TasksHandler) BulkDeleteTasks(c *fiber.Ctx) error {
 	deleted, err := h.State.Services.Tasks.DeleteByIDs(c.UserContext(), ids)
 	if err != nil {
 		return err
+	}
+	if deleted > 0 {
+		h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityTasks, "", "bulk_deleted", "")
 	}
 	return c.Status(http.StatusOK).JSON(dto.BulkDeleteResponse{
 		Result:    "success",
@@ -290,6 +301,8 @@ func (h TasksHandler) UserSubmitTask(c *fiber.Ctx) error {
 		note = progressLink
 	}
 	h.State.Services.RecordActivity(ctx, domain.ActivityEntityTasks, oid, "progress_submitted", task.Status, "Submitted", actor, note)
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityTasks, oid, "progress_submitted", callerID)
+	h.State.Services.EnqueueAdminNotification(ctx, callerID, "Progres Tugas Dikirim: "+task.TaskName, actor.Name+" mengirimkan progres ("+task.Status+" → Submitted)")
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "task.progress_submitted"),

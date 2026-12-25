@@ -336,6 +336,7 @@ func (h DashboardHandler) AdminAddUser(c *fiber.Ctx) error {
 	}
 	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
 	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, createdID, "created", "", newUser.Jobs, actor, newUser.Departement)
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, createdID, "created", createdID)
 	return c.Status(http.StatusCreated).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "dashboard.user_created"),
@@ -464,7 +465,19 @@ func (h DashboardHandler) AdminEditUser(c *fiber.Ctx) error {
 			toStatus = mutated.Jobs
 		}
 		actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
-		h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, action, fromStatus, toStatus, actor, strings.Join(changed, ", "))
+		changedNote := strings.Join(changed, ", ")
+		h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, action, fromStatus, toStatus, actor, changedNote)
+		h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, oid, action, oid)
+		if newRole != target.Role {
+			h.State.Services.Realtime.SendToUser(oid, service.RealtimeEvent{Type: "rbac_changed", Action: "role_changed"})
+		}
+		if oid != claims.UserID {
+			detailMsg := changedNote
+			if fromStatus != "" && toStatus != "" {
+				detailMsg = fromStatus + " → " + toStatus
+			}
+			h.State.Services.EnqueueUserNotification(oid, "Data Akun Diperbarui", detailMsg+" · oleh "+actor.Name)
+		}
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
@@ -511,6 +524,7 @@ func (h DashboardHandler) AdminDeleteUser(c *fiber.Ctx) error {
 	if err := h.State.Services.Users.DeleteByID(ctx, oid); err != nil {
 		return err
 	}
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, oid, "deleted", "")
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "dashboard.user_deleted"),
@@ -589,6 +603,9 @@ func (h DashboardHandler) BulkDeleteUsers(c *fiber.Ctx) error {
 	deleted, err := h.State.Services.Users.DeleteByIDs(ctx, eligible)
 	if err != nil {
 		return err
+	}
+	if deleted > 0 {
+		h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, "", "bulk_deleted", "")
 	}
 	return c.Status(http.StatusOK).JSON(dto.BulkDeleteResponse{
 		Result:    "success",

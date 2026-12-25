@@ -81,6 +81,9 @@ func (h AttendanceHandler) BulkDeleteAttendance(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if deleted > 0 {
+		h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityAttendance, "", "bulk_deleted", "")
+	}
 	return c.Status(http.StatusOK).JSON(dto.BulkDeleteResponse{
 		Result:    "success",
 		Msg:       i18n.T(c.UserContext(), "attendance.bulk_deleted", deleted),
@@ -115,11 +118,20 @@ func (h AttendanceHandler) EditAttendance(c *fiber.Ctx) error {
 		return err
 	}
 	fromStatus := ""
+	ownerID := ""
+	tanggalLabel := ""
 	if prevAtt != nil {
 		fromStatus = service.AttendanceStatusText(prevAtt.StatusHadir)
+		ownerID = prevAtt.UserID
+		tanggalLabel = prevAtt.TanggalHadir
 	}
+	toStatus := service.AttendanceStatusText(status)
 	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
-	h.State.Services.RecordActivity(ctx, domain.ActivityEntityAttendance, oid, "status_changed", fromStatus, service.AttendanceStatusText(status), actor, "")
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityAttendance, oid, "status_changed", fromStatus, toStatus, actor, "")
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityAttendance, oid, "status_changed", ownerID)
+	if ownerID != "" && ownerID != claims.UserID {
+		h.State.Services.EnqueueUserNotification(ownerID, "Status Kehadiran Diperbarui", tanggalLabel+": "+fromStatus+" → "+toStatus+" · oleh "+actor.Name)
+	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "attendance.updated"),
@@ -145,6 +157,7 @@ func (h AttendanceHandler) DeleteAttendance(c *fiber.Ctx) error {
 	if err := h.State.Services.Attendance.DeleteByID(c.UserContext(), oid); err != nil {
 		return err
 	}
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityAttendance, oid, "deleted", "")
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(c.UserContext(), "attendance.deleted"),

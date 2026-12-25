@@ -9,7 +9,8 @@ import AdminTools from "../../components/settings/AdminTools";
 import ThemeSelect from "../../components/ThemeSelect";
 import NavIcon from "../../components/ui/NavIcon";
 import LanguageSelect from "../../components/ui/LanguageSelect";
-import { SETTINGS_LINKS, SETTINGS_NAV_ITEM } from "../../data";
+import { SETTINGS_LINKS, SETTINGS_NAV_ITEM, filterVisibleNavItems } from "../../data";
+import { useMyPermissions } from "../../hooks/usePermission";
 import { getDictionary, LANGUAGES, type Language } from "../../languages";
 import { useMeQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
@@ -19,6 +20,7 @@ import type { NavItem } from "../../types/data/components/app-shell";
 export default function PengaturanPage() {
   const router = useRouter();
   const { data, isError } = useMeQuery();
+  const { data: myPermissions, isLoading: permissionsLoading } = useMyPermissions();
   const language = useLanguage();
   const dict = getDictionary(language);
   const { setLanguage } = useAppStore();
@@ -27,7 +29,7 @@ export default function PengaturanPage() {
     if (isError) router.push("/sign-in");
   }, [isError, router]);
 
-  const links = SETTINGS_LINKS;
+  const links = filterVisibleNavItems(SETTINGS_LINKS, data?.role, myPermissions, permissionsLoading);
 
   const card = (item: NavItem) => (
     <Link
@@ -45,7 +47,7 @@ export default function PengaturanPage() {
   return (
     <AppShell user={data || null} title={dict.nav[SETTINGS_NAV_ITEM.labelKey]}>
       <div className="space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 ${links.length >= 3 ? "lg:grid-cols-3" : ""} gap-4`}>
           {links.map(card)}
         </div>
 

@@ -11,6 +11,7 @@ import type { User } from "../../models";
 import BaseModal from "../ui/BaseModal";
 import FormField, { fieldInputClass } from "../ui/FormField";
 import PeriodPicker from "../ui/PeriodPicker";
+import SelectField from "../ui/SelectField";
 
 export interface UserFormValues {
   name: string;
@@ -171,25 +172,33 @@ export default function UserFormModal({
         )}
 
         <FormField label={t.label.jobs} htmlFor={`${FORM_ID}-jobTitle`} hint={t.help.jobs} error={errors.jobTitle} required>
-          <select {...ctl("jobTitle")} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} className={`${fieldInputClass(!!errors.jobTitle)} dark:bg-slate-900`}>
+          <SelectField {...ctl("jobTitle")} value={jobTitle} hasError={!!errors.jobTitle} onChange={(e) => setJobTitle(e.target.value)}>
             {jobOptions.map((j) => (
               <option key={j} value={j}>
                 {j}
               </option>
             ))}
-          </select>
+          </SelectField>
         </FormField>
 
         <FormField label={t.label.department} htmlFor={`${FORM_ID}-department`} hint={t.help.department} error={errors.department} required>
           {departments && departments.length > 0 ? (
-            <select {...ctl("department")} value={department} onChange={(e) => { setDepartment(e.target.value); clear("department"); }} className={`${fieldInputClass(!!errors.department)} dark:bg-slate-900`}>
+            <SelectField
+              {...ctl("department")}
+              value={department}
+              hasError={!!errors.department}
+              onChange={(e) => {
+                setDepartment(e.target.value);
+                clear("department");
+              }}
+            >
               {department && !departments.includes(department) ? <option value={department}>{department}</option> : null}
               {departments.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
               ))}
-            </select>
+            </SelectField>
           ) : (
             <input {...ctl("department")} value={department} maxLength={100} onChange={(e) => { setDepartment(e.target.value); clear("department"); }} className={fieldInputClass(!!errors.department)} />
           )}

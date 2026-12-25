@@ -138,6 +138,10 @@ func (h RbacHandler) SetRolePermissions(c *fiber.Ctx) error {
 	if err := service.SetRolePermissions(ctx, h.State.Rbac, roleID, keys); err != nil {
 		return err
 	}
+	h.State.Services.Realtime.BroadcastToAll(service.RealtimeEvent{
+		Type:   "rbac_changed",
+		Action: "role_permissions_updated",
+	})
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "rbac.role_updated"),
@@ -217,7 +221,16 @@ func (h RbacHandler) SetUserOverrides(c *fiber.Ctx) error {
 	}
 	claims := middleware.GetClaims(c)
 	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
-	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, userID, "rbac_updated", "", "", actor, fmt.Sprintf("%d override permission", len(changes)))
+	note := fmt.Sprintf("%d override permission", len(changes))
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, userID, "rbac_updated", "", "", actor, note)
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, userID, "rbac_updated", userID)
+	h.State.Services.Realtime.SendToUser(userID, service.RealtimeEvent{
+		Type:   "rbac_changed",
+		Action: "user_overrides_updated",
+	})
+	if userID != claims.UserID {
+		h.State.Services.EnqueueUserNotification(userID, "Hak Akses Diperbarui", note+" · oleh "+actor.Name)
+	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "rbac.user_override_updated"),

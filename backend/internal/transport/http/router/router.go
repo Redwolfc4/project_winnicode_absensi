@@ -51,6 +51,7 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	rbacH := handlers.RbacHandler{State: state}
 	notifH := handlers.NotificationsHandler{State: state}
 	actH := handlers.ActivityHandler{State: state}
+	rtH := handlers.RealtimeHandler{State: state}
 	cronH := handlers.CronHandler{State: state}
 	docsH := handlers.DocsHandler{State: state}
 
@@ -146,8 +147,9 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	api.Get("/notifications/stream", notifH.Stream)
 	api.Post("/notifications/:id/read", notifH.MarkRead)
 
-	// Activity Timeline
+	// Activity Timeline & Unified WebSocket
 	api.Get("/activity/:entity/:id", actH.ListByEntity)
+	api.Get("/ws", rtH.RealtimeSocketPreCheck, websocket.New(rtH.RealtimeSocket))
 
 	// Cron
 	api.Get("/cron_task", cronH.CronTask)

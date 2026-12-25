@@ -13,6 +13,7 @@ import { toFieldErrors } from "../../lib/validation";
 import { toast } from "../../lib/toast";
 import { useLanguage } from "../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
+import SelectField from "../../components/ui/SelectField";
 import AuthShowcase from "../../components/auth/AuthShowcase";
 import SupportChatBubble from "../../components/SupportChatBubble";
 import {
@@ -122,16 +123,17 @@ export default function SignInPage() {
             />
           </FormField>
           <FormField label={t.roleLabel} htmlFor="signin-jobs" required hint={dict.forms.help.jobs} error={fieldErrors.jobs}>
-            <select
+            <SelectField
               id="signin-jobs"
+              selectSize="lg"
+              hasError={!!fieldErrors.jobs}
               value={jobs}
               onChange={(e) => { setJobs(e.target.value); clearFieldError("jobs"); }}
-              className={fieldInputClass(!!fieldErrors.jobs, "bg-white dark:bg-slate-900", "lg")}
             >
               {JOB_ROLES.map((r) => (
                 <option key={r} value={r}>{r}</option>
               ))}
-            </select>
+            </SelectField>
           </FormField>
           <button
             type="submit"

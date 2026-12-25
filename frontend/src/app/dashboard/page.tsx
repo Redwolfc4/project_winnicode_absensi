@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import AdminCharts from "../../components/dashboard/AdminCharts";
 import StatCard, { type StatKind } from "../../components/dashboard/StatCard";
-import ActionMenu from "../../components/ui/ActionMenu";
+import ActionMenu, { DropdownActionMenu } from "../../components/ui/ActionMenu";
 import DataTable from "../../components/ui/DataTable";
 import DetailModal from "../../components/ui/DetailModal";
 import TableFilterBar from "../../components/ui/TableFilterBar";
@@ -131,7 +131,6 @@ export default function DashboardPage() {
     }
     if (result.descriptor) formData.append("descriptor", JSON.stringify(result.descriptor));
     if (result.photo) formData.append("photo", result.photo);
-    if (result.note) formData.append("catatan_keluar", result.note);
     absenMutation.mutate(formData);
   };
 
@@ -162,15 +161,13 @@ export default function DashboardPage() {
 
   const headerActions =
     user && user.role !== 3 ? (
-      <>
-        <button
-          type="button"
-          onClick={() => void downloadExport("/api/dashboard/export/csv")}
-          className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-        >
-          {t.exportCsv}
-        </button>
-      </>
+      <DropdownActionMenu
+        label={selection.count > 0 ? `${dict.common.export} (${selection.count})` : dict.common.export}
+        items={[
+          { label: selection.count > 0 ? `${t.exportCsv} (${selection.count})` : t.exportCsv, onClick: () => handleExport("csv") },
+          { label: selection.count > 0 ? `${dict.common.exportExcel} (${selection.count})` : dict.common.exportExcel, onClick: () => handleExport("xlsx") },
+        ]}
+      />
     ) : null;
 
   return (
@@ -220,7 +217,10 @@ export default function DashboardPage() {
               <button
                 type="button"
                 disabled={data?.todayStatus?.hasCheckedIn || absenMutation.isPending}
-                onClick={() => setPendingAction("Masuk")}
+                onClick={() => {
+                  absenMutation.reset();
+                  setPendingAction("Masuk");
+                }}
                 className="rounded-xl bg-[#ff66c4] hover:bg-[#fa1fa6] disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold transition"
               >
                 {data?.todayStatus?.hasCheckedIn ? t.alreadyCheckIn : t.checkIn}
@@ -232,7 +232,10 @@ export default function DashboardPage() {
                   data?.todayStatus?.hasCheckedOut ||
                   absenMutation.isPending
                 }
-                onClick={() => setPendingAction("Keluar")}
+                onClick={() => {
+                  absenMutation.reset();
+                  setPendingAction("Keluar");
+                }}
                 className="rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 disabled:opacity-40 text-white px-5 py-2.5 text-sm font-semibold transition"
               >
                 {data?.todayStatus?.hasCheckedOut ? t.alreadyCheckOut : t.checkOut}
@@ -259,6 +262,7 @@ export default function DashboardPage() {
           </p>
           <TableBulkBar
             selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+            selectedCount={selection.count}
             exportCsvLabel={dict.dashboard.exportCsv}
             exportExcelLabel={dict.common.exportExcel}
             deleteLabel={dict.common.deleteSelected}
@@ -295,12 +299,12 @@ export default function DashboardPage() {
       {pendingAction && (
         <AttendanceCapture
           title={pendingAction === "Masuk" ? t.checkIn : t.checkOut}
-          submitLabel={pendingAction === "Masuk" ? t.checkIn : t.checkOut}
+          autoSubmitSeconds={3}
           faceRequired={faceRequired}
+          livenessCheck
+          failed={absenMutation.isError}
           withPhoto
           withGeo
-          noteLabel={pendingAction === "Keluar" ? dict.attendanceCapture.noteLabel : undefined}
-          notePlaceholder={dict.attendanceCapture.notePlaceholder}
           labels={{
             camera: dict.attendanceCapture.camera,
             faceDetected: dict.attendanceCapture.faceDetected,
@@ -310,8 +314,18 @@ export default function DashboardPage() {
             geoAccuracyPrefix: dict.attendanceCapture.geoAccuracyPrefix,
             grantCamera: dict.attendanceCapture.grantCamera,
             loadingModel: dict.attendanceCapture.loadingModel,
+            autoCountdown: dict.attendanceCapture.autoCountdown,
+            submitting: dict.attendanceCapture.submitting,
+            turnLeft: dict.attendanceCapture.turnLeft,
+            turnRight: dict.attendanceCapture.turnRight,
+            lookCenter: dict.attendanceCapture.lookCenter,
+            livenessPassed: dict.attendanceCapture.livenessPassed,
+            retryFailed: dict.attendanceCapture.retryFailed,
+            moveIntoArea: dict.attendanceCapture.moveIntoArea,
+            moveCloser: dict.attendanceCapture.moveCloser,
           }}
           cancelLabel={dict.common.cancel}
+          closeLabel={dict.common.close}
           onClose={() => setPendingAction(null)}
           onCapture={handleCapture}
         />

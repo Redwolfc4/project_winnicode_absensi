@@ -284,6 +284,7 @@ export default function TaskPage() {
       />
       <TableBulkBar
         selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+        selectedCount={selection.count}
         exportCsvLabel={dict.dashboard.exportCsv}
         exportExcelLabel={dict.common.exportExcel}
         deleteLabel={!isIntern ? dict.common.deleteSelected : undefined}

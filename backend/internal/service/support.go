@@ -49,13 +49,27 @@ func (s *AppServices) AskSupport(ctx context.Context, name, email, message strin
 		Email: cleanEmail,
 		Role:  "Pelapor",
 	}, ticket)
+	s.Realtime.PublishEntityChange(domain.ActivityEntitySupport, id, "created", "")
+	s.EnqueueAdminNotification(ctx, "", "Tiket Bantuan Baru ("+ticket+")", cleanName+" ("+cleanEmail+"): "+sanitizeNote(message, 160))
 	return ticket, nil
 }
 
 func (s *AppServices) UpdateSupportStatus(ctx context.Context, id, status string, actor ActivityActor) (string, error) {
+	var existing *domain.Faq
 	prevStatus := ""
-	if existing, err := s.Support.FindByID(ctx, id); err == nil && existing != nil {
-		prevStatus = existing.Status
+	if s.Support != nil {
+		if f, err := s.Support.FindByID(ctx, id); err == nil && f != nil {
+			existing = f
+			prevStatus = f.Status
+		}
+	}
+	notifySupportOwner := func(newStatus string) {
+		s.Realtime.PublishEntityChange(domain.ActivityEntitySupport, id, "status_changed", "")
+		if existing != nil && s.Users != nil {
+			if u, err := s.Users.FindByEmail(ctx, existing.Email); err == nil && u != nil && u.ID != actor.ID {
+				s.EnqueueUserNotification(u.ID, "Status Bantuan "+existing.NoTicket+": "+newStatus, prevStatus+" → "+newStatus+" · oleh "+actor.Name)
+			}
+		}
 	}
 	switch CanonicalSupportStatus(status) {
 	case "Selesai":
@@ -63,12 +77,14 @@ func (s *AppServices) UpdateSupportStatus(ctx context.Context, id, status string
 			return "", err
 		}
 		s.RecordActivity(ctx, domain.ActivityEntitySupport, id, "status_changed", prevStatus, "Selesai", actor, "")
+		notifySupportOwner("Selesai")
 		return i18n.T(ctx, "support.status_done"), nil
 	case "Diproses":
 		if err := s.Support.UpdateStatus(ctx, id, "Diproses"); err != nil {
 			return "", err
 		}
 		s.RecordActivity(ctx, domain.ActivityEntitySupport, id, "status_changed", prevStatus, "Diproses", actor, "")
+		notifySupportOwner("Diproses")
 		return i18n.T(ctx, "support.status_processing"), nil
 	default:
 		return "", apperror.BadRequestKey("support.status_invalid")

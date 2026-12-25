@@ -176,7 +176,12 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 		}, incField); err != nil {
 			return dto.RedirectMessageResponse{}, err
 		}
-		s.RecordActivity(ctx, domain.ActivityEntityAttendance, attID, "checked_in", "", AttendanceStatusText(normStatus), actor, locationStatus)
+		statusLabel := AttendanceStatusText(normStatus)
+		s.RecordActivity(ctx, domain.ActivityEntityAttendance, attID, "checked_in", "", statusLabel, actor, locationStatus)
+		s.Realtime.PublishEntityChange(domain.ActivityEntityAttendance, attID, "checked_in", userID)
+		if evidence.ActorID != "" && evidence.ActorID != userID {
+			s.EnqueueUserNotification(userID, "Absensi Masuk Dicatat Admin", tanggalStr+" ("+statusLabel+") · oleh "+actor.Name)
+		}
 	} else {
 		if latest == nil {
 			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.history_not_found")
@@ -217,16 +222,21 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 		if err := s.Attendance.UpdateCheckout(ctx, latest.ID, userID, waktuStr, normStatus, extra); err != nil {
 			return dto.RedirectMessageResponse{}, err
 		}
+		statusOutLabel := AttendanceStatusText(normStatus)
 		s.RecordActivity(
 			ctx,
 			domain.ActivityEntityAttendance,
 			latest.ID,
 			"checked_out",
 			AttendanceStatusText(latest.StatusHadir),
-			AttendanceStatusText(normStatus),
+			statusOutLabel,
 			actor,
 			note,
 		)
+		s.Realtime.PublishEntityChange(domain.ActivityEntityAttendance, latest.ID, "checked_out", userID)
+		if evidence.ActorID != "" && evidence.ActorID != userID {
+			s.EnqueueUserNotification(userID, "Absensi Keluar Dicatat Admin", tanggalStr+" · oleh "+actor.Name)
+		}
 	}
 
 	return dto.RedirectMessageResponse{
@@ -479,6 +489,8 @@ func (s *AppServices) RunCronAbsent(ctx context.Context) (int, error) {
 					Name: "Sistem (Cron)",
 					Role: "Sistem",
 				}, "")
+				s.Realtime.PublishEntityChange(domain.ActivityEntityAttendance, attID, "auto_absent", u.ID)
+				s.EnqueueUserNotification(u.ID, "Status Kehadiran: Tidak Hadir", core.FormatDateLabel(now)+" · ditandai otomatis oleh sistem")
 				marked++
 			}
 		}

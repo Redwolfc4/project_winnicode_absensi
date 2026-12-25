@@ -64,7 +64,7 @@ export default function LanguageSelect({
         value={value}
         onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
         aria-label={label}
-        className="appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 py-2 pl-10 pr-8 text-xs font-semibold leading-none"
+        className="cursor-pointer appearance-none rounded-xl border border-slate-300 bg-white py-2 pl-10 pr-8 text-xs font-semibold leading-none transition hover:border-pink-400/70 focus:outline-none focus:ring-2 focus:ring-[#ff66c4] dark:border-slate-700 dark:bg-slate-900 dark:hover:border-pink-500/60"
       >
         {options.map((o) => (
           <option key={o.code} value={o.code}>

@@ -192,6 +192,7 @@ export default function KelolaPenggunaPage() {
       />
       <TableBulkBar
         selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+        selectedCount={selection.count}
         exportCsvLabel={dict.dashboard.exportCsv}
         exportExcelLabel={dict.common.exportExcel}
         deleteLabel={dict.common.deleteSelected}

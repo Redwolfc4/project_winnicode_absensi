@@ -42,13 +42,20 @@
    (Preflight Tailwind v4 membuat <button> default-nya bukan pointer.) */
 @layer base {
   button:not(:disabled),
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
   [role="button"],
+  [role="option"],
+  [role="tab"],
   a[href],
   summary {
     cursor: pointer;
   }
 
-  button:disabled {
+  button:disabled,
+  select:disabled,
+  input:disabled {
     cursor: not-allowed;
   }
 }
@@ -97,6 +104,56 @@ body {
   to {
     transform: translateX(-100%);
   }
+}
+
+@keyframes face-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes face-ring-blink {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.38;
+    transform: scale(1.015);
+  }
+}
+
+@keyframes face-scan-beam {
+  0% {
+    transform: translateY(-95px);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(95px);
+    opacity: 0;
+  }
+}
+
+.animate-face-spin {
+  animation: face-ring-spin 2.2s linear infinite;
+}
+
+.animate-face-blink {
+  animation: face-ring-blink 0.9s ease-in-out infinite;
+}
+
+.animate-face-beam {
+  animation: face-scan-beam 2s ease-in-out infinite;
 }
 
 .showcase-in-right,

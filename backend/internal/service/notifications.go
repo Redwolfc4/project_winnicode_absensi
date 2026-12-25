@@ -85,12 +85,12 @@ func SubscribeNotifications(conn *amqp.Connection, userID string) (*amqp.Channel
 	return ch, deliveries, nil
 }
 
-func RunNotificationWorker(ctx context.Context, repo *repository.NotificationRepo, amqpURL string) {
+func RunNotificationWorker(ctx context.Context, repo *repository.NotificationRepo, amqpURL string, hub *RealtimeHub) {
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := workerLoop(ctx, repo, amqpURL); err != nil {
+		if err := workerLoop(ctx, repo, amqpURL, hub); err != nil {
 			slog.Warn("⚠️ worker notifikasi terputus, mencoba lagi", "error", err)
 		}
 		select {
@@ -101,7 +101,7 @@ func RunNotificationWorker(ctx context.Context, repo *repository.NotificationRep
 	}
 }
 
-func workerLoop(ctx context.Context, repo *repository.NotificationRepo, amqpURL string) error {
+func workerLoop(ctx context.Context, repo *repository.NotificationRepo, amqpURL string, hub *RealtimeHub) error {
 	conn, err := amqp.Dial(amqpURL)
 	if err != nil {
 		return err
@@ -162,6 +162,10 @@ func workerLoop(ctx context.Context, repo *repository.NotificationRepo, amqpURL 
 					slog.Warn("⚠️ publish live notifikasi gagal", "error", err)
 				}
 			}
+			hub.SendToUser(job.UserID, RealtimeEvent{
+				Type:   "notification",
+				Action: "created",
+			})
 			_ = d.Ack(false)
 		}
 	}

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import AppShell from "../../components/AppShell";
 import RequirePermission from "../../components/auth/RequirePermission";
+import FormField from "../../components/ui/FormField";
+import SelectField from "../../components/ui/SelectField";
 import UserNameSelect from "../../components/ui/UserNameSelect";
 import { getDictionary } from "../../languages";
 import { apiFetch, useMeQuery } from "../../lib/api";
@@ -21,8 +23,6 @@ import {
 
 const card =
   "rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4";
-const inputCls =
-  "rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm";
 const btnCls =
   "rounded-xl bg-[#ff66c4] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#fa1fa6] disabled:opacity-50";
 
@@ -213,27 +213,36 @@ export default function RbacPage() {
                 <p className="text-sm text-slate-500">{t.noDepartment}</p>
               ) : (
                 <>
-                  <div className="flex flex-wrap gap-3">
-                    <label className="text-sm">
-                      <span className="mr-2 font-medium">{t.department}</span>
-                      <select value={effectiveDeptId} onChange={(e) => { setDeptId(e.target.value); setRoleId(""); }} className={inputCls}>
+                  <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+                    <FormField label={t.department} htmlFor="rbac-dept">
+                      <SelectField
+                        id="rbac-dept"
+                        value={effectiveDeptId}
+                        onChange={(e) => {
+                          setDeptId(e.target.value);
+                          setRoleId("");
+                        }}
+                      >
                         {departments.map((d) => (
                           <option key={d.id ?? d.name} value={d.id ?? ""}>
                             {d.name}
                           </option>
                         ))}
-                      </select>
-                    </label>
-                    <label className="text-sm">
-                      <span className="mr-2 font-medium">{t.role}</span>
-                      <select value={selectedRole?.id ?? ""} onChange={(e) => setRoleId(e.target.value)} className={inputCls}>
+                      </SelectField>
+                    </FormField>
+                    <FormField label={t.role} htmlFor="rbac-role">
+                      <SelectField
+                        id="rbac-role"
+                        value={selectedRole?.id ?? ""}
+                        onChange={(e) => setRoleId(e.target.value)}
+                      >
                         {roles.map((r) => (
                           <option key={r.id} value={r.id}>
                             {r.name}
                           </option>
                         ))}
-                      </select>
-                    </label>
+                      </SelectField>
+                    </FormField>
                   </div>
 
                   {roles.length === 0 ? (
@@ -275,18 +284,19 @@ export default function RbacPage() {
           ) : (
             <div className={card}>
               <div className="max-w-sm">
-                <UserNameSelect
-                  value={selectedUser?.email ?? ""}
-                  placeholder={t.selectUser}
-                  ariaLabel={t.selectUser}
-                  enabled={tab === "users"}
-                  onChange={(_email, user) => setSelectedUser(user)}
-                />
+                <FormField label={t.selectUser} htmlFor="rbac-user-select">
+                  <UserNameSelect
+                    id="rbac-user-select"
+                    value={selectedUser?.email ?? ""}
+                    placeholder={t.selectUser}
+                    ariaLabel={t.selectUser}
+                    enabled={tab === "users"}
+                    onChange={(_email, user) => setSelectedUser(user)}
+                  />
+                </FormField>
               </div>
 
-              {!selectedUser ? (
-                <p className="text-sm text-slate-500">{t.selectUser}</p>
-              ) : userPermsQuery.isLoading || !catalog ? (
+              {!selectedUser ? null : userPermsQuery.isLoading || !catalog ? (
                 <p className="text-sm text-slate-500">{dict.table.loading}</p>
               ) : (
                 <>
@@ -301,7 +311,8 @@ export default function RbacPage() {
                             return (
                               <div key={p.key} className="flex flex-wrap items-center gap-3 text-sm">
                                 <span className="font-mono text-xs w-44">{p.key}</span>
-                                <select
+                                <SelectField
+                                  compact
                                   value={mode}
                                   aria-label={p.key}
                                   disabled={saveUserMutation.isPending}
@@ -314,14 +325,13 @@ export default function RbacPage() {
                                       return next;
                                     });
                                   }}
-                                  className={inputCls}
                                 >
                                   <option value="inherit">{t.inherit}</option>
                                   <option value="grant">{t.grant}</option>
                                   <option value="revoke" disabled={revokeDisabled}>
                                     {t.revoke}
                                   </option>
-                                </select>
+                                </SelectField>
                                 <span className={`text-xs font-medium ${effectivePreview.has(p.key) ? "text-emerald-600" : "text-slate-400"}`}>
                                   {t.effective}: {effectivePreview.has(p.key) ? "✔" : "—"}
                                 </span>

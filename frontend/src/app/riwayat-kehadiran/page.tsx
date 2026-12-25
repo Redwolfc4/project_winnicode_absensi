@@ -9,6 +9,7 @@ import ConfirmModal from "../../components/ui/ConfirmModal";
 import DataTable from "../../components/ui/DataTable";
 import DetailModal from "../../components/ui/DetailModal";
 import Pagination from "../../components/ui/Pagination";
+import SelectField from "../../components/ui/SelectField";
 import TableBulkBar from "../../components/ui/TableBulkBar";
 import TableFilterBar from "../../components/ui/TableFilterBar";
 import { getDictionary } from "../../languages";
@@ -140,18 +141,18 @@ export default function RiwayatKehadiranPage() {
       sortable: true,
       render: (r) =>
         isStaff ? (
-          <select
+          <SelectField
+            compact
             aria-label={`${t.statusAria} ${r.name}`}
             value={String(r.status)}
             onChange={(e) => editMutation.mutate({ id: r.id, status_hadir: Number(e.target.value) })}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
           >
             {ATTENDANCE_STATUS_VALUES.map((value) => (
               <option key={value} value={value}>
                 {statusLabels[value]}
               </option>
             ))}
-          </select>
+          </SelectField>
         ) : (
           statusLabel(r.status)
         ),
@@ -208,6 +209,7 @@ export default function RiwayatKehadiranPage() {
       />
       <TableBulkBar
         selectedText={dict.common.selectedCount.replace("{count}", String(selection.count))}
+        selectedCount={selection.count}
         exportCsvLabel={dict.dashboard.exportCsv}
         exportExcelLabel={dict.common.exportExcel}
         deleteLabel={isStaff ? dict.common.deleteSelected : undefined}

@@ -97,7 +97,8 @@ export default function TaskFormModal({
             value={v.sendToUser}
             placeholder={dict.rbac.selectUser}
             enabled={open}
-            className={fieldInputClass(!!errors.sendToUser)}
+            hasError={!!errors.sendToUser}
+            describedBy={`${id("sendToUser")}-helper${errors.sendToUser ? ` ${id("sendToUser")}-error` : ""}`}
             onChange={(email) => set("sendToUser", email)}
           />
         </FormField>

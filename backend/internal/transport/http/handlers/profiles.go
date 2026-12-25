@@ -145,6 +145,7 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 			note += f
 		}
 		h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, "updated", "", "", actor, note)
+		h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, oid, "updated", oid)
 	}
 
 	if newKey != nil && service.IsStorageKey(oldPhoto) && oldPhoto != *newKey {
@@ -194,6 +195,7 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 	}
 	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
 	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, "face_enrolled", "", "", actor, "")
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, oid, "face_enrolled", oid)
 	return c.Status(http.StatusOK).JSON(dto.EnrollFaceResponse{
 		Result:       "success",
 		Msg:          i18n.T(ctx, "profile.face_enrolled"),

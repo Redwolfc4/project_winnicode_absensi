@@ -8,5 +8,6 @@ export {
   SETTINGS_LINKS,
   SETTINGS_NAV_ITEM,
   SIDEBAR_BRAND,
+  filterVisibleNavItems,
 } from "./components/app-shell";
 export type { NavItem, NavKey } from "./components/app-shell";

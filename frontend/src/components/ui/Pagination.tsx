@@ -3,6 +3,7 @@
 import { getDictionary } from "../../languages";
 import { useLanguage } from "../../lib/useLanguage";
 import type { PaginationProps } from "../../types/components/ui/table";
+import SelectField from "./SelectField";
 
 const DEFAULT_PER_PAGE_OPTIONS = [10, 25, 50, 100] as const;
 const MAX_VISIBLE_PAGES = 7;
@@ -47,18 +48,18 @@ export default function Pagination({
         </p>
         <label className="flex items-center gap-2">
           <span className="sr-only">{t.entriesPerPage}</span>
-          <select
+          <SelectField
+            compact
             value={perPage}
             onChange={(e) => onPerPageChange(Number(e.target.value))}
             aria-label={t.entriesPerPage}
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
           >
             {perPageOptions.map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
             ))}
-          </select>
+          </SelectField>
         </label>
       </div>
 

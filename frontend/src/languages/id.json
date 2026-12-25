@@ -18,6 +18,8 @@
     "success": "Berhasil",
     "failed": "Terjadi kesalahan. Coba lagi.",
     "exportExcel": "Export Excel",
+    "export": "Ekspor",
+    "bulkAction": "Aksi Massal",
     "deleteSelected": "Hapus Terpilih",
     "bulkDeleteConfirm": "Hapus {count} data terpilih? Tindakan ini tidak dapat dibatalkan.",
     "selectedCount": "{count} dipilih",
@@ -474,7 +476,16 @@
     "loadingModel": "Memuat model wajah…",
     "consent": "Saya menyetujui wajah saya direkam sebagai template verifikasi absensi",
     "noteLabel": "Catatan keluar (opsional)",
-    "notePlaceholder": "Contoh: rapat selesai, izin keluar..."
+    "notePlaceholder": "Contoh: rapat selesai, izin keluar...",
+    "autoCountdown": "Siap — mengirim otomatis dalam {seconds} detik…",
+    "submitting": "Mengirim absensi…",
+    "turnLeft": "Toleh ke kiri ←",
+    "turnRight": "Toleh ke kanan →",
+    "lookCenter": "Hadap lurus ke kamera",
+    "livenessPassed": "Verifikasi tolah-toleh berhasil",
+    "retryFailed": "Verifikasi gagal, posisikan ulang wajah Anda",
+    "moveIntoArea": "Posisikan wajah tepat di dalam area lingkaran",
+    "moveCloser": "Dekatkan wajah ke kamera"
   },
   "table": {
     "searchPlaceholder": "Cari...",

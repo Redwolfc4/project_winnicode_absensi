@@ -18,6 +18,8 @@
     "success": "操作成功",
     "failed": "出错了，请重试。",
     "exportExcel": "导出 Excel",
+    "export": "导出",
+    "bulkAction": "批量操作",
     "deleteSelected": "删除所选",
     "bulkDeleteConfirm": "删除 {count} 个所选项目？此操作无法撤销。",
     "selectedCount": "已选 {count} 项",
@@ -474,7 +476,16 @@
     "loadingModel": "正在加载人脸模型…",
     "consent": "我同意将我的面部录入为考勤验证模板",
     "noteLabel": "签退备注（可选）",
-    "notePlaceholder": "例如：会议结束、提前离开..."
+    "notePlaceholder": "例如：会议结束、提前离开...",
+    "autoCountdown": "已就绪 — {seconds} 秒后自动提交…",
+    "submitting": "正在提交考勤…",
+    "turnLeft": "向左转头 ←",
+    "turnRight": "向右转头 →",
+    "lookCenter": "请正对摄像头",
+    "livenessPassed": "摇头活体检测通过",
+    "retryFailed": "验证失败，请重新对准面部",
+    "moveIntoArea": "请将面部置于圆圈区域正中央",
+    "moveCloser": "请稍微靠近摄像头"
   },
   "table": {
     "searchPlaceholder": "搜索...",

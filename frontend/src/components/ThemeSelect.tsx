@@ -61,7 +61,7 @@ export default function ThemeSelect({ className = "" }: { className?: string }) 
           savePrefs({ ...readPrefs(), theme: next });
         }}
         aria-label={dict.shell.toggleTheme}
-        className="appearance-none rounded-lg border border-slate-200 bg-white py-1.5 pr-8 pl-9 text-xs dark:border-slate-700 dark:bg-slate-900"
+        className="cursor-pointer appearance-none rounded-lg border border-slate-200 bg-white py-1.5 pr-8 pl-9 text-xs transition hover:border-pink-400/70 focus:outline-none focus:ring-2 focus:ring-[#ff66c4] dark:border-slate-700 dark:bg-slate-900 dark:hover:border-pink-500/60"
       >
         <option value="system">{dict.a11y.themeSystem}</option>
         <option value="light">{dict.a11y.themeLight}</option>

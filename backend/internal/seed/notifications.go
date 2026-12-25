@@ -15,6 +15,29 @@ import (
 // 🔔 Query cek duplikasi notifikasi berdasarkan user_id & judul.
 const queryNotificationExists = `SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = $1 AND title = $2)`
 
+type notificationSeedSpec struct {
+	Title string
+	Body  string
+	Read  bool
+	Age   time.Duration
+}
+
+// 🔔 Daftar notifikasi awal untuk admin & user demo.
+var defaultNotificationSpecs = []notificationSeedSpec{
+	{
+		Title: "Selamat datang di AbsensiKu (Go Fiber)",
+		Body:  "Data awal untuk dashboard, absensi, tugas, bantuan, dan RBAC berhasil disiapkan.",
+		Read:  false,
+		Age:   15 * time.Minute,
+	},
+	{
+		Title: "Pengingat Jadwal Kerja WIB",
+		Body:  "Jam kerja standar berlangsung pukul 08.00 - 17.00 WIB. Jangan lupa absen masuk dan keluar.",
+		Read:  true,
+		Age:   24 * time.Hour,
+	},
+}
+
 // 🔔 seedNotifications seeds read and unread notifications for admin and demo users.
 func seedNotifications(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, userByEmail map[string]domain.User) (int, error) {
 	notifRepo := repository.NewNotificationRepo(pool)
@@ -26,31 +49,11 @@ func seedNotifications(ctx context.Context, pool *pgxpool.Pool, svc *service.App
 		targets = append(targets, u)
 	}
 
-	items := []struct {
-		title string
-		body  string
-		read  bool
-		age   time.Duration
-	}{
-		{
-			title: "Selamat datang di AbsensiKu (Go Fiber)",
-			body:  "Data awal untuk dashboard, absensi, tugas, bantuan, dan RBAC berhasil disiapkan.",
-			read:  false,
-			age:   15 * time.Minute,
-		},
-		{
-			title: "Pengingat Jadwal Kerja WIB",
-			body:  "Jam kerja standar berlangsung pukul 08.00 - 17.00 WIB. Jangan lupa absen masuk dan keluar.",
-			read:  true,
-			age:   24 * time.Hour,
-		},
-	}
-
 	created := 0
 	for _, u := range targets {
-		for _, item := range items {
+		for _, item := range defaultNotificationSpecs {
 			var exists bool
-			if err := pool.QueryRow(ctx, queryNotificationExists, u.ID, item.title).Scan(&exists); err != nil {
+			if err := pool.QueryRow(ctx, queryNotificationExists, u.ID, item.Title).Scan(&exists); err != nil {
 				return created, apperror.Internal(err)
 			}
 			if exists {
@@ -58,10 +61,10 @@ func seedNotifications(ctx context.Context, pool *pgxpool.Pool, svc *service.App
 			}
 			if _, err := notifRepo.Insert(ctx, domain.Notification{
 				UserID:    u.ID,
-				Title:     item.title,
-				Body:      item.body,
-				Read:      item.read,
-				CreatedAt: time.Now().UTC().Add(-item.age),
+				Title:     item.Title,
+				Body:      item.Body,
+				Read:      item.Read,
+				CreatedAt: time.Now().UTC().Add(-item.Age),
 			}); err != nil {
 				return created, err
 			}

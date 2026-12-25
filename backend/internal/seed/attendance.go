@@ -30,6 +30,42 @@ ON CONFLICT (user_id, tanggal_hadir) DO NOTHING`
 	queryIncAbsenLibur      = `UPDATE users SET absen_libur = absen_libur + 1 WHERE id = $1`
 )
 
+type attendanceDayTemplate struct {
+	daysAgo        int
+	status         int32
+	counterCol     string
+	waktuHadir     string
+	waktuKeluar    string
+	ketKeluar      any
+	locationStatus string
+	distanceM      *float64
+	catatanKeluar  string
+}
+
+var (
+	seedDistNear = 42.5
+	seedDistFar  = 820.0
+
+	// 👤 Daftar email peserta demo yang dibuatkan riwayat absensi.
+	defaultAttendanceStaffEmails = []string{
+		"andi.karyawan@absensiku.test",
+		"siti.karyawan@absensiku.test",
+		"budi.magang@absensiku.test",
+		"rina.magang@absensiku.test",
+		"dimas.magang@absensiku.test",
+	}
+
+	// 📅 Template riwayat absensi 6 hari terakhir per peserta.
+	defaultAttendanceTemplates = []attendanceDayTemplate{
+		{daysAgo: 6, status: 1, counterCol: "absen_hadir", waktuHadir: "07.52", waktuKeluar: "17.05", ketKeluar: 1, locationStatus: "kantor", distanceM: &seedDistNear, catatanKeluar: "Menyelesaikan setup environment"},
+		{daysAgo: 5, status: 1, counterCol: "absen_hadir", waktuHadir: "07.58", waktuKeluar: "17.02", ketKeluar: 1, locationStatus: "kantor", distanceM: &seedDistNear, catatanKeluar: "Standup harian dan review PR"},
+		{daysAgo: 4, status: 2, counterCol: "absen_telat", waktuHadir: "08.24", waktuKeluar: "17.15", ketKeluar: 1, locationStatus: "di_luar", distanceM: &seedDistFar, catatanKeluar: "Kunjungan klien pagi"},
+		{daysAgo: 3, status: 1, counterCol: "absen_hadir", waktuHadir: "07.55", waktuKeluar: "17.01", ketKeluar: 1, locationStatus: "kantor", distanceM: &seedDistNear, catatanKeluar: "Implementasi modul laporan"},
+		{daysAgo: 2, status: 4, counterCol: "absen_libur", waktuHadir: "08.00", waktuKeluar: "", ketKeluar: "", locationStatus: "tanpa_lokasi", distanceM: nil, catatanKeluar: "Cuti bersama / libur"},
+		{daysAgo: 1, status: 3, counterCol: "absen_tidak_hadir", waktuHadir: "17.01", waktuKeluar: "", ketKeluar: "", locationStatus: "", distanceM: nil, catatanKeluar: ""},
+	}
+)
+
 func attendanceCounterSQL(col string) string {
 	switch col {
 	case "absen_hadir":
@@ -45,38 +81,9 @@ func attendanceCounterSQL(col string) string {
 	}
 }
 
-// seedAttendance seeds the past 6 days of attendance history for /riwayat-kehadiran and dashboard charts.
+// 📅 seedAttendance seeds the past 6 days of attendance history for /riwayat-kehadiran and dashboard charts.
 func seedAttendance(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, userByEmail map[string]domain.User) (int, error) {
 	today := core.JakartaDate(core.NowJakarta())
-	staffEmails := []string{
-		"andi.karyawan@absensiku.test",
-		"siti.karyawan@absensiku.test",
-		"budi.magang@absensiku.test",
-		"rina.magang@absensiku.test",
-		"dimas.magang@absensiku.test",
-	}
-
-	type dayTemplate struct {
-		daysAgo        int
-		status         int32
-		counterCol     string
-		waktuHadir     string
-		waktuKeluar    string
-		ketKeluar      any
-		locationStatus string
-		distanceM      *float64
-		catatanKeluar  string
-	}
-	distNear := 42.5
-	distFar := 820.0
-	templates := []dayTemplate{
-		{daysAgo: 6, status: 1, counterCol: "absen_hadir", waktuHadir: "07.52", waktuKeluar: "17.05", ketKeluar: 1, locationStatus: "kantor", distanceM: &distNear, catatanKeluar: "Menyelesaikan setup environment"},
-		{daysAgo: 5, status: 1, counterCol: "absen_hadir", waktuHadir: "07.58", waktuKeluar: "17.02", ketKeluar: 1, locationStatus: "kantor", distanceM: &distNear, catatanKeluar: "Standup harian dan review PR"},
-		{daysAgo: 4, status: 2, counterCol: "absen_telat", waktuHadir: "08.24", waktuKeluar: "17.15", ketKeluar: 1, locationStatus: "di_luar", distanceM: &distFar, catatanKeluar: "Kunjungan klien pagi"},
-		{daysAgo: 3, status: 1, counterCol: "absen_hadir", waktuHadir: "07.55", waktuKeluar: "17.01", ketKeluar: 1, locationStatus: "kantor", distanceM: &distNear, catatanKeluar: "Implementasi modul laporan"},
-		{daysAgo: 2, status: 4, counterCol: "absen_libur", waktuHadir: "08.00", waktuKeluar: "", ketKeluar: "", locationStatus: "tanpa_lokasi", distanceM: nil, catatanKeluar: "Cuti bersama / libur"},
-		{daysAgo: 1, status: 3, counterCol: "absen_tidak_hadir", waktuHadir: "17.01", waktuKeluar: "", ketKeluar: "", locationStatus: "", distanceM: nil, catatanKeluar: ""},
-	}
 
 	officeLat := svc.Config.OfficeLatitude
 	officeLng := svc.Config.OfficeLongitude
@@ -86,12 +93,12 @@ func seedAttendance(ctx context.Context, pool *pgxpool.Pool, svc *service.AppSer
 	}
 
 	created := 0
-	for uIdx, email := range staffEmails {
+	for uIdx, email := range defaultAttendanceStaffEmails {
 		u, ok := userByEmail[email]
 		if !ok {
 			continue
 		}
-		for tIdx, tpl := range templates {
+		for tIdx, tpl := range defaultAttendanceTemplates {
 			status := tpl.status
 			counterCol := tpl.counterCol
 			if (uIdx+tIdx)%5 == 0 && tpl.daysAgo == 1 {
