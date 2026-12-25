@@ -221,3 +221,36 @@ func TestCheckServicesHealth(t *testing.T) {
 		}
 	})
 }
+
+func TestTaskWorkflowTransitions(t *testing.T) {
+	t.Run("Positive/SequentialStepProgression", func(t *testing.T) {
+		cases := []struct {
+			cur      string
+			wantNext string
+			wantStep int
+		}{
+			{"Pending", "Submitted", 2},
+			{"Submitted", "Diterima", 3},
+			{"Diterima", "Selesai", 4},
+		}
+		for _, tc := range cases {
+			next, step, err := service.NextTaskStatus(tc.cur)
+			if err != nil || next != tc.wantNext || step != tc.wantStep {
+				t.Fatalf("NextTaskStatus(%q): got (%q, %d, %v), want (%q, %d, nil)", tc.cur, next, step, err, tc.wantNext, tc.wantStep)
+			}
+			canon, err := service.ValidateTaskStatus(next)
+			if err != nil || canon != tc.wantNext {
+				t.Fatalf("ValidateTaskStatus(%q) failed: %q err=%v", next, canon, err)
+			}
+		}
+	})
+
+	t.Run("Negative/CompletedTaskAndUnknownStatusRejected", func(t *testing.T) {
+		if _, _, err := service.NextTaskStatus("Selesai"); err == nil {
+			t.Fatal("expected error when advancing completed task")
+		}
+		if _, err := service.ValidateTaskStatus("UnknownStatus"); err == nil {
+			t.Fatal("expected unknown status to fail validation")
+		}
+	})
+}

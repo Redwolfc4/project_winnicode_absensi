@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ActivityEntityType } from "../../../models";
 
 /** Atribut aksesibilitas yang dipasang pemanggil ke kontrol di dalam FormField. */
 export interface FieldA11yProps {
@@ -31,5 +32,6 @@ export interface DetailModalProps {
   open: boolean;
   title: string;
   entries: DetailEntry[];
+  timeline?: { entityType: ActivityEntityType; entityId: string } | null;
   onClose: () => void;
 }

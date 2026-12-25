@@ -81,7 +81,9 @@ func (h TasksHandler) AddTask(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	err = h.State.Services.AddTask(c.UserContext(), domain.Task{
+	ctx := c.UserContext()
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	err = h.State.Services.AddTask(ctx, domain.Task{
 		Email:           strings.ToLower(strings.TrimSpace(body.SendToUser)),
 		TaskName:        strings.TrimSpace(body.TaskName),
 		DescriptionTask: strings.TrimSpace(body.DescriptionTask),
@@ -90,13 +92,13 @@ func (h TasksHandler) AddTask(c *fiber.Ctx) error {
 		Status:          "Pending",
 		Jobs:            service.CanonicalJob(body.Jobs),
 		Departement:     body.Departement,
-	})
+	}, actor)
 	if err != nil {
 		return err
 	}
 	return c.Status(http.StatusCreated).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    i18n.T(c.UserContext(), "task.created"),
+		Msg:    i18n.T(ctx, "task.created"),
 	})
 }
 
@@ -116,25 +118,52 @@ func (h TasksHandler) EditTask(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	ctx := c.UserContext()
+	prevTask, _ := h.State.Services.Tasks.FindByID(ctx, oid)
 	fields := map[string]any{}
+	var newStatus string
+	var changedFields []string
 	if body.Status != nil {
-		fields["status"] = service.CanonicalTaskStatus(*body.Status)
+		canonStatus, err := service.ValidateTaskStatus(*body.Status)
+		if err != nil {
+			return err
+		}
+		fields["status"] = canonStatus
+		newStatus = canonStatus
+		changedFields = append(changedFields, "status")
 	}
 	if body.TaskName != nil {
 		fields["task_name"] = *body.TaskName
+		changedFields = append(changedFields, "judul")
 	}
 	if body.DescriptionTask != nil {
 		fields["description_task"] = *body.DescriptionTask
+		changedFields = append(changedFields, "deskripsi")
 	}
 	if body.Deadline != nil {
 		fields["deadline"] = *body.Deadline
+		changedFields = append(changedFields, "deadline")
 	}
-	if err := h.State.Services.EditTask(c.UserContext(), oid, fields); err != nil {
+	if err := h.State.Services.EditTask(ctx, oid, fields); err != nil {
 		return err
+	}
+	if len(changedFields) > 0 {
+		prevStatus := ""
+		if prevTask != nil {
+			prevStatus = prevTask.Status
+		}
+		action := "updated"
+		toStatus := prevStatus
+		if newStatus != "" && newStatus != prevStatus {
+			action = "status_changed"
+			toStatus = newStatus
+		}
+		actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+		h.State.Services.RecordActivity(ctx, domain.ActivityEntityTasks, oid, action, prevStatus, toStatus, actor, strings.Join(changedFields, ", "))
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    i18n.T(c.UserContext(), "task.updated"),
+		Msg:    i18n.T(ctx, "task.updated"),
 	})
 }
 
@@ -235,6 +264,9 @@ func (h TasksHandler) UserSubmitTask(c *fiber.Ctx) error {
 	if task == nil {
 		return apperror.BadRequestKey("task.not_found")
 	}
+	if service.CanonicalTaskStatus(task.Status) == "Selesai" {
+		return apperror.BadRequestKey("task.already_completed")
+	}
 	callerEmail := ""
 	if u, err := h.State.Services.Users.FindByID(ctx, callerID); err == nil && u != nil {
 		callerEmail = u.Email
@@ -248,11 +280,49 @@ func (h TasksHandler) UserSubmitTask(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.State.Services.Tasks.SubmitProgress(ctx, oid, progressLink, strings.TrimSpace(body.ProgressNote)); err != nil {
+	progressNote := strings.TrimSpace(body.ProgressNote)
+	if err := h.State.Services.Tasks.SubmitProgress(ctx, oid, progressLink, progressNote); err != nil {
 		return err
 	}
+	actor := h.State.Services.ResolveActor(ctx, callerID, claims.Jobs)
+	note := progressNote
+	if note == "" {
+		note = progressLink
+	}
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityTasks, oid, "progress_submitted", task.Status, "Submitted", actor, note)
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "task.progress_submitted"),
+	})
+}
+
+func (h TasksHandler) AdvanceTask(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	if err := middleware.RequireAdmin(claims); err != nil {
+		return err
+	}
+	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "tasks.manage"); err != nil {
+		return err
+	}
+	var body dto.AdvanceTaskRequest
+	if err := c.BodyParser(&body); err != nil {
+		return apperror.BadRequestKey("common.invalid_payload")
+	}
+	oid, err := core.ParseObjectID(body.ID, "label.task_id")
+	if err != nil {
+		return err
+	}
+	ctx := c.UserContext()
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	nextStatus, nextStep, err := h.State.Services.AdvanceTaskWorkflow(ctx, oid, actor)
+	if err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(dto.TaskWorkflowResponse{
+		Result:     "success",
+		Msg:        i18n.T(ctx, "task.advanced", nextStatus),
+		Status:     nextStatus,
+		Step:       nextStep,
+		TotalSteps: len(service.TaskWorkflowSteps),
 	})
 }

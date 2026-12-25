@@ -6,14 +6,11 @@ import (
 	"absensiku/internal/domain"
 )
 
-type PublishNotificationRequest struct {
-	UserID string `json:"user_id"`
-	Title  string `json:"title"`
-	Body   string `json:"body"`
-}
-
-type BroadcastNotificationRequest struct {
+type SendNotificationRequest struct {
+	UserID     string   `json:"user_id"`
 	UserIDs    []string `json:"user_ids"`
+	Email      string   `json:"email"`
+	Emails     []string `json:"emails"`
 	Jobs       string   `json:"jobs"`
 	Department string   `json:"department"`
 	Title      string   `json:"title"`
@@ -44,7 +41,7 @@ type NotificationListResponse struct {
 	Unread uint64             `json:"unread"`
 }
 
-type BroadcastNotificationResponse struct {
+type SendNotificationResponse struct {
 	Result string `json:"result"`
 	Msg    string `json:"msg"`
 	Queued int    `json:"queued"`

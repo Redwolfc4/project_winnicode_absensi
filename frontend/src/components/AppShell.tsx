@@ -1,18 +1,16 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import LogoutButton from "./LogoutButton";
 import NotificationBell from "./notifications/NotificationBell";
 import ThemeSelect from "./ThemeSelect";
-import ConfirmModal from "./ui/ConfirmModal";
 import NavIcon from "./ui/NavIcon";
 import LanguageSelect from "./ui/LanguageSelect";
 import { DEFAULT_AVATAR_URL, NAV_ITEMS, SETTINGS_LINKS, SETTINGS_NAV_ITEM, SIDEBAR_BRAND } from "../data";
 import { getDictionary, LANGUAGES, type Language } from "../languages";
-import { apiFetch } from "../lib/api";
 import { useLanguage } from "../lib/useLanguage";
 import { useMyPermissions } from "../hooks/usePermission";
 import { useAppStore } from "../store/useAppStore";
@@ -20,9 +18,6 @@ import type { AppShellProps } from "../types/components/AppShell";
 
 export default function AppShell({ children, user, title, actions }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const { setLanguage } = useAppStore();
   const language = useLanguage();
   const dict = getDictionary(language);
@@ -30,16 +25,6 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
-
-  const handleLogout = async () => {
-    try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // ignore network errors on logout
-    }
-    queryClient.clear();
-    router.push("/sign-in");
-  };
 
   const { data: myPermissions, isLoading: permissionsLoading } = useMyPermissions();
   const navItems = NAV_ITEMS.filter((item) => {
@@ -124,32 +109,29 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
             </Link>
           )}
           {user && (
-            <div className="flex items-center gap-3">
+            <Link
+              href="/my-profiles"
+              title={dict.nav.profile}
+              className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-pink-50 dark:hover:bg-slate-800"
+            >
               <img
                 src={user.photoUrl || DEFAULT_AVATAR_URL}
                 alt={user.name}
-                className="h-9 w-9 rounded-full object-cover border border-pink-200"
+                className="h-9 w-9 shrink-0 rounded-full border border-pink-200 object-cover transition group-hover:border-[#ff66c4]"
               />
               <div className="min-w-0">
-                <p className="text-sm font-semibold truncate">{user.name}</p>
-                <p className="text-xs text-slate-500 truncate">
+                <p className="truncate text-sm font-semibold transition group-hover:text-[#fa1fa6]">
+                  {user.name}
+                </p>
+                <p className="truncate text-xs text-slate-500">
                   {user.jobTitle} {user.department ? `· ${user.department}` : ""}
                 </p>
               </div>
-            </div>
+            </Link>
           )}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <ThemeSelect />
-              {languageSelect}
-            </div>
-            <button
-              onClick={() => setShowLogoutConfirm(true)}
-              type="button"
-              className="flex-1 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300 px-3 py-2 text-xs font-semibold hover:bg-rose-100 transition"
-            >
-              {dict.shell.logout}
-            </button>
+          <div className="flex items-center gap-2">
+            <ThemeSelect />
+            {languageSelect}
           </div>
         </div>
       </aside>
@@ -175,33 +157,15 @@ export default function AppShell({ children, user, title, actions }: AppShellPro
             )}
             <ThemeSelect />
             {languageSelect}
-            <button
-              onClick={() => setShowLogoutConfirm(true)}
-              type="button"
-              className="rounded-lg bg-rose-50 text-rose-600 px-2.5 py-1.5 text-xs font-semibold"
-            >
-              {dict.shell.logout}
-            </button>
+            <LogoutButton
+              userName={user?.name ?? user?.email}
+              className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:bg-rose-950/40 dark:text-rose-300"
+            />
           </div>
           </div>
         </header>
         {children}
       </main>
-      <ConfirmModal
-        open={showLogoutConfirm}
-        title={dict.shell.confirmLogoutTitle}
-        message={dict.shell.confirmLogoutBody.replace(
-          "{name}",
-          user?.name ?? user?.email ?? "",
-        )}
-        confirmLabel={dict.shell.logout}
-        confirmVariant="primary"
-        onClose={() => setShowLogoutConfirm(false)}
-        onConfirm={() => {
-          setShowLogoutConfirm(false);
-          void handleLogout();
-        }}
-      />
     </div>
   );
 }

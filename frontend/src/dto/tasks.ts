@@ -9,6 +9,8 @@ export const TaskItemDtoSchema = z.object({
   link_input: z.string(),
   deadline: z.string(),
   status: z.string(),
+  step: z.number().optional(),
+  total_steps: z.number().optional(),
   jobs: z.string(),
   departement: z.string(),
   progress_link: z.string(),
@@ -27,6 +29,8 @@ export const fromTaskItemDto = (dto: TaskItemDto): Task => ({
   inputLink: dto.link_input,
   deadline: dto.deadline,
   status: dto.status,
+  step: dto.step,
+  totalSteps: dto.total_steps,
   jobTitle: dto.jobs,
   department: dto.departement,
   progressLink: dto.progress_link,
@@ -87,6 +91,15 @@ export interface SubmitTaskForm {
   progressLink: string;
   progressNote: string;
 }
+
+export const TaskWorkflowResponseDtoSchema = z.object({
+  result: z.string(),
+  msg: z.string().optional(),
+  status: z.string(),
+  step: z.number(),
+  total_steps: z.number(),
+});
+export type TaskWorkflowResponseDto = z.infer<typeof TaskWorkflowResponseDtoSchema>;
 
 export const toSubmitTaskRequest = (form: SubmitTaskForm): SubmitTaskRequestDto => ({
   id: form.id,

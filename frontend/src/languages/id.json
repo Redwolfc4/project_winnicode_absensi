@@ -585,5 +585,23 @@
       "apply": "Selesai"
     },
     "sessionExpired": "Sesi Anda telah berakhir, silakan login kembali"
+  },
+  "timeline": {
+    "title": "Timeline Riwayat & Status",
+    "loading": "Memuat riwayat timeline…",
+    "empty": "Belum ada catatan perubahan untuk data ini.",
+    "by": "Oleh",
+    "actions": {
+      "created": "Data dibuat",
+      "status_changed": "Status diperbarui",
+      "advanced": "Tahap workflow dinaikkan",
+      "progress_submitted": "Progres tugas dikirim",
+      "checked_in": "Absen masuk dicatat",
+      "checked_out": "Absen keluar dicatat",
+      "auto_absent": "Ditandai otomatis oleh sistem",
+      "updated": "Data diperbarui",
+      "face_enrolled": "Wajah didaftarkan",
+      "rbac_updated": "Hak akses diperbarui"
+    }
   }
 }

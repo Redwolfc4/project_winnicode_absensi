@@ -1,9 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
+  ActivityListResponseDtoSchema,
+  fromActivityListResponse,
+} from "../dto/activity";
+import {
   AttendanceListResponseDtoSchema,
   fromAttendanceListResponse,
 } from "../dto/attendance";
+import type { ActivityEntityType } from "../models";
 import { MeResponseDtoSchema, fromMeResponse } from "../dto/auth/session";
 import { DashboardResponseDtoSchema, fromDashboardResponse } from "../dto/dashboard";
 import { SupportListResponseDtoSchema, fromSupportListResponse } from "../dto/support";
@@ -149,4 +154,24 @@ export const useProfileQuery = () =>
     queryKey: ["profile"],
     queryFn: async () =>
       fromMeResponse(await apiFetch("/api/profiles", {}, MeResponseDtoSchema)),
+  });
+
+export const fetchActivityTimeline = async (entityType: ActivityEntityType, entityId: string) =>
+  fromActivityListResponse(
+    await apiFetch(
+      `/api/activity/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`,
+      {},
+      ActivityListResponseDtoSchema,
+    ),
+  );
+
+export const useActivityTimelineQuery = (
+  entityType: ActivityEntityType,
+  entityId: string,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: ["activity-timeline", entityType, entityId],
+    queryFn: () => fetchActivityTimeline(entityType, entityId),
+    enabled: enabled && Boolean(entityType && entityId),
   });

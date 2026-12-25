@@ -22,6 +22,10 @@ type DeleteTaskRequest struct {
 	ID string `json:"id"`
 }
 
+type AdvanceTaskRequest struct {
+	ID string `json:"id"`
+}
+
 type UserSubmitTaskRequest struct {
 	ID           string `json:"id"`
 	ProgressLink string `json:"progress_link"`
@@ -36,10 +40,20 @@ type TaskItemResponse struct {
 	LinkInput       string `json:"link_input"`
 	Deadline        string `json:"deadline"`
 	Status          string `json:"status"`
+	Step            int    `json:"step"`
+	TotalSteps      int    `json:"total_steps"`
 	Jobs            string `json:"jobs"`
 	Departement     string `json:"departement"`
 	ProgressLink    string `json:"progress_link"`
 	ProgressNote    string `json:"progress_note"`
+}
+
+type TaskWorkflowResponse struct {
+	Result     string `json:"result"`
+	Msg        string `json:"msg"`
+	Status     string `json:"status"`
+	Step       int    `json:"step"`
+	TotalSteps int    `json:"total_steps"`
 }
 
 type TaskListResponse struct {

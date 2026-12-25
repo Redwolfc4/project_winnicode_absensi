@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ActionMenuItem, ActionMenuProps } from "../../types/components/ui/table";
 
@@ -31,65 +31,143 @@ const itemClass = (variant: ActionMenuItem["variant"]) =>
   }`;
 
 /**
- * Menu aksi (titik tiga) generik. Popover dirender di body dengan posisi `fixed` yang dihitung dari
- * tombol dan dijaga tetap di dalam viewport (membuka ke atas bila ruang bawah tidak cukup).
+ * Menu popover mengambang yang dipakai bersama oleh tombol titik-tiga (`ActionMenu`)
+ * dan menu klik-kanan baris tabel (`DataTable`).
  */
-export default function ActionMenu({ items, label }: ActionMenuProps) {
-  const [open, setOpen] = useState(false);
+export function FloatingMenu({
+  open,
+  items,
+  anchorPoint,
+  triggerRef,
+  onClose,
+}: {
+  open: boolean;
+  items: ActionMenuItem[];
+  anchorPoint?: { x: number; y: number } | null;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
   const [shown, setShown] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const anchorX = anchorPoint?.x;
+  const anchorY = anchorPoint?.y;
 
-  const close = useCallback(() => {
-    setShown(false);
-    setOpen(false);
-  }, []);
-
-  // Hitung posisi setelah menu terukur, sebelum dicat agar tidak berkedip.
   useLayoutEffect(() => {
-    if (!open || !triggerRef.current || !menuRef.current) return;
-    const trigger = triggerRef.current.getBoundingClientRect();
+    if (!open || !menuRef.current) return;
     const menu = menuRef.current.getBoundingClientRect();
-    const fitsBelow = trigger.bottom + TRIGGER_GAP + menu.height + VIEWPORT_MARGIN <= window.innerHeight;
-    const top = fitsBelow ? trigger.bottom + TRIGGER_GAP : Math.max(VIEWPORT_MARGIN, trigger.top - TRIGGER_GAP - menu.height);
-    const left = Math.min(
-      Math.max(VIEWPORT_MARGIN, trigger.right - menu.width),
-      window.innerWidth - menu.width - VIEWPORT_MARGIN,
-    );
+
+    let top = VIEWPORT_MARGIN;
+    let left = VIEWPORT_MARGIN;
+
+    if (anchorX !== undefined && anchorY !== undefined) {
+      const fitsBelow = anchorY + menu.height + VIEWPORT_MARGIN <= window.innerHeight;
+      top = fitsBelow ? anchorY : Math.max(VIEWPORT_MARGIN, anchorY - menu.height);
+      left = Math.min(
+        Math.max(VIEWPORT_MARGIN, anchorX),
+        window.innerWidth - menu.width - VIEWPORT_MARGIN,
+      );
+    } else if (triggerRef?.current) {
+      const trigger = triggerRef.current.getBoundingClientRect();
+      const fitsBelow = trigger.bottom + TRIGGER_GAP + menu.height + VIEWPORT_MARGIN <= window.innerHeight;
+      top = fitsBelow
+        ? trigger.bottom + TRIGGER_GAP
+        : Math.max(VIEWPORT_MARGIN, trigger.top - TRIGGER_GAP - menu.height);
+      left = Math.min(
+        Math.max(VIEWPORT_MARGIN, trigger.right - menu.width),
+        window.innerWidth - menu.width - VIEWPORT_MARGIN,
+      );
+    }
+
     setPosition({ top, left });
     const frame = requestAnimationFrame(() => setShown(true));
-    return () => cancelAnimationFrame(frame);
-  }, [open]);
+    return () => {
+      cancelAnimationFrame(frame);
+      setShown(false);
+      setPosition(null);
+    };
+  }, [open, anchorX, anchorY, triggerRef]);
 
   useEffect(() => {
     if (!open) return;
+    const triggerEl = triggerRef?.current;
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-      close();
+      if (menuRef.current?.contains(target) || triggerEl?.contains(target)) return;
+      onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        close();
-        triggerRef.current?.focus();
+        onClose();
+        triggerEl?.focus();
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", onClose);
+    window.addEventListener("scroll", onClose, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", onClose);
+      window.removeEventListener("scroll", onClose, true);
     };
-  }, [open, close]);
+  }, [open, onClose, triggerRef]);
 
   useEffect(() => {
     if (shown) menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
   }, [shown]);
+
+  if (!open || items.length === 0) return null;
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      style={{ top: position?.top ?? 0, left: position?.left ?? 0, visibility: position ? "visible" : "hidden" }}
+      className={`fixed z-50 min-w-44 origin-top-left overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl transition duration-150 ease-out dark:border-slate-700 dark:bg-slate-900 ${
+        shown ? "scale-100 opacity-100" : "scale-95 opacity-0"
+      }`}
+    >
+      {items.map((item) => {
+        const content = (
+          <>
+            {item.icon}
+            {item.label}
+          </>
+        );
+        return item.href ? (
+          <Link key={item.label} role="menuitem" href={item.href} onClick={onClose} className={itemClass(item.variant)}>
+            {content}
+          </Link>
+        ) : (
+          <button
+            key={item.label}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onClose();
+              item.onClick?.();
+            }}
+            className={itemClass(item.variant)}
+          >
+            {content}
+          </button>
+        );
+      })}
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Menu aksi (titik tiga) generik. Popover dirender di body dengan posisi `fixed` yang dihitung dari
+ * tombol dan dijaga tetap di dalam viewport.
+ */
+export default function ActionMenu({ items, label }: ActionMenuProps) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
 
   return (
     <>
@@ -104,45 +182,7 @@ export default function ActionMenu({ items, label }: ActionMenuProps) {
       >
         <EllipsisIcon open={open} />
       </button>
-      {open &&
-        createPortal(
-          <div
-            ref={menuRef}
-            role="menu"
-            style={{ top: position?.top ?? 0, left: position?.left ?? 0, visibility: position ? "visible" : "hidden" }}
-            className={`fixed z-50 min-w-40 origin-top-right overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl transition duration-150 ease-out dark:border-slate-700 dark:bg-slate-900 ${
-              shown ? "scale-100 opacity-100" : "scale-95 opacity-0"
-            }`}
-          >
-            {items.map((item) => {
-              const content = (
-                <>
-                  {item.icon}
-                  {item.label}
-                </>
-              );
-              return item.href ? (
-                <Link key={item.label} role="menuitem" href={item.href} onClick={close} className={itemClass(item.variant)}>
-                  {content}
-                </Link>
-              ) : (
-                <button
-                  key={item.label}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    close();
-                    item.onClick?.();
-                  }}
-                  className={itemClass(item.variant)}
-                >
-                  {content}
-                </button>
-              );
-            })}
-          </div>,
-          document.body,
-        )}
+      <FloatingMenu open={open} items={items} triggerRef={triggerRef} onClose={close} />
     </>
   );
 }

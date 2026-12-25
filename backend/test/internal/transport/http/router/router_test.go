@@ -144,7 +144,9 @@ func TestPublicAndProtectedRoutes(t *testing.T) {
 			{http.MethodGet, "/api/auth/me"},
 			{http.MethodGet, "/api/riwayat-kehadiran"},
 			{http.MethodGet, "/api/tasks"},
+			{http.MethodPost, "/api/tasks/advance"},
 			{http.MethodGet, "/api/notifications"},
+			{http.MethodPost, "/api/notifications"},
 			{http.MethodGet, "/api/rbac/me/permissions"},
 		} {
 			r, err := app.Test(httptest.NewRequest(tc.method, tc.path, nil))

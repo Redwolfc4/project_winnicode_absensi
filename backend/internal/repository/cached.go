@@ -180,6 +180,10 @@ func (r *CachedSupportRepo) UpdateStatus(ctx context.Context, id, status string)
 	return nil
 }
 
+func (r *CachedSupportRepo) FindByID(ctx context.Context, id string) (*domain.Faq, error) {
+	return r.inner.FindByID(ctx, id)
+}
+
 func (r *CachedSupportRepo) FindByIDs(ctx context.Context, ids []string) ([]domain.Faq, error) {
 	return r.inner.FindByIDs(ctx, ids)
 }

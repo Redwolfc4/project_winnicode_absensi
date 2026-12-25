@@ -32,6 +32,10 @@ export interface DataTableProps<T> {
   heightMode?: "fill" | "normal";
   /** Kelas tambahan untuk wadah tabel (kustomisasi lewat props). */
   containerClassName?: string;
+  /** Dipanggil saat baris diklik dua kali (mis. buka modal detail). */
+  onRowDoubleClick?: (row: T) => void;
+  /** Item menu konteks saat baris diklik kanan (`onContextMenu`). */
+  rowContextMenu?: (row: T) => ActionMenuItem[];
   emptyText: string;
   loadingText: string;
 }

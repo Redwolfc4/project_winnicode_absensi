@@ -585,5 +585,23 @@
       "apply": "完成"
     },
     "sessionExpired": "您的会话已过期，请重新登录"
+  },
+  "timeline": {
+    "title": "状态与操作时间线",
+    "loading": "正在加载变更记录…",
+    "empty": "暂无变更历史记录。",
+    "by": "操作人",
+    "actions": {
+      "created": "记录已创建",
+      "status_changed": "状态已更新",
+      "advanced": "工作流阶段已推进",
+      "progress_submitted": "已提交任务进度",
+      "checked_in": "已记录上班打卡",
+      "checked_out": "已记录下班打卡",
+      "auto_absent": "系统自动标记",
+      "updated": "信息已更新",
+      "face_enrolled": "已录入人脸",
+      "rbac_updated": "权限已更新"
+    }
   }
 }

@@ -67,7 +67,10 @@ export default function RiwayatKehadiranPage() {
         method: "POST",
         body: JSON.stringify(payload),
       }, ApiMessageDtoSchema),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["attendance"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["attendance"] });
+      void queryClient.invalidateQueries({ queryKey: ["activity-timeline", "absen_magang"] });
+    },
   });
 
   const deleteMutation = useMutation({
@@ -119,6 +122,13 @@ export default function RiwayatKehadiranPage() {
   };
 
   const isStaff = user?.role !== 3;
+  const rowActions = (r: AttendanceRecord) => [
+    { label: dict.forms.detail, onClick: () => setDetail(r) },
+    ...(isStaff
+      ? [{ label: dict.common.delete, variant: "danger" as const, onClick: () => setDeleting(r) }]
+      : []),
+  ];
+
   const columns: DataTableColumn<AttendanceRecord>[] = [
     { key: "name", label: t.table.name, sortable: true, render: (r) => <span className="font-medium">{r.name}</span> },
     { key: "date", label: t.table.date, sortable: true, render: (r) => r.date },
@@ -152,13 +162,7 @@ export default function RiwayatKehadiranPage() {
             key: "action",
             label: t.table.action,
             render: (r: AttendanceRecord) => (
-              <ActionMenu
-                label={dict.table.openActions}
-                items={[
-                  { label: dict.forms.detail, onClick: () => setDetail(r) },
-                  { label: dict.common.delete, variant: "danger" as const, onClick: () => setDeleting(r) },
-                ]}
-              />
+              <ActionMenu label={dict.table.openActions} items={rowActions(r)} />
             ),
           },
         ]
@@ -227,6 +231,8 @@ export default function RiwayatKehadiranPage() {
         sortBy={table.sortBy}
         sortDirection={table.sortDirection}
         onSort={table.toggleSort}
+        onRowDoubleClick={(r) => setDetail(r)}
+        rowContextMenu={rowActions}
         emptyText={t.empty}
         loadingText={dict.table.loading}
       />
@@ -284,6 +290,7 @@ export default function RiwayatKehadiranPage() {
               ]
             : []
         }
+        timeline={detail ? { entityType: "absen_magang", entityId: detail.id } : null}
         onClose={() => setDetail(null)}
       />
       <ConfirmModal

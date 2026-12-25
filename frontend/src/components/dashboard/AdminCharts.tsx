@@ -7,6 +7,7 @@ import { useDashboardStats, type DashboardStatsParams } from "../../lib/useDashb
 import { useLanguage } from "../../lib/useLanguage";
 import DonutChart from "../charts/DonutChart";
 import StackedBarChart, { type ChartSeries } from "../charts/StackedBarChart";
+import StatCard, { type StatKind } from "./StatCard";
 
 const COLORS = { hadir: "#10b981", telat: "#f59e0b", tidak_hadir: "#f43f5e", libur: "#0ea5e9" } as const;
 
@@ -47,16 +48,15 @@ export default function AdminCharts({ params, onChange }: { params: DashboardSta
       </div>
 
       <div data-gsap="stagger-group" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {[
-          { label: t.staffTotal, value: stats?.staff_total ?? 0, color: "text-slate-900 dark:text-slate-100" },
-          { label: `${t.hadir} · ${latestLabel}`, value: stats?.latest?.hadir ?? 0, color: "text-emerald-600" },
-          { label: `${t.telat} · ${latestLabel}`, value: stats?.latest?.telat ?? 0, color: "text-amber-600" },
-          { label: `${t.tidak_hadir} · ${latestLabel}`, value: stats?.latest?.tidak_hadir ?? 0, color: "text-rose-600" },
-        ].map((k) => (
-          <div key={k.label} data-gsap-item="" className={card}>
-            <p className="text-xs font-medium text-slate-500">{k.label}</p>
-            <p className={`mt-1 text-3xl font-bold ${k.color}`}>{k.value}</p>
-          </div>
+        {(
+          [
+            { kind: "participants" as StatKind, label: t.staffTotal, value: stats?.staff_total ?? 0 },
+            { kind: "present" as StatKind, label: `${t.hadir} · ${latestLabel}`, value: stats?.latest?.hadir ?? 0 },
+            { kind: "late" as StatKind, label: `${t.telat} · ${latestLabel}`, value: stats?.latest?.telat ?? 0 },
+            { kind: "absent" as StatKind, label: `${t.tidak_hadir} · ${latestLabel}`, value: stats?.latest?.tidak_hadir ?? 0 },
+          ] as const
+        ).map((k) => (
+          <StatCard key={k.label} kind={k.kind} label={k.label} value={k.value} gsapItem />
         ))}
       </div>
 

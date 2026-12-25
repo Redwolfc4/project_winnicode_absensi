@@ -175,6 +175,7 @@ func (h HealthHandler) Landing(c *fiber.Ctx) error {
         <span class="badge %s">API STATUS: %s</span>
       </div>
       <p class="sub">Backend layanan absensi, tugas, RBAC, notifikasi, dan dokumentasi terproteksi (CSRF Guard + JWT + Superuser Auth).</p>
+      <p class="sub" style="margin-top:8px;font-size:0.85rem;">AbsensiKu dikembangkan bersama PT. Winnicode Garuda Teknologi dan S-TechX sebagai kolaborator.</p>
       <div class="pills">
         <span class="pill">Env: <strong>%s</strong></span>
         <span class="pill">Waktu WIB: <strong>%s</strong></span>

@@ -15,6 +15,8 @@ import (
 )
 
 type AbsenEvidence struct {
+	ActorID    string
+	ActorRole  string
 	Note       string
 	Descriptor []float64
 	PhotoBytes []byte
@@ -138,6 +140,11 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 	waktuStr := core.FormatTimeDot(now)
 	tanggalStr := core.FormatDateLabel(now)
 	normStatus := normalizeStatusValue(statusHadir)
+	actorLookupID := evidence.ActorID
+	if actorLookupID == "" {
+		actorLookupID = userID
+	}
+	actor := s.ResolveActor(ctx, actorLookupID, evidence.ActorRole)
 
 	if !isKeluar {
 		incField := "absen.telat"
@@ -149,7 +156,9 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 			incField = "absen.hadir"
 		}
 		todayDate := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
+		attID := core.NewObjectIDHex()
 		if err := s.Attendance.InsertWithCounter(ctx, domain.Absen{
+			ID:             attID,
 			UserID:         userID,
 			StatusHadir:    normStatus,
 			WaktuHadir:     waktuStr,
@@ -167,6 +176,7 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 		}, incField); err != nil {
 			return dto.RedirectMessageResponse{}, err
 		}
+		s.RecordActivity(ctx, domain.ActivityEntityAttendance, attID, "checked_in", "", AttendanceStatusText(normStatus), actor, locationStatus)
 	} else {
 		if latest == nil {
 			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.history_not_found")
@@ -207,6 +217,16 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 		if err := s.Attendance.UpdateCheckout(ctx, latest.ID, userID, waktuStr, normStatus, extra); err != nil {
 			return dto.RedirectMessageResponse{}, err
 		}
+		s.RecordActivity(
+			ctx,
+			domain.ActivityEntityAttendance,
+			latest.ID,
+			"checked_out",
+			AttendanceStatusText(latest.StatusHadir),
+			AttendanceStatusText(normStatus),
+			actor,
+			note,
+		)
 	}
 
 	return dto.RedirectMessageResponse{
@@ -444,7 +464,9 @@ func (s *AppServices) RunCronAbsent(ctx context.Context) (int, error) {
 		}
 		if shouldMark {
 			todayDate := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
+			attID := core.NewObjectIDHex()
 			doc := domain.Absen{
+				ID:           attID,
 				UserID:       u.ID,
 				StatusHadir:  int32(0),
 				WaktuHadir:   core.FormatTimeDot(now),
@@ -453,6 +475,10 @@ func (s *AppServices) RunCronAbsent(ctx context.Context) (int, error) {
 				TanggalISO:   &todayDate,
 			}
 			if err := s.Attendance.InsertWithCounter(ctx, doc, "absen.tidak_hadir"); err == nil {
+				s.RecordActivity(ctx, domain.ActivityEntityAttendance, attID, "auto_absent", "", "Tidak Hadir", ActivityActor{
+					Name: "Sistem (Cron)",
+					Role: "Sistem",
+				}, "")
 				marked++
 			}
 		}

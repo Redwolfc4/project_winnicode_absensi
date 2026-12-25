@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { getDictionary } from "../../languages";
 import { useLanguage } from "../../lib/useLanguage";
-import type { DataTableProps, SortDirection } from "../../types/components/ui/table";
+import type { ActionMenuItem, DataTableProps, SortDirection } from "../../types/components/ui/table";
+import { FloatingMenu } from "./ActionMenu";
 
 function SortIcon({ active, direction }: { active: boolean; direction?: SortDirection | null }) {
   return (
@@ -14,10 +16,8 @@ function SortIcon({ active, direction }: { active: boolean; direction?: SortDire
 }
 
 /**
- * Tabel generik. Sorting hanya melaporkan kolom yang diklik lewat `onSort`; pengurutan sebenarnya
- * dilakukan server (pemanggil menyimpan sortBy/sortDirection dan mengambil ulang data).
- * Tinggi wadah diatur lewat props: `heightMode` ("fill" default / "normal"), `limit` untuk
- * menampilkan hanya N baris teratas, dan `containerClassName` untuk kustomisasi tambahan.
+ * Tabel generik. Mendukung sort server-side, seleksi baris, klik-ganda baris untuk detail
+ * (`onRowDoubleClick`), dan klik-kanan menu konteks (`rowContextMenu`).
  */
 export default function DataTable<T>({
   columns,
@@ -36,10 +36,19 @@ export default function DataTable<T>({
   onToggleAll,
   selectAllLabel,
   selectRowLabel,
+  onRowDoubleClick,
+  rowContextMenu,
   emptyText,
   loadingText,
 }: DataTableProps<T>) {
   const dict = getDictionary(useLanguage());
+  const [contextState, setContextState] = useState<{
+    items: ActionMenuItem[];
+    x: number;
+    y: number;
+  } | null>(null);
+  const closeContext = () => setContextState(null);
+
   const visible = limit != null && limit > 0 ? data.slice(0, limit) : data;
   const heightClass =
     heightMode === "fill" ? "min-h-[max(28rem,calc(100dvh-16rem))] max-h-[calc(100dvh-8rem)]" : "";
@@ -47,6 +56,7 @@ export default function DataTable<T>({
   const selectedOnPage = pageKeys.filter((key) => selectedKeys?.has(key)).length;
   const allChecked = selectable && pageKeys.length > 0 && selectedOnPage === pageKeys.length;
   const someChecked = selectedOnPage > 0 && !allChecked;
+  const interactiveRow = Boolean(onRowDoubleClick || rowContextMenu);
 
   return (
     <div className={`${heightClass} overflow-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${containerClassName}`}>
@@ -99,7 +109,24 @@ export default function DataTable<T>({
             const key = rowKey(row);
             const isSelected = selectable && !!selectedKeys?.has(key);
             return (
-              <tr key={key} className={isSelected ? "bg-pink-50/70 dark:bg-pink-950/20" : undefined}>
+              <tr
+                key={key}
+                onDoubleClick={(e) => {
+                  if (!onRowDoubleClick) return;
+                  if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label")) return;
+                  onRowDoubleClick(row);
+                }}
+                onContextMenu={(e) => {
+                  if (!rowContextMenu) return;
+                  const items = rowContextMenu(row);
+                  if (items.length === 0) return;
+                  e.preventDefault();
+                  setContextState({ items, x: e.clientX, y: e.clientY });
+                }}
+                className={`${isSelected ? "bg-pink-50/70 dark:bg-pink-950/20" : ""} ${
+                  interactiveRow ? "cursor-pointer transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40" : ""
+                }`.trim() || undefined}
+              >
                 {selectable && (
                   <td className="px-4 py-3">
                     <input
@@ -128,6 +155,12 @@ export default function DataTable<T>({
           )}
         </tbody>
       </table>
+      <FloatingMenu
+        open={!!contextState}
+        items={contextState?.items ?? []}
+        anchorPoint={contextState ? { x: contextState.x, y: contextState.y } : null}
+        onClose={closeContext}
+      />
     </div>
   );
 }

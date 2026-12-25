@@ -45,7 +45,10 @@ export default function RiwayatBantuanPage() {
         method: "POST",
         body: JSON.stringify(payload),
       }, ApiMessageDtoSchema),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["support-tickets"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["support-tickets"] });
+      void queryClient.invalidateQueries({ queryKey: ["activity-timeline", "faq"] });
+    },
   });
 
   const handleExport = (format: "csv" | "xlsx") => {
@@ -63,6 +66,16 @@ export default function RiwayatBantuanPage() {
   const user = meQuery.data || null;
   const { allowed: canEdit } = usePermission("bantuan.manage");
 
+  const rowActions = (i: SupportTicket) => [
+    { label: dict.forms.detail, onClick: () => setDetail(i) },
+    ...(canEdit
+      ? [
+          { label: t.processing, onClick: () => statusMutation.mutate({ id: i.id, status: "Diproses" }) },
+          { label: t.done, onClick: () => statusMutation.mutate({ id: i.id, status: "Selesai" }) },
+        ]
+      : []),
+  ];
+
   const columns: DataTableColumn<SupportTicket>[] = [
     { key: "ticket", label: dict.table.ticket, sortable: true, render: (i) => <span className="font-mono text-xs font-bold text-[#fa1fa6]">{i.ticketNo}</span> },
     { key: "name", label: dict.common.name, sortable: true, render: (i) => i.name },
@@ -73,20 +86,7 @@ export default function RiwayatBantuanPage() {
     {
       key: "action",
       label: dict.table.actions,
-      render: (i) => (
-        <ActionMenu
-          label={dict.table.openActions}
-          items={[
-            { label: dict.forms.detail, onClick: () => setDetail(i) },
-            ...(canEdit
-              ? [
-                  { label: t.processing, onClick: () => statusMutation.mutate({ id: i.id, status: "Diproses" }) },
-                  { label: t.done, onClick: () => statusMutation.mutate({ id: i.id, status: "Selesai" }) },
-                ]
-              : []),
-          ]}
-        />
-      ),
+      render: (i) => <ActionMenu label={dict.table.openActions} items={rowActions(i)} />,
     },
   ];
 
@@ -128,6 +128,8 @@ export default function RiwayatBantuanPage() {
         sortBy={table.sortBy}
         sortDirection={table.sortDirection}
         onSort={table.toggleSort}
+        onRowDoubleClick={(i) => setDetail(i)}
+        rowContextMenu={rowActions}
         emptyText={t.empty}
         loadingText={dict.table.loading}
       />
@@ -153,6 +155,7 @@ export default function RiwayatBantuanPage() {
               ]
             : []
         }
+        timeline={detail ? { entityType: "faq", entityId: detail.id } : null}
         onClose={() => setDetail(null)}
       />
     </AppShell>

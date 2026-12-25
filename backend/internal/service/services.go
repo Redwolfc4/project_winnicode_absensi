@@ -10,6 +10,7 @@ type AppServices struct {
 	Attendance *repository.AttendanceRepo
 	Tasks      *repository.CachedTaskRepo
 	Support    *repository.CachedSupportRepo
+	Activity   *repository.ActivityRepo
 	Resets     *repository.ResetRepo
 	Sessions   *repository.SessionRepo
 	Rbac       *repository.RbacRepo

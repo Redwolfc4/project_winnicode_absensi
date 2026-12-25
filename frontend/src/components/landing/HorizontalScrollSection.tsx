@@ -89,7 +89,7 @@ export function HorizontalScrollSection({
           trigger: outer,
           start: () => `top ${top}px`,
           end: () => `+=${overflow}`,
-          scrub: 0.55,
+          scrub: 0.25,
           invalidateOnRefresh: true,
         },
       });

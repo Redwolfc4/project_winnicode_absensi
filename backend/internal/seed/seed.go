@@ -16,6 +16,7 @@ type Summary struct {
 	TasksCreated         int
 	SupportCreated       int
 	NotificationsCreated int
+	ActivityLogsCreated  int
 }
 
 // 🌱 Run combines all per-menu seeders idempotently in dependency order.
@@ -63,6 +64,13 @@ func Run(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, rbac
 		return summary, err
 	}
 	summary.NotificationsCreated = notificationsCreated
+
+	// 🕒 Timeline Aktivitas & Riwayat Status
+	activityCreated, err := seedActivityLogs(ctx, pool, svc, userByEmail)
+	if err != nil {
+		return summary, err
+	}
+	summary.ActivityLogsCreated = activityCreated
 
 	return summary, nil
 }

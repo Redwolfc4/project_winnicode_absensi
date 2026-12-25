@@ -70,6 +70,9 @@ export default function LandingFooter({ text }: LandingFooterProps) {
                   className="h-12 w-12 rounded-xl"
                 />
               </div>
+              <p className="text-xs text-slate-500 dark:text-gray-400 leading-relaxed">
+                {text.naungan}
+              </p>
             </div>
           </div>
 

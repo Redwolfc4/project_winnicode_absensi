@@ -139,6 +139,9 @@
   "task.not_found": "Tugas tidak ditemukan",
   "task.forbidden": "Anda tidak memiliki akses ke tugas ini",
   "task.progress_submitted": "Progress tugas berhasil dikirim",
+  "task.invalid_status": "Status tugas harus Pending, Submitted, Diterima, atau Selesai",
+  "task.already_completed": "Tugas sudah berada pada tahap akhir (Selesai)",
+  "task.advanced": "Tahap tugas maju ke %s",
 
   "support.required_fields": "Nama, email, dan pesan wajib diisi",
   "support.field_limits": "Nama maksimal 100 karakter, email 254, pesan 2000",
@@ -167,6 +170,10 @@
   "notification.no_targets": "Tidak ada user tujuan",
   "notification.max_targets": "User tujuan maksimal 1000",
   "notification.broadcast_queued": "Notifikasi broadcast masuk antrean",
-  "notification.stream_needs_amqp": "Stream notifikasi membutuhkan AMQP_URL"
+  "notification.stream_needs_amqp": "Stream notifikasi membutuhkan AMQP_URL",
+
+  "activity.invalid_entity": "Jenis entitas timeline tidak valid",
+  "activity.invalid_id": "ID entitas timeline tidak valid",
+  "activity.forbidden": "Anda tidak memiliki akses melihat riwayat entitas ini"
 }
 

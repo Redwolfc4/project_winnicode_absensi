@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import AppShell from "../../components/AppShell";
+import LogoutButton from "../../components/LogoutButton";
 import AdminTools from "../../components/settings/AdminTools";
 import ThemeSelect from "../../components/ThemeSelect";
 import NavIcon from "../../components/ui/NavIcon";
@@ -65,6 +66,19 @@ export default function PengaturanPage() {
         </div>
 
         <AdminTools />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-white p-5 dark:border-rose-900/50 dark:bg-slate-900">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{dict.shell.logout}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {data ? `${data.name} (${data.email})` : ""}
+            </p>
+          </div>
+          <LogoutButton
+            userName={data?.name ?? data?.email}
+            className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
+          />
+        </div>
       </div>
     </AppShell>
   );

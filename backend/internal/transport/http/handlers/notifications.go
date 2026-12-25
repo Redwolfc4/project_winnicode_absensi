@@ -99,25 +99,14 @@ func validateNotificationContent(titleRaw, bodyRaw string) (string, error) {
 	return title, nil
 }
 
-func (h NotificationsHandler) Publish(c *fiber.Ctx) error {
+func (h NotificationsHandler) Send(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
 	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, adminManagePerm); err != nil {
 		return err
 	}
-	var body dto.PublishNotificationRequest
+	var body dto.SendNotificationRequest
 	if err := c.BodyParser(&body); err != nil {
 		return apperror.BadRequestKey("common.invalid_payload")
-	}
-	target, err := core.ParseObjectID(body.UserID, "label.target_user")
-	if err != nil {
-		return err
-	}
-	u, err := h.State.Services.Users.FindByID(c.UserContext(), target)
-	if err != nil {
-		return err
-	}
-	if u == nil {
-		return apperror.BadRequestKey("notification.target_not_found")
 	}
 	title, err := validateNotificationContent(body.Title, body.Body)
 	if err != nil {
@@ -127,42 +116,24 @@ func (h NotificationsHandler) Publish(c *fiber.Ctx) error {
 	if conn == nil {
 		return apperror.InternalKey("notification.publish_needs_amqp")
 	}
-	if err := service.EnqueueNotification(conn, service.NotifyJob{
-		UserID: target,
-		Title:  title,
-		Body:   body.Body,
-	}); err != nil {
-		return err
-	}
-	return c.Status(http.StatusAccepted).JSON(dto.MessageResponse{
-		Result: "success",
-		Msg:    i18n.T(c.UserContext(), "notification.queued"),
-	})
-}
 
-func (h NotificationsHandler) Broadcast(c *fiber.Ctx) error {
-	claims := middleware.GetClaims(c)
-	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, adminManagePerm); err != nil {
-		return err
+	rawIDs := make([]string, 0, 1+len(body.UserIDs))
+	if strings.TrimSpace(body.UserID) != "" {
+		rawIDs = append(rawIDs, body.UserID)
 	}
-	var body dto.BroadcastNotificationRequest
-	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequestKey("common.invalid_payload")
+	rawIDs = append(rawIDs, body.UserIDs...)
+
+	rawEmails := make([]string, 0, 1+len(body.Emails))
+	if strings.TrimSpace(body.Email) != "" {
+		rawEmails = append(rawEmails, body.Email)
 	}
-	title, err := validateNotificationContent(body.Title, body.Body)
-	if err != nil {
-		return err
-	}
-	conn := h.State.EnsureAMQP()
-	if conn == nil {
-		return apperror.InternalKey("notification.publish_needs_amqp")
-	}
+	rawEmails = append(rawEmails, body.Emails...)
 
 	ctx := c.UserContext()
 	var targets []string
 	seen := make(map[string]bool)
-	if len(body.UserIDs) > 0 {
-		for _, raw := range body.UserIDs {
+	if len(rawIDs) > 0 || len(rawEmails) > 0 {
+		for _, raw := range rawIDs {
 			id, err := core.ParseObjectID(raw, "label.target_user")
 			if err != nil {
 				return err
@@ -177,6 +148,23 @@ func (h NotificationsHandler) Broadcast(c *fiber.Ctx) error {
 			if !seen[id] {
 				seen[id] = true
 				targets = append(targets, id)
+			}
+		}
+		for _, rawEmail := range rawEmails {
+			normEmail := strings.ToLower(strings.TrimSpace(rawEmail))
+			if normEmail == "" {
+				continue
+			}
+			u, err := h.State.Services.Users.FindByEmail(ctx, normEmail)
+			if err != nil {
+				return err
+			}
+			if u == nil {
+				return apperror.BadRequestKey("notification.target_not_found")
+			}
+			if !seen[u.ID] {
+				seen[u.ID] = true
+				targets = append(targets, u.ID)
 			}
 		}
 	} else {
@@ -217,9 +205,14 @@ func (h NotificationsHandler) Broadcast(c *fiber.Ctx) error {
 		}
 		queued++
 	}
-	return c.Status(http.StatusAccepted).JSON(dto.BroadcastNotificationResponse{
+
+	msgKey := "notification.queued"
+	if queued > 1 {
+		msgKey = "notification.broadcast_queued"
+	}
+	return c.Status(http.StatusAccepted).JSON(dto.SendNotificationResponse{
 		Result: "success",
-		Msg:    i18n.T(ctx, "notification.broadcast_queued"),
+		Msg:    i18n.T(ctx, msgKey),
 		Queued: queued,
 	})
 }

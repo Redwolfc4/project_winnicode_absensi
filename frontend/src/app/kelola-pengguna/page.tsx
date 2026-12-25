@@ -70,6 +70,7 @@ export default function KelolaPenggunaPage() {
     void queryClient.invalidateQueries({ queryKey: ["users"] });
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     void queryClient.invalidateQueries({ queryKey: ["departments"] });
+    void queryClient.invalidateQueries({ queryKey: ["activity-timeline", "users"] });
   };
   const post = async (path: string, body?: unknown) =>
     fromApiMessage(
@@ -143,6 +144,19 @@ export default function KelolaPenggunaPage() {
       });
   };
 
+  const rowActions = (u: User) => [
+    { label: dict.forms.detail, onClick: () => setDetail(u) },
+    // Tidak boleh mengubah/menghapus akun bertingkat lebih tinggi dari diri sendiri.
+    ...(me && u.role >= me.role
+      ? [
+          { label: dict.common.edit, onClick: () => setEditing(u) },
+          ...(u.id !== me.id
+            ? [{ label: dict.common.delete, variant: "danger" as const, onClick: () => setDeleting(u) }]
+            : []),
+        ]
+      : []),
+  ];
+
   const columns: DataTableColumn<User>[] = [
     { key: "name", label: t.table.name, sortable: true, render: (u) => <span className="font-medium">{u.name}</span> },
     { key: "email", label: t.table.email, sortable: true, render: (u) => <span className="text-slate-500">{u.email}</span> },
@@ -154,23 +168,7 @@ export default function KelolaPenggunaPage() {
     {
       key: "action",
       label: t.table.action,
-      render: (u) => (
-        <ActionMenu
-          label={dict.table.openActions}
-          items={[
-            { label: dict.forms.detail, onClick: () => setDetail(u) },
-            // Tidak boleh mengubah/menghapus akun bertingkat lebih tinggi dari diri sendiri.
-            ...(me && u.role >= me.role
-              ? [
-                  { label: dict.common.edit, onClick: () => setEditing(u) },
-                  ...(u.id !== me.id
-                    ? [{ label: dict.common.delete, variant: "danger" as const, onClick: () => setDeleting(u) }]
-                    : []),
-                ]
-              : []),
-          ]}
-        />
-      ),
+      render: (u) => <ActionMenu label={dict.table.openActions} items={rowActions(u)} />,
     },
   ];
 
@@ -217,6 +215,8 @@ export default function KelolaPenggunaPage() {
         sortBy={table.sortBy}
         sortDirection={table.sortDirection}
         onSort={table.toggleSort}
+        onRowDoubleClick={(u) => setDetail(u)}
+        rowContextMenu={rowActions}
         emptyText={dict.table.empty}
         loadingText={dict.table.loading}
       />
@@ -275,6 +275,7 @@ export default function KelolaPenggunaPage() {
               ]
             : []
         }
+        timeline={detail ? { entityType: "users", entityId: detail.id } : null}
         onClose={() => setDetail(null)}
       />
       <ConfirmModal

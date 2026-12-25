@@ -1,13 +1,13 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 import { z } from "zod";
 import { getDictionary } from "../../languages";
 import { usePermission } from "../../hooks/usePermission";
-import { apiFetch, fetchDashboard } from "../../lib/api";
+import { apiFetch } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
-import type { User } from "../../models";
+import UserMultiSelect from "../ui/UserMultiSelect";
 
 const inputCls =
   "w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm";
@@ -16,7 +16,7 @@ const btnCls =
 const cardCls =
   "rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4";
 
-const BroadcastResponseSchema = z.object({
+const SendNotificationResponseSchema = z.object({
   result: z.string(),
   msg: z.string().optional(),
   queued: z.number().optional(),
@@ -30,25 +30,16 @@ const HealthResponseSchema = z.object({
   status: z.string().optional(),
 });
 
-/** Alat admin di halaman Pengaturan: broadcast notifikasi, cron alpa, dan status server. */
+/** Alat admin di halaman Pengaturan: kirim notifikasi (1 / banyak / semua), cron alpa, dan status server. */
 export default function AdminTools() {
   const language = useLanguage();
   const dict = getDictionary(language);
   const t = dict.adminTools;
   const { allowed, loading } = usePermission("admin.manage");
 
-  const [mode, setMode] = useState<"user" | "all">("user");
-  const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-
-  const usersQuery = useQuery({
-    queryKey: ["admin-tools", "users", deferredSearch],
-    queryFn: () => fetchDashboard(`q=${encodeURIComponent(deferredSearch)}&scope=all`),
-    enabled: allowed && mode === "user",
-  });
 
   const healthQuery = useQuery({
     queryKey: ["admin-tools", "health"],
@@ -60,20 +51,21 @@ export default function AdminTools() {
   const sendMutation = useMutation({
     mutationFn: () =>
       apiFetch(
-        "/api/notifications/broadcast",
+        "/api/notifications",
         {
           method: "POST",
           body: JSON.stringify({
-            ...(mode === "user" && selectedUser ? { user_ids: [selectedUser.id] } : {}),
+            emails: selectedEmails,
             title: title.trim(),
             body: body.trim(),
           }),
         },
-        BroadcastResponseSchema,
+        SendNotificationResponseSchema,
       ),
     onSuccess: () => {
       setTitle("");
       setBody("");
+      setSelectedEmails([]);
     },
   });
 
@@ -84,52 +76,24 @@ export default function AdminTools() {
   if (loading || !allowed) return null;
 
   const canSend =
-    title.trim().length > 0 && body.trim().length > 0 && !sendMutation.isPending &&
-    (mode === "all" || !!selectedUser);
+    title.trim().length > 0 &&
+    body.trim().length > 0 &&
+    selectedEmails.length > 0 &&
+    !sendMutation.isPending;
 
   return (
     <div className="space-y-5">
       <div className={cardCls}>
         <h3 className="text-sm font-bold">{t.notifyTitle}</h3>
-        <div className="flex flex-wrap gap-3">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="radio" name="notify-target" checked={mode === "user"} onChange={() => setMode("user")} className="accent-pink-500" />
-            {t.targetUser}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="radio" name="notify-target" checked={mode === "all"} onChange={() => setMode("all")} className="accent-pink-500" />
-            {t.targetAll}
-          </label>
-        </div>
 
-        {mode === "user" && (
-          <div className="space-y-2">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.searchUser}
-              aria-label={t.searchUser}
-              className={inputCls}
-            />
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(usersQuery.data?.interns ?? []).map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => setSelectedUser(u)}
-                  className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
-                    selectedUser?.id === u.id
-                      ? "border-pink-400 bg-pink-50 dark:bg-pink-950/40"
-                      : "border-slate-200 hover:border-pink-300 dark:border-slate-700"
-                  }`}
-                >
-                  <span className="font-medium">{u.name}</span>{" "}
-                  <span className="text-slate-500">· {u.email}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <UserMultiSelect
+          selectedEmails={selectedEmails}
+          placeholder={dict.rbac.selectUser}
+          selectAllLabel={t.targetAll}
+          clearLabel={dict.common.cancel}
+          enabled={allowed}
+          onChange={setSelectedEmails}
+        />
 
         <div className="space-y-3">
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.titleLabel} aria-label={t.titleLabel} maxLength={120} className={inputCls} />

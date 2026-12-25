@@ -109,12 +109,20 @@ func (h AttendanceHandler) EditAttendance(c *fiber.Ctx) error {
 	if !ok {
 		return apperror.BadRequestKey("attendance.invalid_status")
 	}
-	if err := h.State.Services.Attendance.UpdateStatus(c.UserContext(), oid, status); err != nil {
+	ctx := c.UserContext()
+	prevAtt, _ := h.State.Services.Attendance.FindByID(ctx, oid)
+	if err := h.State.Services.Attendance.UpdateStatus(ctx, oid, status); err != nil {
 		return err
 	}
+	fromStatus := ""
+	if prevAtt != nil {
+		fromStatus = service.AttendanceStatusText(prevAtt.StatusHadir)
+	}
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityAttendance, oid, "status_changed", fromStatus, service.AttendanceStatusText(status), actor, "")
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    i18n.T(c.UserContext(), "attendance.updated"),
+		Msg:    i18n.T(ctx, "attendance.updated"),
 	})
 }
 

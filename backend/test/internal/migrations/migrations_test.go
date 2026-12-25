@@ -21,6 +21,7 @@ func TestTableSpecsAndIdempotency(t *testing.T) {
 		"password_resets",
 		"sessions",
 		"notifications",
+		"activity_logs",
 	}
 
 	t.Run("Positive/AllTablesPresentInDependencyOrderAndIdempotent", func(t *testing.T) {
@@ -52,7 +53,7 @@ func TestTableSpecsAndIdempotency(t *testing.T) {
 		}
 
 		all := migrations.All()
-		if len(all) != 2 || all[0].ID != "0001_init" || all[1].ID != "0002_attendance_tanggal_iso" {
+		if len(all) != 3 || all[0].ID != "0001_init" || all[1].ID != "0002_attendance_tanggal_iso" || all[2].ID != "0003_activity_logs" {
 			t.Fatalf("unexpected registered migrations: %+v", all)
 		}
 	})

@@ -88,6 +88,9 @@ export default function HomePage() {
                 {landing.secondaryCta}
               </Link>
             </div>
+            <p data-gsap="hero-item" className="mt-5 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              {landing.footer.naungan}
+            </p>
           </div>
           <div data-gsap="hero-media" className="overflow-hidden rounded-3xl shadow-xl">
             <Image

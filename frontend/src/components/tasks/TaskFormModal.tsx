@@ -9,6 +9,7 @@ import { toFieldErrors } from "../../lib/validation";
 import BaseModal from "../ui/BaseModal";
 import FormField, { fieldInputClass } from "../ui/FormField";
 import LinkOrUploadField from "../ui/LinkOrUploadField";
+import UserNameSelect from "../ui/UserNameSelect";
 
 export interface TaskFormValues {
   name: string;
@@ -91,7 +92,14 @@ export default function TaskFormModal({
           <input {...ctl("name")} value={v.name} maxLength={150} onChange={(e) => set("name", e.target.value)} className={fieldInputClass(!!errors.name)} />
         </FormField>
         <FormField label={t.label.recipient} htmlFor={id("sendToUser")} hint={t.help.recipient} error={errors.sendToUser} required>
-          <input {...ctl("sendToUser")} type="email" value={v.sendToUser} onChange={(e) => set("sendToUser", e.target.value)} className={fieldInputClass(!!errors.sendToUser)} />
+          <UserNameSelect
+            {...ctl("sendToUser")}
+            value={v.sendToUser}
+            placeholder={dict.rbac.selectUser}
+            enabled={open}
+            className={fieldInputClass(!!errors.sendToUser)}
+            onChange={(email) => set("sendToUser", email)}
+          />
         </FormField>
         <FormField label={t.label.deadline} htmlFor={id("deadline")} hint={t.help.deadline} error={errors.deadline} required>
           <input {...ctl("deadline")} type="datetime-local" value={v.deadline} onChange={(e) => set("deadline", e.target.value)} className={fieldInputClass(!!errors.deadline)} />

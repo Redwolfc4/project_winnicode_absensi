@@ -11,6 +11,7 @@ import FormField from "../../components/ui/FormField";
 import LinkOrUploadField from "../../components/ui/LinkOrUploadField";
 import LinkValue from "../../components/ui/LinkValue";
 import TaskFormModal, { type TaskFormValues } from "../../components/tasks/TaskFormModal";
+import { TaskWorkflowBar, TaskWorkflowSummary } from "../../components/tasks/TaskWorkflowBar";
 import ConfirmModal from "../../components/ui/ConfirmModal";
 import DataTable from "../../components/ui/DataTable";
 import Pagination from "../../components/ui/Pagination";
@@ -30,6 +31,7 @@ import {
   type DeleteTaskRequestDto,
   type SubmitTaskRequestDto,
   type UpdateTaskRequestDto,
+  TaskWorkflowResponseDtoSchema,
   toAddTaskRequest,
   toSubmitTaskRequest,
 } from "../../dto/tasks";
@@ -61,7 +63,10 @@ export default function TaskPage() {
     if (meQuery.isError || table.query.isError) router.push("/sign-in");
   }, [meQuery.isError, table.query.isError, router]);
 
-  const invalidateTasks = () => queryClient.invalidateQueries({ queryKey: ["tasks"] });
+  const invalidateTasks = () => {
+    void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    void queryClient.invalidateQueries({ queryKey: ["activity-timeline", "tasks"] });
+  };
 
   const addMutation = useMutation({
     mutationFn: async (payload: AddTaskRequestDto) =>
@@ -84,6 +89,22 @@ export default function TaskPage() {
         body: JSON.stringify(payload),
       }, ApiMessageDtoSchema),
     onSuccess: () => invalidateTasks(),
+  });
+
+  const advanceMutation = useMutation({
+    mutationFn: (payload: { id: string }) =>
+      apiFetch("/api/tasks/advance", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }, TaskWorkflowResponseDtoSchema),
+    onSuccess: (res, vars) => {
+      setDetail((prev) =>
+        prev && prev.id === vars.id
+          ? { ...prev, status: res.status, step: res.step, totalSteps: res.total_steps }
+          : prev,
+      );
+      void invalidateTasks();
+    },
   });
 
   const deleteMutation = useMutation({
@@ -166,6 +187,32 @@ export default function TaskPage() {
   const user = meQuery.data || null;
   const isIntern = user?.role === 3;
 
+  const rowActions = (k: Task) => [
+    { label: dict.forms.detail, onClick: () => setDetail(k) },
+    ...(isIntern
+      ? k.status === "Pending" || k.status === "Diterima"
+        ? [
+            {
+              label: t.submit,
+              onClick: () => {
+                setProgressLink(k.progressLink ?? "");
+                setProgressNote(k.progressNote ?? "");
+                setProgressError("");
+                setProgressTask(k);
+              },
+            },
+          ]
+        : []
+      : [
+          ...(k.status !== "Selesai"
+            ? [{ label: "+1 Workflow", onClick: () => advanceMutation.mutate({ id: k.id }) }]
+            : []),
+          { label: t.accept, onClick: () => editMutation.mutate({ id: k.id, status: "Diterima" }) },
+          { label: t.done, onClick: () => editMutation.mutate({ id: k.id, status: "Selesai" }) },
+          { label: t.delete, variant: "danger" as const, onClick: () => setDeleting(k) },
+        ]),
+  ];
+
   const columns: DataTableColumn<Task>[] = [
     {
       key: "name",
@@ -184,21 +231,16 @@ export default function TaskPage() {
       key: "status",
       label: dict.table.status,
       sortable: true,
-      render: (k) => {
-        const statusClass =
-          k.status === "Submitted"
-            ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-            : k.status === "Diterima"
-              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-              : k.status === "Selesai"
-                ? "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                : "bg-pink-100 text-[#fa1fa6] dark:bg-pink-950/60 dark:text-pink-300";
-        return (
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusClass}`}>
-            {k.status}
-          </span>
-        );
-      },
+      render: (k) => (
+        <TaskWorkflowBar
+          status={k.status}
+          step={k.step}
+          totalSteps={k.totalSteps}
+          variant="compact"
+          onAdvance={!isIntern && k.status !== "Selesai" ? () => advanceMutation.mutate({ id: k.id }) : undefined}
+          advancing={advanceMutation.isPending && advanceMutation.variables?.id === k.id}
+        />
+      ),
     },
     {
       key: "progress",
@@ -208,33 +250,7 @@ export default function TaskPage() {
     {
       key: "action",
       label: dict.table.actions,
-      render: (k) => (
-        <ActionMenu
-          label={dict.table.openActions}
-          items={[
-            { label: dict.forms.detail, onClick: () => setDetail(k) },
-            ...(isIntern
-              ? k.status === "Pending"
-                ? [
-                    {
-                      label: t.submit,
-                      onClick: () => {
-                        setProgressLink(k.progressLink ?? "");
-                        setProgressNote(k.progressNote ?? "");
-                        setProgressError("");
-                        setProgressTask(k);
-                      },
-                    },
-                  ]
-                : []
-              : [
-                  { label: t.accept, onClick: () => editMutation.mutate({ id: k.id, status: "Diterima" }) },
-                  { label: t.done, onClick: () => editMutation.mutate({ id: k.id, status: "Selesai" }) },
-                  { label: t.delete, variant: "danger" as const, onClick: () => setDeleting(k) },
-                ]),
-          ]}
-        />
-      ),
+      render: (k) => <ActionMenu label={dict.table.openActions} items={rowActions(k)} />,
     },
   ];
 
@@ -251,7 +267,7 @@ export default function TaskPage() {
 
   return (
     <AppShell user={user} title={t.title} actions={addButton}>
-
+      <TaskWorkflowSummary items={table.data?.items ?? []} />
       <TableFilterBar
         search={table.search}
         onSearchChange={table.setSearch}
@@ -291,6 +307,8 @@ export default function TaskPage() {
         sortBy={table.sortBy}
         sortDirection={table.sortDirection}
         onSort={table.toggleSort}
+        onRowDoubleClick={(k) => setDetail(k)}
+        rowContextMenu={rowActions}
         emptyText={t.empty}
         loadingText={dict.table.loading}
       />
@@ -371,7 +389,19 @@ export default function TaskPage() {
                 { label: dict.forms.label.taskName, value: detail.name },
                 { label: t.forLabel, value: detail.email },
                 { label: dict.forms.label.deadline, value: detail.deadline },
-                { label: dict.table.status, value: detail.status },
+                {
+                  label: dict.table.status,
+                  value: (
+                    <TaskWorkflowBar
+                      status={detail.status}
+                      step={detail.step}
+                      totalSteps={detail.totalSteps}
+                      variant="full"
+                      onAdvance={!isIntern && detail.status !== "Selesai" ? () => advanceMutation.mutate({ id: detail.id }) : undefined}
+                      advancing={advanceMutation.isPending && advanceMutation.variables?.id === detail.id}
+                    />
+                  ),
+                },
                 { label: dict.forms.label.description, value: detail.description },
                 { label: dict.forms.label.jobs, value: detail.jobTitle },
                 { label: dict.forms.label.department, value: detail.department },
@@ -381,6 +411,7 @@ export default function TaskPage() {
               ]
             : []
         }
+        timeline={detail ? { entityType: "tasks", entityId: detail.id } : null}
         onClose={() => setDetail(null)}
       />
 

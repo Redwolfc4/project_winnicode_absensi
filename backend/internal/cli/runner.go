@@ -85,13 +85,14 @@ func RunSeed(ctx context.Context, cfg config.AppConfig) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("🌱 [seed] demo menu data: 👤users=+%d, 📅absen=+%d, 📋tasks=+%d, 🎫faq=+%d, 🔔notifications=+%d, 🔐overrides=+%d\n",
+		fmt.Printf("🌱 [seed] demo menu data: 👤users=+%d, 📅absen=+%d, 📋tasks=+%d, 🎫faq=+%d, 🔔notifications=+%d, 🔐overrides=+%d, 🕒timeline=+%d\n",
 			demoSummary.UsersCreated,
 			demoSummary.AttendanceCreated,
 			demoSummary.TasksCreated,
 			demoSummary.SupportCreated,
 			demoSummary.NotificationsCreated,
 			demoSummary.OverridesCreated,
+			demoSummary.ActivityLogsCreated,
 		)
 	}
 
@@ -196,6 +197,7 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 		Attendance: repository.NewAttendanceRepo(pool),
 		Tasks:      repository.NewCachedTaskRepo(repository.NewTaskRepo(pool), cache),
 		Support:    repository.NewCachedSupportRepo(repository.NewSupportRepo(pool), cache),
+		Activity:   repository.NewActivityRepo(pool),
 		Resets:     repository.NewResetRepo(pool),
 		Sessions:   repository.NewSessionRepo(pool),
 		Rbac:       rbacRepo,
@@ -243,14 +245,20 @@ func ensureBootSeed(
 	recreated []string,
 ) error {
 	usersEmpty := false
+	activityEmpty := false
 	if len(recreated) == 0 && cfg.AppEnv.SeedAllowed() {
 		empty, err := db.IsTableEmpty(ctx, pool, "users")
 		if err != nil {
 			return err
 		}
 		usersEmpty = empty
+		actEmpty, err := db.IsTableEmpty(ctx, pool, "activity_logs")
+		if err != nil {
+			return err
+		}
+		activityEmpty = actEmpty
 	}
-	if len(recreated) == 0 && !usersEmpty {
+	if len(recreated) == 0 && !usersEmpty && !activityEmpty {
 		return nil
 	}
 	if err := services.EnsureDefaultAdmin(ctx); err != nil {
@@ -263,15 +271,17 @@ func ensureBootSeed(
 	if err != nil {
 		return err
 	}
-	fmt.Printf("🌱 [db/seed] auto-seed dijalankan (recreated=%v, usersEmpty=%v): 👤users=+%d, 📅absen=+%d, 📋tasks=+%d, 🎫faq=+%d, 🔔notifications=+%d, 🔐overrides=+%d\n",
+	fmt.Printf("🌱 [db/seed] auto-seed dijalankan (recreated=%v, usersEmpty=%v, activityEmpty=%v): 👤users=+%d, 📅absen=+%d, 📋tasks=+%d, 🎫faq=+%d, 🔔notifications=+%d, 🔐overrides=+%d, 🕒timeline=+%d\n",
 		recreated,
 		usersEmpty,
+		activityEmpty,
 		summary.UsersCreated,
 		summary.AttendanceCreated,
 		summary.TasksCreated,
 		summary.SupportCreated,
 		summary.NotificationsCreated,
 		summary.OverridesCreated,
+		summary.ActivityLogsCreated,
 	)
 	return nil
 }

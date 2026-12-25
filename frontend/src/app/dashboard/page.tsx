@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import AdminCharts from "../../components/dashboard/AdminCharts";
+import StatCard, { type StatKind } from "../../components/dashboard/StatCard";
 import ActionMenu from "../../components/ui/ActionMenu";
 import DataTable from "../../components/ui/DataTable";
 import DetailModal from "../../components/ui/DetailModal";
@@ -67,8 +68,10 @@ export default function DashboardPage() {
     if (isError) router.push("/sign-in");
   }, [isError, router]);
 
-  const invalidateDashboard = () =>
-    queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  const invalidateDashboard = () => {
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["activity-timeline"] });
+  };
 
   const absenMutation = useMutation({
     mutationFn: async (payload: FormData) =>
@@ -141,6 +144,7 @@ export default function DashboardPage() {
   }
 
   const user = data?.user || null;
+  const rowActions = (u: User) => [{ label: dict.forms.detail, onClick: () => setDetail(u) }];
 
   const columns: DataTableColumn<User>[] = [
     { key: "name", label: t.table.name, sortable: true, render: (u) => <span className="font-medium">{u.name}</span> },
@@ -152,9 +156,7 @@ export default function DashboardPage() {
     {
       key: "action",
       label: dict.table.actions,
-      render: (u) => (
-        <ActionMenu label={dict.table.openActions} items={[{ label: dict.forms.detail, onClick: () => setDetail(u) }]} />
-      ),
+      render: (u) => <ActionMenu label={dict.table.openActions} items={rowActions(u)} />,
     },
   ];
 
@@ -177,19 +179,15 @@ export default function DashboardPage() {
       {user?.role === 3 ? (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              { label: t.stats.present, val: user.attendance.present, color: "text-emerald-600" },
-              { label: t.stats.late, val: user.attendance.late, color: "text-amber-600" },
-              { label: t.stats.absent, val: user.attendance.absent, color: "text-rose-600" },
-              { label: t.stats.leave, val: user.attendance.leave, color: "text-sky-600" },
-            ].map((s) => (
-              <div
-                key={s.label}
-                className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5"
-              >
-                <p className="text-xs font-medium text-slate-500">{s.label}</p>
-                <p className={`text-3xl font-bold mt-1 ${s.color}`}>{s.val}</p>
-              </div>
+            {(
+              [
+                { kind: "present" as StatKind, label: t.stats.present, val: user.attendance.present },
+                { kind: "late" as StatKind, label: t.stats.late, val: user.attendance.late },
+                { kind: "absent" as StatKind, label: t.stats.absent, val: user.attendance.absent },
+                { kind: "leave" as StatKind, label: t.stats.leave, val: user.attendance.leave },
+              ] as const
+            ).map((s) => (
+              <StatCard key={s.label} kind={s.kind} label={s.label} value={s.val} />
             ))}
           </div>
 
@@ -284,6 +282,8 @@ export default function DashboardPage() {
             sortBy={table.sortBy}
             sortDirection={table.sortDirection}
             onSort={table.toggleSort}
+            onRowDoubleClick={(u) => setDetail(u)}
+            rowContextMenu={rowActions}
             limit={3}
             heightMode="normal"
             emptyText={dict.table.empty}
@@ -333,6 +333,7 @@ export default function DashboardPage() {
               ]
             : []
         }
+        timeline={detail ? { entityType: "users", entityId: detail.id } : null}
         onClose={() => setDetail(null)}
       />
       <ConfirmModal

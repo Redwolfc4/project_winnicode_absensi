@@ -1,3 +1,4 @@
+export * from "./activity";
 export * from "./attendance";
 export * from "./auth/change-password";
 export * from "./auth/forget";

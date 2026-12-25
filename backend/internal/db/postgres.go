@@ -15,7 +15,7 @@ import (
 
 var requiredTables = []string{
 	"departments", "roles", "permissions", "users", "role_permissions", "user_permissions",
-	"absen_magang", "tasks", "faq", "password_resets", "sessions", "notifications",
+	"absen_magang", "tasks", "faq", "password_resets", "sessions", "notifications", "activity_logs",
 }
 
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
@@ -295,6 +295,7 @@ func SeedCounts(ctx context.Context, pool *pgxpool.Pool) ([]SeedCount, error) {
 		{"tasks", "SELECT count(*) FROM tasks"},
 		{"faq", "SELECT count(*) FROM faq"},
 		{"notifications", "SELECT count(*) FROM notifications"},
+		{"activity_logs", "SELECT count(*) FROM activity_logs"},
 	}
 	out := make([]SeedCount, 0, len(queries))
 	for _, q := range queries {

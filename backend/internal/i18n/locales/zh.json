@@ -139,6 +139,9 @@
   "task.not_found": "未找到任务",
   "task.forbidden": "您无权访问此任务",
   "task.progress_submitted": "任务进度提交成功",
+  "task.invalid_status": "任务状态必须为 Pending、Submitted、Diterima 或 Selesai",
+  "task.already_completed": "任务已处于最终阶段（已完成）",
+  "task.advanced": "任务已推进至 %s",
 
   "support.required_fields": "姓名、邮箱和留言不能为空",
   "support.field_limits": "姓名最多 100 个字符，邮箱 254 个，留言 2000 个",
@@ -167,6 +170,10 @@
   "notification.no_targets": "未选择目标用户",
   "notification.max_targets": "目标用户最多 1000 人",
   "notification.broadcast_queued": "群发通知已加入队列",
-  "notification.stream_needs_amqp": "通知实时流需要配置 AMQP_URL"
+  "notification.stream_needs_amqp": "通知实时流需要配置 AMQP_URL",
+
+  "activity.invalid_entity": "时间线实体类型无效",
+  "activity.invalid_id": "时间线实体 ID 无效",
+  "activity.forbidden": "您无权查看此实体的变更历史"
 }
 

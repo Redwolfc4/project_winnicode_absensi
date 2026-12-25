@@ -1,4 +1,8 @@
+"use client";
+
 import Image from "next/image";
+import { useEffect, useId, useRef, useState } from "react";
+import { bindGentleScrollReveal, ensureGSAP, gsap, useMotionEnabled } from "../../lib/gsap";
 import { CarouselItem, HorizontalScrollSection, SectionHeading } from "./HorizontalScrollSection";
 import { FEATURE_PHOTOS, landingAsset, ROLE_PHOTOS, STATUS_PHOTOS } from "./landingPhotos";
 import type { LandingSectionProps } from "../../types/components/landing/LandingSections";
@@ -143,34 +147,152 @@ export function StackSection({ landing }: LandingSectionProps) {
   );
 }
 
+function FaqAccordionBlock({ question, answer }: { question: string; answer: string }) {
+  const [open, setOpen] = useState(false);
+  const blockRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const iconBadgeRef = useRef<HTMLSpanElement>(null);
+  const iconRef = useRef<SVGSVGElement>(null);
+  const panelId = useId();
+  const motionEnabled = useMotionEnabled();
+
+  useEffect(() => {
+    const block = blockRef.current;
+    if (!motionEnabled || !block) return;
+    ensureGSAP();
+    const ctx = gsap.context(() => {
+      bindGentleScrollReveal(block, block);
+    }, block);
+    return () => ctx.revert();
+  }, [motionEnabled]);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    const icon = iconRef.current;
+    if (!el) return;
+
+    if (!motionEnabled) {
+      el.style.height = open ? "auto" : "0px";
+      el.style.opacity = open ? "1" : "0";
+      if (icon) icon.style.transform = open ? "rotate(180deg)" : "rotate(0deg)";
+      return;
+    }
+
+    ensureGSAP();
+    gsap.killTweensOf(el);
+    if (icon) {
+      gsap.to(icon, { rotate: open ? 180 : 0, duration: 0.26, ease: "power2.out" });
+    }
+    if (open) {
+      gsap.fromTo(
+        el,
+        { height: el.offsetHeight, opacity: el.offsetHeight > 0 ? 1 : 0 },
+        {
+          height: "auto",
+          opacity: 1,
+          duration: 0.32,
+          ease: "power2.out",
+          clearProps: "height",
+        },
+      );
+    } else {
+      gsap.to(el, {
+        height: 0,
+        opacity: 0,
+        duration: 0.24,
+        ease: "power2.inOut",
+      });
+    }
+  }, [open, motionEnabled]);
+
+  const handleHover = (entering: boolean) => {
+    if (!motionEnabled) return;
+    ensureGSAP();
+    if (blockRef.current) {
+      gsap.to(blockRef.current, {
+        y: entering ? -1.5 : 0,
+        duration: 0.2,
+        ease: "power1.out",
+      });
+    }
+    if (iconBadgeRef.current) {
+      gsap.to(iconBadgeRef.current, {
+        scale: entering ? 1.05 : 1,
+        duration: 0.2,
+        ease: "power1.out",
+      });
+    }
+  };
+
+  const handleToggle = () => {
+    if (motionEnabled && blockRef.current) {
+      ensureGSAP();
+      gsap.fromTo(
+        blockRef.current,
+        { scale: 0.996 },
+        { scale: 1, duration: 0.22, ease: "power2.out" },
+      );
+    }
+    setOpen((prev) => !prev);
+  };
+
+  return (
+    <div
+      ref={blockRef}
+      onMouseEnter={() => handleHover(true)}
+      onMouseLeave={() => handleHover(false)}
+      className={`rounded-2xl bg-white dark:bg-slate-900 border px-6 py-4 transition-colors duration-200 hover:border-[#ff66c4]/70 hover:shadow-md ${
+        open
+          ? "border-[#ff66c4]/70 shadow-md dark:border-pink-800/70"
+          : "border-slate-200 dark:border-slate-800 shadow-sm"
+      }`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={handleToggle}
+        className="group flex w-full cursor-pointer items-center justify-between gap-4 text-left font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff66c4] rounded-lg"
+      >
+        <span className="transition-colors group-hover:text-[#fa1fa6]">{question}</span>
+        <span
+          ref={iconBadgeRef}
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-pink-50 text-[#fa1fa6] transition-colors group-hover:bg-[#ff66c4] group-hover:text-white dark:bg-pink-950/50"
+        >
+          <svg
+            ref={iconRef}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="h-4 w-4"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+      <div
+        ref={contentRef}
+        id={panelId}
+        style={{ height: 0, opacity: 0, overflow: "hidden" }}
+        aria-hidden={!open}
+      >
+        <p className={`pt-3 ${BODY}`}>{answer}</p>
+      </div>
+    </div>
+  );
+}
+
 export function FaqSection({ landing }: LandingSectionProps) {
   return (
     <section className="mt-24">
       <SectionHeading eyebrow={landing.faqEyebrow} title={landing.faqTitle} />
-      <div data-gsap="stagger-group" className="space-y-3">
+      <div className="space-y-3">
         {landing.faq.map((item) => (
-          <details
-            key={item.q}
-            data-gsap-item=""
-            className="group rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-6 py-4 shadow-sm open:shadow-md"
-          >
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
-              {item.q}
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="h-5 w-5 shrink-0 text-[#fa1fa6] transition-transform group-open:rotate-180"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </summary>
-            <p className={`mt-3 ${BODY}`}>{item.a}</p>
-          </details>
+          <FaqAccordionBlock key={item.q} question={item.q} answer={item.a} />
         ))}
       </div>
     </section>

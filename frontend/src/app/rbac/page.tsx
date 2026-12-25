@@ -2,11 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AppShell from "../../components/AppShell";
 import RequirePermission from "../../components/auth/RequirePermission";
+import UserNameSelect from "../../components/ui/UserNameSelect";
 import { getDictionary } from "../../languages";
-import { apiFetch, fetchDashboard, useMeQuery } from "../../lib/api";
+import { apiFetch, useMeQuery } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
 import type { User } from "../../models";
 import { ApiMessageDtoSchema } from "../../dto/common";
@@ -92,8 +93,6 @@ export default function RbacPage() {
   const [prevRoleId, setPrevRoleId] = useState("");
   const [prevPermsKey, setPrevPermsKey] = useState("");
   const [roleDraft, setRoleDraft] = useState<Set<string>>(new Set());
-  const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [overrides, setOverrides] = useState<Map<string, "grant" | "revoke">>(new Map());
 
@@ -133,14 +132,6 @@ export default function RbacPage() {
       }, ApiMessageDtoSchema),
     onSuccess: invalidateRbac,
   });
-
-  const usersQuery = useQuery({
-    queryKey: ["rbac", "users", deferredSearch],
-    queryFn: () =>
-      fetchDashboard(`q=${encodeURIComponent(deferredSearch)}&scope=all`),
-    enabled: tab === "users",
-  });
-  const userList = usersQuery.data?.interns ?? [];
 
   const userPermsQuery = useQuery({
     queryKey: ["rbac", "user-permissions", selectedUser?.id],
@@ -283,29 +274,14 @@ export default function RbacPage() {
             </div>
           ) : (
             <div className={card}>
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t.searchUser}
-                className={`${inputCls} w-full max-w-sm`}
-                aria-label={t.searchUser}
-              />
-              <div className="grid gap-2 sm:grid-cols-2">
-                {userList.map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => setSelectedUser(u)}
-                    className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
-                      selectedUser?.id === u.id
-                        ? "border-pink-400 bg-pink-50 dark:bg-pink-950/40"
-                        : "border-slate-200 hover:border-pink-300 dark:border-slate-700"
-                    }`}
-                  >
-                    <span className="font-medium">{u.name}</span>{" "}
-                    <span className="text-slate-500">· {u.email}</span>
-                  </button>
-                ))}
+              <div className="max-w-sm">
+                <UserNameSelect
+                  value={selectedUser?.email ?? ""}
+                  placeholder={t.selectUser}
+                  ariaLabel={t.selectUser}
+                  enabled={tab === "users"}
+                  onChange={(_email, user) => setSelectedUser(user)}
+                />
               </div>
 
               {!selectedUser ? (

@@ -3,10 +3,11 @@
 import { getDictionary } from "../../languages";
 import { useLanguage } from "../../lib/useLanguage";
 import type { DetailModalProps } from "../../types/components/ui/form";
+import ActivityTimeline from "./ActivityTimeline";
 import BaseModal from "./BaseModal";
 
-/** Detail satu baris, read-only (label-nilai). Reuse BaseModal; isi disusun pemanggil. */
-export default function DetailModal({ open, title, entries, onClose }: DetailModalProps) {
+/** Detail satu baris, read-only (label-nilai) + timeline journey opsional. */
+export default function DetailModal({ open, title, entries, timeline, onClose }: DetailModalProps) {
   const dict = getDictionary(useLanguage());
   return (
     <BaseModal
@@ -26,6 +27,13 @@ export default function DetailModal({ open, title, entries, onClose }: DetailMod
           </div>
         ))}
       </dl>
+      {timeline && (
+        <ActivityTimeline
+          entityType={timeline.entityType}
+          entityId={timeline.entityId}
+          enabled={open}
+        />
+      )}
     </BaseModal>
   );
 }

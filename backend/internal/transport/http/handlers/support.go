@@ -95,7 +95,9 @@ func (h SupportHandler) UpdateSupportStatus(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	msg, err := h.State.Services.UpdateSupportStatus(c.UserContext(), oid, body.Status)
+	ctx := c.UserContext()
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	msg, err := h.State.Services.UpdateSupportStatus(ctx, oid, body.Status, actor)
 	if err != nil {
 		return err
 	}

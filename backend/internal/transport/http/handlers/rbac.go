@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/gofiber/fiber/v2"
@@ -214,6 +215,9 @@ func (h RbacHandler) SetUserOverrides(c *fiber.Ctx) error {
 	if err := service.SetUserOverrides(ctx, h.State.Rbac, userID, changes); err != nil {
 		return err
 	}
+	claims := middleware.GetClaims(c)
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, userID, "rbac_updated", "", "", actor, fmt.Sprintf("%d override permission", len(changes)))
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "rbac.user_override_updated"),

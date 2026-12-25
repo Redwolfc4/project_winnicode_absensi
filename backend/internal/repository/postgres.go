@@ -447,6 +447,18 @@ func NewAttendanceRepo(pool *pgxpool.Pool) *AttendanceRepo {
 	return &AttendanceRepo{pool: pool}
 }
 
+func (r *AttendanceRepo) FindByID(ctx context.Context, id string) (*domain.Absen, error) {
+	a, err := scanAbsen(r.pool.QueryRow(ctx,
+		`SELECT `+absenColsSQL+` FROM absen_magang WHERE id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return &a, nil
+}
+
 func (r *AttendanceRepo) FindLatestByUser(ctx context.Context, userID string) (*domain.Absen, error) {
 	a, err := scanAbsen(r.pool.QueryRow(ctx,
 		`SELECT `+absenColsSQL+` FROM absen_magang WHERE user_id = $1 ORDER BY id DESC LIMIT 1`, userID))
@@ -868,6 +880,18 @@ func (r *SupportRepo) Insert(ctx context.Context, f domain.Faq) error {
 		return apperror.Internal(err)
 	}
 	return nil
+}
+
+func (r *SupportRepo) FindByID(ctx context.Context, id string) (*domain.Faq, error) {
+	f, err := scanFaq(r.pool.QueryRow(ctx,
+		`SELECT id, no_ticket, name, email, message, status, created_at FROM faq WHERE id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	return &f, nil
 }
 
 func (r *SupportRepo) Search(ctx context.Context, q domain.PageQuery) (domain.Page[domain.Faq], error) {

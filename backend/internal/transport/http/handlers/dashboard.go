@@ -175,7 +175,10 @@ func (h DashboardHandler) PostAbsen(c *fiber.Ctx) error {
 	}
 
 	action, _ := firstVal("action")
-	evidence := service.AbsenEvidence{}
+	evidence := service.AbsenEvidence{
+		ActorID:   claims.UserID,
+		ActorRole: claims.Jobs,
+	}
 	evidence.Note, _ = firstVal("catatan_keluar")
 
 	if v, ok := firstVal("latitude"); ok {
@@ -327,9 +330,12 @@ func (h DashboardHandler) AdminAddUser(c *fiber.Ctx) error {
 	if err := service.AssignNewUserRbac(ctx, h.State.Rbac, &newUser); err != nil {
 		return err
 	}
-	if _, err := h.State.Services.Users.Insert(ctx, newUser); err != nil {
+	createdID, err := h.State.Services.Users.Insert(ctx, newUser)
+	if err != nil {
 		return err
 	}
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, createdID, "created", "", newUser.Jobs, actor, newUser.Departement)
 	return c.Status(http.StatusCreated).JSON(dto.MessageResponse{
 		Result: "success",
 		Msg:    i18n.T(ctx, "dashboard.user_created"),
@@ -441,6 +447,24 @@ func (h DashboardHandler) AdminEditUser(c *fiber.Ctx) error {
 
 	if err := h.State.Services.Users.UpdateFields(ctx, oid, fields); err != nil {
 		return err
+	}
+	if len(fields) > 0 {
+		var changed []string
+		for k := range fields {
+			if k != "role" && k != "role_id" && k != "department_id" {
+				changed = append(changed, k)
+			}
+		}
+		action := "updated"
+		fromStatus := ""
+		toStatus := ""
+		if mutated.Jobs != target.Jobs {
+			action = "status_changed"
+			fromStatus = target.Jobs
+			toStatus = mutated.Jobs
+		}
+		actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+		h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, action, fromStatus, toStatus, actor, strings.Join(changed, ", "))
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",

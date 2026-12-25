@@ -103,23 +103,30 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 	}
 
 	setFields := map[string]any{}
+	var changedFields []string
 	if fields.Nama != nil {
 		setFields["nama"] = *fields.Nama
+		changedFields = append(changedFields, "nama")
 	}
 	if fields.NIK != nil {
 		setFields["nik"] = *fields.NIK
+		changedFields = append(changedFields, "nik")
 	}
 	if fields.NoHP != nil {
 		setFields["no_hp"] = *fields.NoHP
+		changedFields = append(changedFields, "no_hp")
 	}
 	if fields.Alamat != nil {
 		setFields["alamat"] = *fields.Alamat
+		changedFields = append(changedFields, "alamat")
 	}
 	if fields.AsalSekolah != nil {
 		setFields["asal_sekolah"] = *fields.AsalSekolah
+		changedFields = append(changedFields, "asal_sekolah")
 	}
 	if newKey != nil {
 		setFields["photo_profile"] = *newKey
+		changedFields = append(changedFields, "foto_profil")
 	}
 
 	if err := h.State.Services.Users.UpdateFields(ctx, oid, setFields); err != nil {
@@ -127,6 +134,17 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 			h.State.Services.Storage.Delete(ctx, *newKey)
 		}
 		return err
+	}
+	if len(changedFields) > 0 {
+		actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+		note := ""
+		for i, f := range changedFields {
+			if i > 0 {
+				note += ", "
+			}
+			note += f
+		}
+		h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, "updated", "", "", actor, note)
 	}
 
 	if newKey != nil && service.IsStorageKey(oldPhoto) && oldPhoto != *newKey {
@@ -174,6 +192,8 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 	}); err != nil {
 		return err
 	}
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, "face_enrolled", "", "", actor, "")
 	return c.Status(http.StatusOK).JSON(dto.EnrollFaceResponse{
 		Result:       "success",
 		Msg:          i18n.T(ctx, "profile.face_enrolled"),

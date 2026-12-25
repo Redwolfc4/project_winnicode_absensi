@@ -23,8 +23,45 @@ export function useMotionEnabled(): boolean {
   return useSyncExternalStore(subscribeMotion, getMotionActive, getMotionServer);
 }
 
+/** Binds a gentle ScrollTrigger onEnter/onLeave transition with shallow offset so elements never vanish. */
+export function bindGentleScrollReveal(trigger: HTMLElement, targets: gsap.TweenTarget, stagger = 0) {
+  const show = (fromY: number) =>
+    gsap.fromTo(
+      targets,
+      { y: fromY, opacity: 0.5 },
+      {
+        y: 0,
+        opacity: 1,
+        duration: 0.45,
+        stagger,
+        ease: "power2.out",
+        overwrite: "auto",
+        clearProps: "transform",
+      },
+    );
+
+  const softLeave = (toY: number) =>
+    gsap.to(targets, {
+      y: toY,
+      opacity: 0.65,
+      duration: 0.3,
+      ease: "power1.out",
+      overwrite: "auto",
+    });
+
+  ScrollTrigger.create({
+    trigger,
+    start: "top 95%",
+    end: "bottom 5%",
+    onEnter: () => show(10),
+    onEnterBack: () => show(-8),
+    onLeave: () => softLeave(-6),
+    onLeaveBack: () => softLeave(8),
+  });
+}
+
 /**
- * Applies coordinated GSAP entrance and ScrollTrigger reveals inside containerRef.
+ * Applies coordinated GSAP entrance and gentle ScrollTrigger transitions inside containerRef.
  * Automatically reverts when disabled via AccessibilityWidget or on unmount.
  */
 export function useGsapReveal(containerRef: RefObject<HTMLElement | null>) {
@@ -39,11 +76,11 @@ export function useGsapReveal(containerRef: RefObject<HTMLElement | null>) {
       const heroItems = scope.querySelectorAll<HTMLElement>('[data-gsap="hero-item"]');
       if (heroItems.length > 0) {
         gsap.from(heroItems, {
-          y: 26,
+          y: 14,
           opacity: 0,
-          duration: 0.72,
-          stagger: 0.1,
-          ease: "power3.out",
+          duration: 0.55,
+          stagger: 0.08,
+          ease: "power2.out",
           clearProps: "transform,opacity",
         });
       }
@@ -51,47 +88,25 @@ export function useGsapReveal(containerRef: RefObject<HTMLElement | null>) {
       const heroMedia = scope.querySelectorAll<HTMLElement>('[data-gsap="hero-media"]');
       if (heroMedia.length > 0) {
         gsap.from(heroMedia, {
-          scale: 0.94,
-          y: 20,
+          scale: 0.97,
+          y: 12,
           opacity: 0,
-          duration: 0.85,
-          delay: 0.12,
-          ease: "power3.out",
+          duration: 0.65,
+          delay: 0.08,
+          ease: "power2.out",
           clearProps: "transform,opacity",
         });
       }
 
       scope.querySelectorAll<HTMLElement>('[data-gsap="stagger-group"]').forEach((group) => {
         const items = group.querySelectorAll<HTMLElement>('[data-gsap-item]');
-        if (items.length === 0) return;
-        gsap.from(items, {
-          y: 24,
-          opacity: 0,
-          duration: 0.6,
-          stagger: 0.08,
-          ease: "power2.out",
-          clearProps: "transform,opacity",
-          scrollTrigger: {
-            trigger: group,
-            start: "top 86%",
-            once: true,
-          },
-        });
+        if (items.length > 0) {
+          bindGentleScrollReveal(group, items, 0.05);
+        }
       });
 
       scope.querySelectorAll<HTMLElement>('[data-gsap="reveal-up"]').forEach((el) => {
-        gsap.from(el, {
-          y: 26,
-          opacity: 0,
-          duration: 0.65,
-          ease: "power2.out",
-          clearProps: "transform,opacity",
-          scrollTrigger: {
-            trigger: el,
-            start: "top 88%",
-            once: true,
-          },
-        });
+        bindGentleScrollReveal(el, el);
       });
     }, scope);
 
@@ -100,4 +115,3 @@ export function useGsapReveal(containerRef: RefObject<HTMLElement | null>) {
 }
 
 export { gsap, ScrollTrigger };
-

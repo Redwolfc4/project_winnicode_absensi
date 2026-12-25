@@ -50,6 +50,7 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	supH := handlers.SupportHandler{State: state}
 	rbacH := handlers.RbacHandler{State: state}
 	notifH := handlers.NotificationsHandler{State: state}
+	actH := handlers.ActivityHandler{State: state}
 	cronH := handlers.CronHandler{State: state}
 	docsH := handlers.DocsHandler{State: state}
 
@@ -113,6 +114,7 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	api.Get("/tasks", tasksH.ListTasks)
 	api.Post("/tasks/add", tasksH.AddTask)
 	api.Post("/tasks/edit", tasksH.EditTask)
+	api.Post("/tasks/advance", tasksH.AdvanceTask)
 	api.Post("/tasks/delete", tasksH.DeleteTask)
 	api.Get("/tasks/export", tasksH.ExportTasks)
 	api.Post("/tasks/bulk-delete", tasksH.BulkDeleteTasks)
@@ -139,11 +141,13 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 
 	// Notifications
 	api.Get("/notifications", notifH.List)
-	api.Post("/notifications", notifH.Publish)
-	api.Post("/notifications/broadcast", notifH.Broadcast)
+	api.Post("/notifications", notifH.Send)
 	api.Post("/notifications/read-all", notifH.MarkAllRead)
 	api.Get("/notifications/stream", notifH.Stream)
 	api.Post("/notifications/:id/read", notifH.MarkRead)
+
+	// Activity Timeline
+	api.Get("/activity/:entity/:id", actH.ListByEntity)
 
 	// Cron
 	api.Get("/cron_task", cronH.CronTask)

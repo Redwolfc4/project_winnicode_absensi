@@ -188,3 +188,35 @@ type Notification struct {
 	Read      bool      `json:"read"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+const (
+	ActivityEntityTasks      = "tasks"
+	ActivityEntityAttendance = "absen_magang"
+	ActivityEntitySupport    = "faq"
+	ActivityEntityUsers      = "users"
+)
+
+// IsValidActivityEntity validates whether an entity_type belongs to the supported timeline tables.
+func IsValidActivityEntity(entityType string) bool {
+	switch entityType {
+	case ActivityEntityTasks, ActivityEntityAttendance, ActivityEntitySupport, ActivityEntityUsers:
+		return true
+	default:
+		return false
+	}
+}
+
+type ActivityLog struct {
+	ID         string    `json:"id"`
+	EntityType string    `json:"entity_type"`
+	EntityID   string    `json:"entity_id"`
+	Action     string    `json:"action"`
+	FromStatus string    `json:"from_status"`
+	ToStatus   string    `json:"to_status"`
+	ActorID    string    `json:"actor_id"`
+	ActorName  string    `json:"actor_name"`
+	ActorEmail string    `json:"actor_email"`
+	ActorRole  string    `json:"actor_role"`
+	Note       string    `json:"note"`
+	CreatedAt  time.Time `json:"created_at"`
+}

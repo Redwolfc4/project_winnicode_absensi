@@ -585,5 +585,23 @@
       "apply": "Done"
     },
     "sessionExpired": "Your session has expired, please sign in again"
+  },
+  "timeline": {
+    "title": "Activity & Status Timeline",
+    "loading": "Loading timeline history…",
+    "empty": "No history events recorded yet.",
+    "by": "By",
+    "actions": {
+      "created": "Record created",
+      "status_changed": "Status updated",
+      "advanced": "Workflow stage advanced",
+      "progress_submitted": "Task progress submitted",
+      "checked_in": "Check-in recorded",
+      "checked_out": "Check-out recorded",
+      "auto_absent": "Marked automatically by system",
+      "updated": "Record updated",
+      "face_enrolled": "Face enrolled",
+      "rbac_updated": "Permissions updated"
+    }
   }
 }
