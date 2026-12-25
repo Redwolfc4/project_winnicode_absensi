@@ -119,6 +119,9 @@
   "profile.face_consent_required": "Persetujuan perekaman wajah diperlukan",
   "profile.face_data_invalid": "Data wajah tidak valid",
   "profile.face_enrolled": "Wajah berhasil didaftarkan",
+  "profile.face_limit_reached": "Maksimal %d wajah dapat didaftarkan",
+  "profile.face_not_found": "Data wajah tidak ditemukan",
+  "profile.face_deleted": "Data wajah berhasil dihapus",
 
   "upload.storage_not_configured": "Penyimpanan dokumen (MinIO) belum dikonfigurasi",
   "upload.file_required": "File wajib diisi",

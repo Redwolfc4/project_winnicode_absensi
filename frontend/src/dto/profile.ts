@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FaceTemplate } from "../models";
 
 /** Batas dan aturan dicerminkan oleh `domain::profile` di backend (backend tetap sumber kebenaran). */
 export const PROFILE_LIMITS = {
@@ -48,5 +49,45 @@ export const toUpdateProfileFormData = (form: ProfileForm, photo: File | null): 
   body.append("alamat", form.address);
   body.append("asal_sekolah", form.school);
   if (photo) body.append("image", photo);
+  return body;
+};
+
+export const FaceTemplateDtoSchema = z.object({
+  id: z.string(),
+  label: z.string().default(""),
+  photo_url: z.string().default(""),
+  created_at: z.string(),
+});
+
+export const FaceListResponseDtoSchema = z.object({
+  result: z.string().optional(),
+  items: z.array(FaceTemplateDtoSchema).default([]),
+  max_faces: z.number().default(5),
+});
+
+export type FaceListResponseDto = z.infer<typeof FaceListResponseDtoSchema>;
+
+export const fromFaceListResponse = (
+  dto: FaceListResponseDto,
+): { items: FaceTemplate[]; maxFaces: number } => ({
+  items: dto.items.map((item) => ({
+    id: item.id,
+    label: item.label,
+    photoUrl: item.photo_url,
+    createdAt: item.created_at,
+  })),
+  maxFaces: dto.max_faces,
+});
+
+export const toEnrollFaceFormData = (
+  descriptor: number[],
+  photo: File | null,
+  label?: string,
+): FormData => {
+  const body = new FormData();
+  body.append("descriptor", JSON.stringify(descriptor));
+  body.append("consent", "true");
+  if (label?.trim()) body.append("label", label.trim());
+  if (photo) body.append("photo", photo);
   return body;
 };

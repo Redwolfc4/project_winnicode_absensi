@@ -77,30 +77,12 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 
 	var faceScore *float64
 	faceVerified := false
-	if s.Config.FaceRequired || len(evidence.Descriptor) > 0 {
-		usr, err := s.Users.FindByID(ctx, userID)
-		if err != nil {
-			return dto.RedirectMessageResponse{}, err
-		}
-		if usr == nil {
-			return dto.RedirectMessageResponse{}, apperror.UnauthorizedKey("common.user_not_found")
-		}
-		if len(usr.FaceEmbedding) == 0 {
-			if s.Config.FaceRequired {
-				return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.face_not_registered")
-			}
-		} else if len(evidence.Descriptor) > 0 {
-			score := core.FaceDistance(evidence.Descriptor, usr.FaceEmbedding)
-			faceScore = &score
-			if score <= s.Config.FaceMatchThreshold {
-				faceVerified = true
-			} else if s.Config.FaceRequired {
-				return dto.RedirectMessageResponse{}, apperror.ForbiddenKey("attendance.face_failed")
-			}
-		} else if s.Config.FaceRequired {
-			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.face_required")
-		}
+	scorePtr, verified, err := s.verifyAttendanceFace(ctx, userID, evidence.Descriptor)
+	if err != nil {
+		return dto.RedirectMessageResponse{}, err
 	}
+	faceScore = scorePtr
+	faceVerified = verified
 
 	var distanceM *float64
 	locationStatus := ""

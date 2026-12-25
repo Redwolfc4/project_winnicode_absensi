@@ -9,6 +9,7 @@ import (
 
 type AppServices struct {
 	Users      *repository.UserRepo
+	Faces      *repository.FaceRepo
 	Attendance *repository.AttendanceRepo
 	Tasks      *repository.CachedTaskRepo
 	Support    *repository.CachedSupportRepo

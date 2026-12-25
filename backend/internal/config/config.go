@@ -205,7 +205,7 @@ func Load() AppConfig {
 		OfficeLatitude:       officeLat,
 		OfficeLongitude:      officeLng,
 		OfficeRadiusM:        radius,
-		FaceRequired:         envFlag("FACE_REQUIRED", strictEnv),
+		FaceRequired:         envFlag("FACE_REQUIRED", true),
 		RequireGeofence:      envFlag("REQUIRE_GEOFENCE", strictEnv),
 		FaceMatchThreshold:   faceThreshold,
 		EnableAPIDocs:        enableDocs,

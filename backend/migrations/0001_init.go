@@ -30,6 +30,7 @@ var baseTableSpecs = []struct {
 	{name: "sessions", initSQL: queryCreateSessions},
 	{name: "notifications", initSQL: queryCreateNotifications},
 	{name: "activity_logs", initSQL: queryCreateActivityLogs},
+	{name: "user_faces", initSQL: queryCreateUserFaces},
 }
 
 // TableSpecs returns every required table and the full idempotent DDL needed to recreate it if missing.

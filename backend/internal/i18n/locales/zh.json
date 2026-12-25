@@ -119,6 +119,9 @@
   "profile.face_consent_required": "需要同意采集人脸信息",
   "profile.face_data_invalid": "人脸数据无效",
   "profile.face_enrolled": "人脸信息录入成功",
+  "profile.face_limit_reached": "最多可录入 %d 个人脸模板",
+  "profile.face_not_found": "未找到已录入的人脸信息",
+  "profile.face_deleted": "已删除人脸模板",
 
   "upload.storage_not_configured": "文件存储 (MinIO) 尚未配置",
   "upload.file_required": "请上传文件",

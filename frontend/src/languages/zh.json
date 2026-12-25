@@ -428,6 +428,13 @@
     "faceNotRegistered": "面部尚未登记。",
     "enrollFace": "登记面部",
     "reenrollFace": "更新面部",
+    "addFace": "添加面部",
+    "faceListTitle": "已登记的人脸列表",
+    "faceLabel": "人脸名称 / 标签（可选）",
+    "faceLabelPlaceholder": "例如：主用人脸、佩戴眼镜...",
+    "faceEmpty": "尚未保存任何人脸模板。",
+    "faceActive": "启用中",
+    "faceQuota": "已登记 {count} / {max}",
     "cropTitle": "调整头像",
     "cropHint": "拖拽平移，使用滑杆或滚动缩放。结果将按圆形头像框裁剪。",
     "cropZoom": "缩放",
@@ -612,6 +619,7 @@
       "auto_absent": "系统自动标记",
       "updated": "信息已更新",
       "face_enrolled": "已录入人脸",
+      "face_deleted": "已删除人脸",
       "rbac_updated": "权限已更新"
     }
   }

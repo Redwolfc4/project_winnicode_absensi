@@ -8,6 +8,10 @@ import {
   AttendanceListResponseDtoSchema,
   fromAttendanceListResponse,
 } from "../dto/attendance";
+import {
+  FaceListResponseDtoSchema,
+  fromFaceListResponse,
+} from "../dto/profile";
 import type { ActivityEntityType } from "../models";
 import { MeResponseDtoSchema, fromMeResponse } from "../dto/auth/session";
 import { DashboardResponseDtoSchema, fromDashboardResponse } from "../dto/dashboard";
@@ -154,6 +158,15 @@ export const useProfileQuery = () =>
     queryKey: ["profile"],
     queryFn: async () =>
       fromMeResponse(await apiFetch("/api/profiles", {}, MeResponseDtoSchema)),
+  });
+
+export const useProfileFacesQuery = () =>
+  useQuery({
+    queryKey: ["profile", "faces"],
+    queryFn: async () =>
+      fromFaceListResponse(
+        await apiFetch("/api/profiles/faces", {}, FaceListResponseDtoSchema),
+      ),
   });
 
 export const fetchActivityTimeline = async (entityType: ActivityEntityType, entityId: string) =>

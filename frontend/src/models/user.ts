@@ -25,3 +25,10 @@ export interface User {
   faceEnrolled: boolean;
   faceEnrolledAt?: string | null;
 }
+
+export interface FaceTemplate {
+  id: string;
+  label: string;
+  photoUrl: string;
+  createdAt: string;
+}

@@ -194,6 +194,7 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 
 	services := &service.AppServices{
 		Users:      repository.NewUserRepo(pool),
+		Faces:      repository.NewFaceRepo(pool),
 		Attendance: repository.NewAttendanceRepo(pool),
 		Tasks:      repository.NewCachedTaskRepo(repository.NewTaskRepo(pool), cache),
 		Support:    repository.NewCachedSupportRepo(repository.NewSupportRepo(pool), cache),

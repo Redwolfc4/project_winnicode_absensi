@@ -119,6 +119,9 @@
   "profile.face_consent_required": "Face capture consent is required",
   "profile.face_data_invalid": "Invalid face data",
   "profile.face_enrolled": "Face enrolled successfully",
+  "profile.face_limit_reached": "Maximum %d faces can be registered",
+  "profile.face_not_found": "Registered face not found",
+  "profile.face_deleted": "Registered face deleted",
 
   "upload.storage_not_configured": "Document storage (MinIO) is not configured",
   "upload.file_required": "File is required",

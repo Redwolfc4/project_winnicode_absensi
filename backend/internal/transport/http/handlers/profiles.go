@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"encoding/json"
 	"log/slog"
 	"math"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -165,12 +168,59 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 	})
 }
 
+func (h ProfilesHandler) ListFaces(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
+	if err != nil {
+		return err
+	}
+	items, err := h.State.Services.ListUserFaces(c.UserContext(), oid)
+	if err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(dto.FaceListResponse{
+		Result:   "success",
+		Items:    items,
+		MaxFaces: service.MaxFacesPerUser,
+	})
+}
+
 func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
 	var body dto.EnrollFaceRequest
-	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequestKey("common.invalid_payload")
+	var photoBytes []byte
+
+	ct := strings.ToLower(c.Get(fiber.HeaderContentType))
+	if strings.Contains(ct, "multipart/form-data") {
+		form, err := c.MultipartForm()
+		if err != nil {
+			return apperror.BadRequestKey("common.invalid_form", err)
+		}
+		if vals := form.Value["consent"]; len(vals) > 0 {
+			parsedConsent, _ := strconv.ParseBool(strings.TrimSpace(vals[0]))
+			body.Consent = parsedConsent
+		}
+		if vals := form.Value["label"]; len(vals) > 0 {
+			body.Label = vals[0]
+		}
+		if vals := form.Value["descriptor"]; len(vals) > 0 {
+			if err := json.Unmarshal([]byte(vals[0]), &body.Descriptor); err != nil {
+				return apperror.BadRequestKey("profile.face_data_invalid")
+			}
+		}
+		if files := form.File["photo"]; len(files) > 0 {
+			raw, err := readMultipartFile(files[0], service.MaxPhotoBytes, "attendance.photo_too_large", "attendance.photo_read_failed")
+			if err != nil {
+				return err
+			}
+			photoBytes = raw
+		}
+	} else {
+		if err := c.BodyParser(&body); err != nil {
+			return apperror.BadRequestKey("common.invalid_payload")
+		}
 	}
+
 	if !body.Consent {
 		return apperror.BadRequestKey("profile.face_consent_required")
 	}
@@ -187,18 +237,41 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 		return err
 	}
 	ctx := c.UserContext()
-	if err := h.State.Services.Users.UpdateFields(ctx, oid, map[string]any{
-		"face_embedding":   body.Descriptor,
-		"face_enrolled_at": core.NowJakarta().Format("2006-01-02 15:04:05"),
-	}); err != nil {
+	created, err := h.State.Services.EnrollUserFace(ctx, oid, body.Label, body.Descriptor, photoBytes)
+	if err != nil {
 		return err
 	}
 	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
-	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, "face_enrolled", "", "", actor, "")
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, oid, "face_enrolled", "", "", actor, created.Label)
 	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, oid, "face_enrolled", oid)
 	return c.Status(http.StatusOK).JSON(dto.EnrollFaceResponse{
 		Result:       "success",
 		Msg:          i18n.T(ctx, "profile.face_enrolled"),
 		FaceEnrolled: true,
+		Face:         &created,
+	})
+}
+
+func (h ProfilesHandler) DeleteFace(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	userID, err := core.ParseObjectID(claims.UserID, "label.user_id")
+	if err != nil {
+		return err
+	}
+	faceID, err := core.ParseObjectID(c.Params("id"), "label.user_id")
+	if err != nil {
+		return apperror.BadRequestKey("profile.face_not_found")
+	}
+	ctx := c.UserContext()
+	deletedLabel, err := h.State.Services.DeleteUserFace(ctx, userID, faceID)
+	if err != nil {
+		return err
+	}
+	actor := h.State.Services.ResolveActor(ctx, claims.UserID, claims.Jobs)
+	h.State.Services.RecordActivity(ctx, domain.ActivityEntityUsers, userID, "face_deleted", "", "", actor, deletedLabel)
+	h.State.Services.Realtime.PublishEntityChange(domain.ActivityEntityUsers, userID, "face_deleted", userID)
+	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
+		Result: "success",
+		Msg:    i18n.T(ctx, "profile.face_deleted"),
 	})
 }

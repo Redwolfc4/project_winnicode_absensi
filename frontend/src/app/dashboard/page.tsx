@@ -62,7 +62,6 @@ export default function DashboardPage() {
 
   const [detail, setDetail] = useState<User | null>(null);
   const [pendingAction, setPendingAction] = useState<"Masuk" | "Keluar" | null>(null);
-  const faceRequired = process.env.NEXT_PUBLIC_FACE_REQUIRED === "true";
 
   useEffect(() => {
     if (isError) router.push("/sign-in");
@@ -205,8 +204,8 @@ export default function DashboardPage() {
                   : null}
               </p>
             ) : null}
-            {faceRequired && !user.faceEnrolled && (
-              <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+            {!user.faceEnrolled && (
+              <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
                 {t.faceNotEnrolled}{" "}
                 <Link href="/my-profiles" className="font-semibold underline">
                   {dict.profile.faceTitle}
@@ -216,8 +215,9 @@ export default function DashboardPage() {
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                disabled={data?.todayStatus?.hasCheckedIn || absenMutation.isPending}
+                disabled={!user.faceEnrolled || data?.todayStatus?.hasCheckedIn || absenMutation.isPending}
                 onClick={() => {
+                  if (!user.faceEnrolled) return;
                   absenMutation.reset();
                   setPendingAction("Masuk");
                 }}
@@ -228,11 +228,13 @@ export default function DashboardPage() {
               <button
                 type="button"
                 disabled={
+                  !user.faceEnrolled ||
                   !data?.todayStatus?.hasCheckedIn ||
                   data?.todayStatus?.hasCheckedOut ||
                   absenMutation.isPending
                 }
                 onClick={() => {
+                  if (!user.faceEnrolled) return;
                   absenMutation.reset();
                   setPendingAction("Keluar");
                 }}
@@ -300,7 +302,8 @@ export default function DashboardPage() {
         <AttendanceCapture
           title={pendingAction === "Masuk" ? t.checkIn : t.checkOut}
           autoSubmitSeconds={3}
-          faceRequired={faceRequired}
+          faceRequired
+          faceEnrolled={Boolean(user?.faceEnrolled)}
           livenessCheck
           failed={absenMutation.isError}
           withPhoto
@@ -323,6 +326,7 @@ export default function DashboardPage() {
             retryFailed: dict.attendanceCapture.retryFailed,
             moveIntoArea: dict.attendanceCapture.moveIntoArea,
             moveCloser: dict.attendanceCapture.moveCloser,
+            notEnrolled: t.faceNotEnrolled,
           }}
           cancelLabel={dict.common.cancel}
           closeLabel={dict.common.close}

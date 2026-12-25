@@ -5,19 +5,22 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import AttendanceCapture from "../../components/attendance/AttendanceCapture";
+import ConfirmModal from "../../components/ui/ConfirmModal";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
 import FormHelper from "../../components/ui/FormHelper";
 import PhotoCropModal from "../../components/profile/PhotoCropModal";
 import { getDictionary } from "../../languages";
-import { apiFetch, useProfileQuery } from "../../lib/api";
+import { apiFetch, useProfileFacesQuery, useProfileQuery } from "../../lib/api";
 import { blockNonDigitKey, digitsOnly } from "../../lib/digits";
 import { useLanguage } from "../../lib/useLanguage";
 import { toFieldErrors } from "../../lib/validation";
+import type { FaceTemplate } from "../../models";
 import { ApiMessageDtoSchema, fromApiMessage } from "../../dto/common";
 import {
   PROFILE_LIMITS,
   ProfileFormSchema,
   ProfilePhotoSchema,
+  toEnrollFaceFormData,
   toUpdateProfileFormData,
 } from "../../dto/profile";
 import type { FieldErrors } from "../../types/lib/schemas";
@@ -29,6 +32,7 @@ export default function MyProfilesPage() {
   const dict = getDictionary(language);
   const t = dict.profile;
   const { data, isError } = useProfileQuery();
+  const facesQuery = useProfileFacesQuery();
 
   const [nama, setNama] = useState<string | null>(null);
   const [noHp, setNoHp] = useState<string | null>(null);
@@ -41,6 +45,7 @@ export default function MyProfilesPage() {
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [showEnroll, setShowEnroll] = useState(false);
+  const [deletingFace, setDeletingFace] = useState<FaceTemplate | null>(null);
 
   useEffect(() => {
     if (isError) router.push("/sign-in");
@@ -81,16 +86,31 @@ export default function MyProfilesPage() {
   });
 
   const enrollMutation = useMutation({
-    mutationFn: async (descriptor: number[]) =>
+    mutationFn: async (payload: { descriptor: number[]; photo: File | null; label?: string }) =>
       fromApiMessage(
         await apiFetch("/api/profiles/face", {
           method: "POST",
-          body: JSON.stringify({ descriptor, consent: true }),
+          body: toEnrollFaceFormData(payload.descriptor, payload.photo, payload.label),
         }, ApiMessageDtoSchema),
       ),
     onSuccess: () => {
       setShowEnroll(false);
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
+      void queryClient.invalidateQueries({ queryKey: ["profile", "faces"] });
+    },
+  });
+
+  const deleteFaceMutation = useMutation({
+    mutationFn: async (faceId: string) =>
+      fromApiMessage(
+        await apiFetch(`/api/profiles/face/${encodeURIComponent(faceId)}`, {
+          method: "DELETE",
+        }, ApiMessageDtoSchema),
+      ),
+    onSuccess: () => {
+      setDeletingFace(null);
+      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+      void queryClient.invalidateQueries({ queryKey: ["profile", "faces"] });
     },
   });
 
@@ -248,20 +268,104 @@ export default function MyProfilesPage() {
           </button>
         </form>
         <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
-          <h3 className="mb-1 text-sm font-bold">{t.faceTitle}</h3>
-          <p className="mb-3 text-sm text-slate-500">
-            {user?.faceEnrolled ? t.faceRegistered : t.faceNotRegistered}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              enrollMutation.reset();
-              setShowEnroll(true);
-            }}
-            className="rounded-xl bg-[#ff66c4] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#fa1fa6]"
-          >
-            {user?.faceEnrolled ? t.reenrollFace : t.enrollFace}
-          </button>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold">{t.faceTitle}</h3>
+                {facesQuery.data && (
+                  <span className="rounded-full bg-pink-50 px-2.5 py-0.5 text-xs font-semibold text-[#fa1fa6] dark:bg-pink-950/50 dark:text-pink-300">
+                    {t.faceQuota
+                      .replace("{count}", String(facesQuery.data.items.length))
+                      .replace("{max}", String(facesQuery.data.maxFaces))}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-sm text-slate-500">
+                {user?.faceEnrolled || (facesQuery.data?.items.length ?? 0) > 0
+                  ? t.faceRegistered
+                  : t.faceNotRegistered}
+              </p>
+            </div>
+            {(facesQuery.data?.items.length ?? 0) < (facesQuery.data?.maxFaces ?? 5) && (
+              <button
+                type="button"
+                onClick={() => {
+                  enrollMutation.reset();
+                  setShowEnroll(true);
+                }}
+                className="rounded-xl bg-[#ff66c4] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#fa1fa6]"
+              >
+                {(facesQuery.data?.items.length ?? 0) > 0 ? `+ ${t.addFace}` : t.enrollFace}
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4">
+            <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              {t.faceListTitle}
+            </h4>
+            {facesQuery.isLoading ? (
+              <p className="text-xs text-slate-500">{dict.table.loading}</p>
+            ) : !facesQuery.data || facesQuery.data.items.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 px-4 py-5 text-center text-xs text-slate-500 dark:border-slate-800">
+                {t.faceEmpty}
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {facesQuery.data.items.map((face) => (
+                  <div
+                    key={face.id}
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3 transition hover:border-pink-300 dark:border-slate-800 dark:bg-slate-800/40"
+                  >
+                    {face.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={face.photoUrl}
+                        alt={face.label}
+                        className="h-14 w-14 shrink-0 rounded-xl border border-pink-200 object-cover dark:border-pink-900/50"
+                      />
+                    ) : (
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-pink-50 text-[#fa1fa6] dark:bg-pink-950/50 dark:text-pink-300">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-6 w-6" aria-hidden="true">
+                          <circle cx="12" cy="8" r="4" />
+                          <path d="M5 20a7 7 0 0 1 14 0" />
+                        </svg>
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold">{face.label}</p>
+                        <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          {t.faceActive}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {new Intl.DateTimeFormat(
+                          language === "id" ? "id-ID" : language === "zh" ? "zh-CN" : "en-US",
+                          {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            timeZone: "Asia/Jakarta",
+                          },
+                        ).format(new Date(face.createdAt))}{" "}
+                        WIB
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingFace(face)}
+                        className="mt-1.5 text-xs font-medium text-rose-600 hover:underline dark:text-rose-400"
+                      >
+                        {dict.common.delete}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {cropFile && (
@@ -279,12 +383,13 @@ export default function MyProfilesPage() {
       {showEnroll && (
         <AttendanceCapture
           title={t.faceTitle}
-          submitLabel={user?.faceEnrolled ? t.reenrollFace : t.enrollFace}
+          submitLabel={(facesQuery.data?.items.length ?? 0) > 0 ? t.addFace : t.enrollFace}
           faceRequired
           livenessCheck
           failed={enrollMutation.isError}
-          withPhoto={false}
+          withPhoto
           withGeo={false}
+          labelField={{ label: t.faceLabel, placeholder: t.faceLabelPlaceholder }}
           consentLabel={dict.attendanceCapture.consent}
           labels={{
             camera: dict.attendanceCapture.camera,
@@ -307,10 +412,23 @@ export default function MyProfilesPage() {
           closeLabel={dict.common.close}
           onClose={() => setShowEnroll(false)}
           onCapture={(result) => {
-            if (result.descriptor) enrollMutation.mutate(result.descriptor);
+            if (result.descriptor) {
+              enrollMutation.mutate({
+                descriptor: result.descriptor,
+                photo: result.photo,
+                label: result.label,
+              });
+            }
           }}
         />
       )}
+      <ConfirmModal
+        open={!!deletingFace}
+        message={dict.common.confirmDeleteNamed.replace("{name}", deletingFace?.label ?? "")}
+        loading={deleteFaceMutation.isPending}
+        onClose={() => setDeletingFace(null)}
+        onConfirm={() => deletingFace && deleteFaceMutation.mutate(deletingFace.id)}
+      />
     </AppShell>
   );
 }

@@ -124,7 +124,9 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	// Profiles & Uploads
 	api.Get("/profiles", profH.GetProfile)
 	api.Post("/profiles", profH.UpdateProfile)
+	api.Get("/profiles/faces", profH.ListFaces)
 	api.Post("/profiles/face", profH.EnrollFace)
+	api.Delete("/profiles/face/:id", profH.DeleteFace)
 	api.Post("/uploads/document", upH.UploadDocument)
 	api.Get("/uploads/document/:user/:file", upH.OpenDocument)
 

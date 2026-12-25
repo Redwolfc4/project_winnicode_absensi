@@ -18,6 +18,7 @@ import (
 
 const (
 	PhotoPrefix      = "avatars/"
+	FacePrefix       = "faces/"
 	AttendancePrefix = "attendance/"
 	DocumentPrefix   = "documents/"
 	MaxPhotoBytes    = 2 * 1024 * 1024
@@ -181,7 +182,9 @@ func (s *Storage) PhotoURL(ctx context.Context, stored string) string {
 }
 
 func IsStorageKey(stored string) bool {
-	return strings.HasPrefix(stored, PhotoPrefix) || strings.HasPrefix(stored, AttendancePrefix)
+	return strings.HasPrefix(stored, PhotoPrefix) ||
+		strings.HasPrefix(stored, FacePrefix) ||
+		strings.HasPrefix(stored, AttendancePrefix)
 }
 
 func SniffImage(data []byte) (contentType, ext string, ok bool) {
@@ -206,6 +209,10 @@ func SniffDocument(data []byte) (contentType, ext string, ok bool) {
 
 func AvatarKey(userID, ext string) string {
 	return fmt.Sprintf("%s%s/%s.%s", PhotoPrefix, userID, uuid.NewString(), ext)
+}
+
+func FaceKey(userID, ext string) string {
+	return fmt.Sprintf("%s%s/%s.%s", FacePrefix, userID, uuid.NewString(), ext)
 }
 
 func AttendanceKey(userID, ext string) string {

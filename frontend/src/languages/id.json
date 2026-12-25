@@ -428,6 +428,13 @@
     "faceNotRegistered": "Wajah belum didaftarkan.",
     "enrollFace": "Daftarkan Wajah",
     "reenrollFace": "Perbarui Wajah",
+    "addFace": "Tambah Wajah",
+    "faceListTitle": "Daftar Wajah Terdaftar",
+    "faceLabel": "Nama / Label Wajah",
+    "faceLabelPlaceholder": "Contoh: Wajah Utama, Pakai Kacamata...",
+    "faceEmpty": "Belum ada data wajah yang tersimpan.",
+    "faceActive": "Aktif",
+    "faceQuota": "{count} / {max} terdaftar",
     "cropTitle": "Sesuaikan Foto Profil",
     "cropHint": "Seret gambar untuk menggeser, gunakan slider atau scroll untuk zoom. Hasil mengikuti bingkai bulat foto profil.",
     "cropZoom": "Zoom",
@@ -612,6 +619,7 @@
       "auto_absent": "Ditandai otomatis oleh sistem",
       "updated": "Data diperbarui",
       "face_enrolled": "Wajah didaftarkan",
+      "face_deleted": "Wajah dihapus",
       "rbac_updated": "Hak akses diperbarui"
     }
   }

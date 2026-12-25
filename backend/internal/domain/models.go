@@ -220,3 +220,12 @@ type ActivityLog struct {
 	Note       string    `json:"note"`
 	CreatedAt  time.Time `json:"created_at"`
 }
+
+type UserFace struct {
+	ID        string    `json:"id"`
+	UserID    string    `json:"user_id"`
+	Label     string    `json:"label"`
+	PhotoKey  string    `json:"photo_key"`
+	Embedding []float64 `json:"embedding"`
+	CreatedAt time.Time `json:"created_at"`
+}

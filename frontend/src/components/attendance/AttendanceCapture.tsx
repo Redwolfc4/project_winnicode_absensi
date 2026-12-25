@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { detectFaceTelemetry, loadFaceModels } from "../../lib/face";
-import FormField from "../ui/FormField";
+import FormField, { fieldInputClass } from "../ui/FormField";
 import SelectField from "../ui/SelectField";
 
 export interface AttendanceCaptureResult {
   descriptor: number[] | null;
   photo: File | null;
   geo: { latitude: number; longitude: number; accuracy: number } | null;
+  label?: string;
 }
 
 interface CameraOption {
@@ -25,6 +26,8 @@ interface AttendanceCaptureProps {
   autoSubmitSeconds?: number;
   /** Submit stays disabled until a face is detected inside the scanner area. */
   faceRequired: boolean;
+  /** False bila akun belum mendaftarkan wajah (deteksi absensi dinonaktifkan hingga daftar di Profil). */
+  faceEnrolled?: boolean;
   /** Aktifkan tantangan tolah-toleh kepala (kiri -> kanan -> lurus) saat model wajah aktif. */
   livenessCheck?: boolean;
   /** Menandai kegagalan verifikasi/submit dari server agar ring merah kedap-kedip + muter aktif. */
@@ -35,6 +38,8 @@ interface AttendanceCaptureProps {
   withGeo: boolean;
   /** When set, a consent checkbox is shown and required (face enrollment). */
   consentLabel?: string;
+  /** Optional label input when registering multiple face templates. */
+  labelField?: { label: string; placeholder: string };
   labels: {
     camera: string;
     faceDetected: string;
@@ -53,6 +58,7 @@ interface AttendanceCaptureProps {
     retryFailed?: string;
     moveIntoArea?: string;
     moveCloser?: string;
+    notEnrolled?: string;
   };
   cancelLabel: string;
   closeLabel?: string;
@@ -82,11 +88,13 @@ export default function AttendanceCapture({
   submitLabel,
   autoSubmitSeconds = 0,
   faceRequired,
+  faceEnrolled = true,
   livenessCheck = false,
   failed = false,
   withPhoto,
   withGeo,
   consentLabel,
+  labelField,
   labels,
   cancelLabel,
   closeLabel,
@@ -117,6 +125,7 @@ export default function AttendanceCapture({
   );
   const [geoGraceDone, setGeoGraceDone] = useState(!withGeo);
   const [consent, setConsent] = useState(false);
+  const [faceLabel, setFaceLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
@@ -222,7 +231,7 @@ export default function AttendanceCapture({
   }, [refreshCameras, stopStream]);
 
   useEffect(() => {
-    if (!modelReady) return;
+    if (!modelReady || !faceEnrolled) return;
     const timer = window.setInterval(async () => {
       if (failed && !failureAckRef.current) {
         failureAckRef.current = true;
@@ -272,7 +281,7 @@ export default function AttendanceCapture({
       }
     }, 320);
     return () => window.clearInterval(timer);
-  }, [modelReady, livenessCheck, failed]);
+  }, [modelReady, faceEnrolled, livenessCheck, failed]);
 
   useEffect(() => {
     if (!withGeo || !navigator.geolocation) return;
@@ -352,14 +361,15 @@ export default function AttendanceCapture({
         descriptor: descriptorRef.current ? Array.from(descriptorRef.current) : null,
         photo,
         geo,
+        label: faceLabel.trim() || undefined,
       });
     } finally {
       setBusy(false);
     }
-  }, [faceInArea, withPhoto, capturePhoto, onCapture, geo]);
+  }, [faceInArea, withPhoto, capturePhoto, onCapture, geo, faceLabel]);
 
   const livenessSatisfied = !livenessCheck || modelFailed || livenessStep === "done";
-  const areaReady = modelFailed ? !faceRequired : faceDetected && faceInArea;
+  const areaReady = faceEnrolled && (modelFailed ? !faceRequired : faceDetected && faceInArea);
   const isAutoMode = autoSubmitSeconds > 0 && !consentLabel;
   const readyForAuto =
     isAutoMode &&
@@ -418,17 +428,19 @@ export default function AttendanceCapture({
           ? labels.lookCenter ?? "Hadap lurus ke kamera"
           : labels.livenessPassed ?? labels.faceDetected;
 
-  const guideMessage = failed
-    ? labels.retryFailed ?? labels.faceNotDetected
-    : !faceDetected
-      ? labels.faceNotDetected
-      : !faceInArea
-        ? faceTooFar
-          ? labels.moveCloser ?? labels.moveIntoArea ?? labels.faceNotDetected
-          : labels.moveIntoArea ?? labels.faceNotDetected
-        : livenessCheck && !livenessSatisfied
-          ? livenessPrompt
-          : labels.livenessPassed ?? labels.faceDetected;
+  const guideMessage = !faceEnrolled
+    ? labels.notEnrolled ?? labels.faceNotDetected
+    : failed
+      ? labels.retryFailed ?? labels.faceNotDetected
+      : !faceDetected
+        ? labels.faceNotDetected
+        : !faceInArea
+          ? faceTooFar
+            ? labels.moveCloser ?? labels.moveIntoArea ?? labels.faceNotDetected
+            : labels.moveIntoArea ?? labels.faceNotDetected
+          : livenessCheck && !livenessSatisfied
+            ? livenessPrompt
+            : labels.livenessPassed ?? labels.faceDetected;
 
   const steps = [
     {
@@ -638,6 +650,22 @@ export default function AttendanceCapture({
                   ? labels.submitting ?? "Mengirim…"
                   : (labels.autoCountdown ?? "{seconds}s").replace("{seconds}", String(displayedCountdown))}
               </span>
+            </div>
+          )}
+
+          {labelField && (
+            <div className="mt-3.5">
+              <FormField label={labelField.label} htmlFor="attendance-face-label">
+                <input
+                  id="attendance-face-label"
+                  type="text"
+                  maxLength={60}
+                  value={faceLabel}
+                  onChange={(e) => setFaceLabel(e.target.value)}
+                  placeholder={labelField.placeholder}
+                  className={fieldInputClass(false)}
+                />
+              </FormField>
             </div>
           )}
 
