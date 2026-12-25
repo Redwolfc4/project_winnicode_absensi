@@ -1,16 +1,11 @@
 "use client";
 
 import { create } from "zustand";
-import type { ToastItem, ToastVariant } from "../types/components/ui/toast";
+import type { ToastVariant } from "../types/components/ui/toast";
+import type { ToastStore } from "../types/lib/toast";
 
 const MAX_VISIBLE = 4;
 const DURATION: Record<ToastVariant, number> = { success: 4000, info: 4000, warning: 6000, error: 7000 };
-
-interface ToastStore {
-  items: ToastItem[];
-  push: (variant: ToastVariant, message: string, duration?: number) => void;
-  dismiss: (id: number) => void;
-}
 
 let nextId = 1;
 

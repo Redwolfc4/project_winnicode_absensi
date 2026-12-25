@@ -10,14 +10,9 @@ import BaseModal from "../ui/BaseModal";
 import FormField, { fieldInputClass } from "../ui/FormField";
 import LinkOrUploadField from "../ui/LinkOrUploadField";
 import UserNameSelect from "../ui/UserNameSelect";
+import type { TaskFormValues } from "../../types/components/tasks/TaskFormModal";
 
-export interface TaskFormValues {
-  name: string;
-  sendToUser: string;
-  deadline: string;
-  inputLink: string;
-  description: string;
-}
+export type { TaskFormValues } from "../../types/components/tasks/TaskFormModal";
 
 const FORM_ID = "task-form";
 const ORDER = ["name", "sendToUser", "deadline", "inputLink", "description"];

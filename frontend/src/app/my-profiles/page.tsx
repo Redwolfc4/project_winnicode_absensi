@@ -176,28 +176,29 @@ export default function MyProfilesPage() {
   return (
     <AppShell user={user} title={t.title}>
       <div className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
-        <label
-          onDragEnter={(e) => {
-            e.preventDefault();
-            setPhotoDragging(true);
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!photoDragging) setPhotoDragging(true);
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault();
-            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-            setPhotoDragging(false);
-          }}
-          onDrop={handleDropPhoto}
-          className={`group mb-5 flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed p-3.5 transition ${
-            photoDragging
-              ? "border-[#ff66c4] bg-pink-50/70 dark:bg-pink-950/30"
-              : "border-slate-200 bg-slate-50/50 hover:border-pink-300 hover:bg-pink-50/30 dark:border-slate-700/80 dark:bg-slate-800/30 dark:hover:border-pink-800"
-          }`}
-        >
-          <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-pink-200 shadow-xs transition group-hover:border-[#ff66c4] dark:border-pink-900/60">
+        <div className="mb-5 flex items-center gap-4">
+          <label
+            title={t.photoDropHint}
+            onDragEnter={(e) => {
+              e.preventDefault();
+              setPhotoDragging(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!photoDragging) setPhotoDragging(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+              setPhotoDragging(false);
+            }}
+            onDrop={handleDropPhoto}
+            className={`group relative block h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-full border-2 shadow-xs transition ${
+              photoDragging
+                ? "scale-105 border-[#ff66c4] ring-4 ring-pink-200/80 dark:ring-pink-900/60"
+                : "border-pink-200 hover:border-[#ff66c4] dark:border-pink-900/60 dark:hover:border-[#ff66c4]"
+            }`}
+          >
             <img
               src={valPhoto || "/avatar-default.png"}
               alt={valNama}
@@ -205,33 +206,25 @@ export default function MyProfilesPage() {
             />
             <span
               aria-hidden="true"
-              className={`absolute inset-0 flex flex-col items-center justify-center bg-slate-950/55 text-[10px] font-semibold text-white transition-opacity ${
+              className={`absolute inset-0 flex items-center justify-center bg-slate-950/55 text-white transition-opacity ${
                 photoDragging ? "opacity-100" : "opacity-0 group-hover:opacity-100"
               }`}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="mb-0.5 h-5 w-5">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
                 <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
                 <circle cx="12" cy="13" r="3" />
               </svg>
             </span>
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-800 transition group-hover:text-[#fa1fa6] dark:text-slate-100">
-              {t.changePhoto}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {photoDragging ? t.photoDropActive : t.photoDropHint}
-            </p>
-          </div>
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            aria-label={t.changePhoto}
-            aria-describedby={errors.photo ? "prof-photo-error" : undefined}
-            onChange={handlePickPhoto}
-            className="hidden"
-          />
-        </label>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label={t.changePhoto}
+              aria-describedby={errors.photo ? "prof-photo-error" : undefined}
+              onChange={handlePickPhoto}
+              className="hidden"
+            />
+          </label>
+        </div>
         {errors.photo && (
           <FormHelper id="prof-photo-error" variant="invalid">
             {errors.photo}

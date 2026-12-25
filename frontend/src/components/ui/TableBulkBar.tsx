@@ -3,19 +3,8 @@
 import { getDictionary } from "../../languages";
 import { useLanguage } from "../../lib/useLanguage";
 import type { ActionMenuItem } from "../../types/components/ui/table";
+import type { TableBulkBarProps } from "../../types/components/ui/TableBulkBar";
 import { DropdownActionMenu } from "./ActionMenu";
-
-interface TableBulkBarProps {
-  /** Teks hitungan, mis. hasil `dict.common.selectedCount.replace("{count}", "3")`. */
-  selectedText: string;
-  selectedCount?: number;
-  exportCsvLabel: string;
-  exportExcelLabel: string;
-  deleteLabel?: string;
-  onExport: (format: "csv" | "xlsx") => void;
-  onDelete?: () => void;
-  disabled?: boolean;
-}
 
 function DownloadIcon() {
   return (

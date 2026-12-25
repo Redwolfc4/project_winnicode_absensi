@@ -3,10 +3,13 @@
 import { useEffect, useRef } from "react";
 import { ensureGSAP, gsap, useMotionEnabled } from "../../lib/gsap";
 import type { Task } from "../../models";
+import {
+  WORKFLOW_STAGES,
+  type TaskWorkflowBarProps,
+  type WorkflowStage,
+} from "../../types/components/tasks/TaskWorkflowBar";
 
-export const WORKFLOW_STAGES = ["Pending", "Submitted", "Diterima", "Selesai"] as const;
-
-type WorkflowStage = (typeof WORKFLOW_STAGES)[number];
+export { WORKFLOW_STAGES };
 
 const STAGE_TONE: Record<WorkflowStage, { iconBox: string; stepPill: string }> = {
   Pending: {
@@ -64,15 +67,6 @@ export function getWorkflowStep(status: string, backendStep?: number): number {
   }
   const idx = WORKFLOW_STAGES.indexOf(status as (typeof WORKFLOW_STAGES)[number]);
   return idx >= 0 ? idx + 1 : 1;
-}
-
-interface TaskWorkflowBarProps {
-  status: string;
-  step?: number;
-  totalSteps?: number;
-  variant?: "compact" | "full";
-  onAdvance?: () => void;
-  advancing?: boolean;
 }
 
 /**

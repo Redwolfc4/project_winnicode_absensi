@@ -1,6 +1,8 @@
 "use client";
 
-export type StatKind = "participants" | "present" | "late" | "absent" | "leave";
+import type { StatKind } from "../../types/components/dashboard/StatCard";
+
+export type { StatKind } from "../../types/components/dashboard/StatCard";
 
 const STAT_TONES: Record<StatKind, { valueColor: string; iconBg: string }> = {
   participants: {

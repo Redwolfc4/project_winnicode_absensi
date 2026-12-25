@@ -2,21 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchDashboard } from "../../lib/api";
-import type { User } from "../../models";
+import type { UserNameSelectProps } from "../../types/components/ui/UserNameSelect";
 import SelectField from "./SelectField";
-
-interface UserNameSelectProps {
-  id?: string;
-  name?: string;
-  value: string;
-  placeholder: string;
-  ariaLabel?: string;
-  describedBy?: string;
-  hasError?: boolean;
-  enabled?: boolean;
-  className?: string;
-  onChange: (email: string, user: User | null) => void;
-}
 
 /**
  * Dropdown user yang hanya menampilkan Nama (`u.name`) di UI,

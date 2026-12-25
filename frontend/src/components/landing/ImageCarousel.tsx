@@ -3,18 +3,10 @@
 import Image from "next/image";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isMotionReduced, subscribeMotion } from "../../lib/motion";
+import type { ImageCarouselProps } from "../../types/components/landing/ImageCarousel";
 
 const FALLBACK_SRC = "/img/authentication_home.svg";
 const DEFAULT_INTERVAL_MS = 5000;
-
-interface ImageCarouselProps {
-  slides: readonly { src: string }[];
-  /** Accessible prefix for the dot buttons, e.g. dict.common.slide ("Slide"). */
-  slideLabel: string;
-  /** Autoplay delay between slides in milliseconds. */
-  intervalMs?: number;
-  className?: string;
-}
 
 /**
  * Auto-playing crossfade carousel with pill dot indicators.

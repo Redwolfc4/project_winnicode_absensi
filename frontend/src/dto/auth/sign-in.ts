@@ -6,14 +6,15 @@ export const SignInRequestSchema = z.object({
   password: z.string().min(1, "Password wajib diisi"),
   jobs: z.enum(["Admin", "Sub Admin", "Karyawan", "Magang"]),
 });
-export type SignInRequestDto = z.infer<typeof SignInRequestSchema>;
+import type { SignInResponseDto } from "../../types/dto/auth/sign-in";
+export type { SignInRequestDto, SignInResponseDto } from "../../types/dto/auth/sign-in";
 
 export const SignInResponseDtoSchema = z.object({
   token: z.string().optional(),
   msg: z.string().optional(),
   redirect: z.string().optional(),
 });
-export type SignInResponseDto = z.infer<typeof SignInResponseDtoSchema>;
+
 
 export const fromSignInResponse = (dto: SignInResponseDto): SignInResult => ({
   token: dto.token,

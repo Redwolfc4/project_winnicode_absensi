@@ -7,11 +7,7 @@ import { getDictionary } from "../languages";
 import { logoutSession } from "../lib/api";
 import { useLanguage } from "../lib/useLanguage";
 import ConfirmModal from "./ui/ConfirmModal";
-
-interface LogoutButtonProps {
-  userName?: string | null;
-  className?: string;
-}
+import type { LogoutButtonProps } from "../types/components/LogoutButton";
 
 /** Tombol Keluar dengan dialog konfirmasi dan pembersihan cache sesi secara konsisten. */
 export default function LogoutButton({ userName, className }: LogoutButtonProps) {

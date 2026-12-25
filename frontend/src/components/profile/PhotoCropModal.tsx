@@ -1,26 +1,33 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { PhotoCropModalProps } from "../../types/components/profile/PhotoCropModal";
 
 const VIEW_SIZE = 320;
 const OUTPUT_SIZE = 512;
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 3;
+const MIN_ZOOM_PCT = 0;
+const DEFAULT_ZOOM_PCT = 100;
+const MAX_ZOOM_PCT = 300;
+const MIN_SCALE_AT_ZERO = 0.2;
 
-interface PhotoCropModalProps {
-  file: File;
-  title: string;
-  hint: string;
-  zoomLabel: string;
-  cancelLabel: string;
-  applyLabel: string;
-  onClose: () => void;
-  onApply: (file: File) => void;
+function pctToScale(pct: number): number {
+  const clamped = Math.min(MAX_ZOOM_PCT, Math.max(MIN_ZOOM_PCT, pct));
+  if (clamped <= 100) {
+    return MIN_SCALE_AT_ZERO + (1 - MIN_SCALE_AT_ZERO) * (clamped / 100);
+  }
+  return clamped / 100;
+}
+
+function clampAxisOffset(pos: number, size: number): number {
+  if (size >= VIEW_SIZE) {
+    return Math.min(0, Math.max(VIEW_SIZE - size, pos));
+  }
+  return Math.min(VIEW_SIZE - size, Math.max(0, pos));
 }
 
 /**
  * Review step before a profile photo is uploaded: the image sits inside a
- * circular frame, can be dragged to reposition and zoomed with the slider
+ * circular frame, can be dragged to reposition and zoomed (0%–300%) with the slider
  * or mouse wheel. Applying renders the framed square region to a 512px JPEG.
  */
 export default function PhotoCropModal({
@@ -34,7 +41,7 @@ export default function PhotoCropModal({
   onApply,
 }: PhotoCropModalProps) {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoomPct, setZoomPct] = useState(DEFAULT_ZOOM_PCT);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
   const dragRef = useRef<{
@@ -53,7 +60,7 @@ export default function PhotoCropModal({
         x: (VIEW_SIZE - loaded.naturalWidth * base) / 2,
         y: (VIEW_SIZE - loaded.naturalHeight * base) / 2,
       });
-      setZoom(1);
+      setZoomPct(DEFAULT_ZOOM_PCT);
       setImage(loaded);
     };
     loaded.src = url;
@@ -63,31 +70,32 @@ export default function PhotoCropModal({
   const baseScale = image
     ? Math.max(VIEW_SIZE / image.naturalWidth, VIEW_SIZE / image.naturalHeight)
     : 1;
-  const displayWidth = image ? image.naturalWidth * baseScale * zoom : VIEW_SIZE;
-  const displayHeight = image ? image.naturalHeight * baseScale * zoom : VIEW_SIZE;
+  const currentScale = pctToScale(zoomPct);
+  const displayWidth = image ? image.naturalWidth * baseScale * currentScale : VIEW_SIZE;
+  const displayHeight = image ? image.naturalHeight * baseScale * currentScale : VIEW_SIZE;
 
-  const clampOffset = (x: number, y: number, nextZoom: number) => {
+  const clampOffset = (x: number, y: number, scaleFactor: number) => {
     if (!image) return { x, y };
-    const dw = image.naturalWidth * baseScale * nextZoom;
-    const dh = image.naturalHeight * baseScale * nextZoom;
+    const dw = image.naturalWidth * baseScale * scaleFactor;
+    const dh = image.naturalHeight * baseScale * scaleFactor;
     return {
-      x: Math.min(0, Math.max(VIEW_SIZE - dw, x)),
-      y: Math.min(0, Math.max(VIEW_SIZE - dh, y)),
+      x: clampAxisOffset(x, dw),
+      y: clampAxisOffset(y, dh),
     };
   };
 
-  const applyZoom = (nextZoom: number) => {
-    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
-    // Keep the frame centre stable while scaling.
-    const ratio = clamped / zoom;
+  const applyZoomPct = (nextPct: number) => {
+    const clampedPct = Math.round(Math.min(MAX_ZOOM_PCT, Math.max(MIN_ZOOM_PCT, nextPct)));
+    const nextScale = pctToScale(clampedPct);
+    const ratio = nextScale / currentScale;
     setOffset((prev) =>
       clampOffset(
         VIEW_SIZE / 2 - (VIEW_SIZE / 2 - prev.x) * ratio,
         VIEW_SIZE / 2 - (VIEW_SIZE / 2 - prev.y) * ratio,
-        clamped,
+        nextScale,
       ),
     );
-    setZoom(clamped);
+    setZoomPct(clampedPct);
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -104,7 +112,7 @@ export default function PhotoCropModal({
         clampOffset(
           dragRef.current.origX + (ev.clientX - dragRef.current.startX),
           dragRef.current.origY + (ev.clientY - dragRef.current.startY),
-          zoom,
+          currentScale,
         ),
       );
     };
@@ -120,8 +128,6 @@ export default function PhotoCropModal({
   const handleApply = () => {
     if (!image) return;
     setBusy(true);
-    const scale = baseScale * zoom;
-    const srcSize = VIEW_SIZE / scale;
     const canvas = document.createElement("canvas");
     canvas.width = OUTPUT_SIZE;
     canvas.height = OUTPUT_SIZE;
@@ -130,16 +136,19 @@ export default function PhotoCropModal({
       setBusy(false);
       return;
     }
+    const outScale = OUTPUT_SIZE / VIEW_SIZE;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
     ctx.drawImage(
       image,
-      -offset.x / scale,
-      -offset.y / scale,
-      srcSize,
-      srcSize,
       0,
       0,
-      OUTPUT_SIZE,
-      OUTPUT_SIZE,
+      image.naturalWidth,
+      image.naturalHeight,
+      offset.x * outScale,
+      offset.y * outScale,
+      displayWidth * outScale,
+      displayHeight * outScale,
     );
     canvas.toBlob(
       (blob) => {
@@ -165,7 +174,10 @@ export default function PhotoCropModal({
         <div
           className="relative mx-auto aspect-square w-full max-w-[320px] cursor-grab touch-none overflow-hidden rounded-full bg-slate-100 select-none dark:bg-slate-800"
           onPointerDown={onPointerDown}
-          onWheel={(e) => applyZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9))}
+          onWheel={(e) => {
+            e.preventDefault();
+            applyZoomPct(zoomPct + (e.deltaY < 0 ? 10 : -10));
+          }}
           aria-label={title}
         >
           {image && (
@@ -185,18 +197,29 @@ export default function PhotoCropModal({
           )}
         </div>
 
-        <label htmlFor="photo-crop-zoom" className="mt-5 mb-1.5 block text-xs font-semibold">
-          {zoomLabel}: {Math.round(zoom * 100)}%
+        <label htmlFor="photo-crop-zoom" className="mt-5 mb-1.5 flex items-center justify-between text-xs font-semibold">
+          <span>
+            {zoomLabel}: {zoomPct}%
+          </span>
+          {zoomPct !== DEFAULT_ZOOM_PCT && (
+            <button
+              type="button"
+              onClick={() => applyZoomPct(DEFAULT_ZOOM_PCT)}
+              className="text-[11px] font-medium text-[#fa1fa6] hover:underline"
+            >
+              100%
+            </button>
+          )}
         </label>
         <input
           id="photo-crop-zoom"
           type="range"
-          min={MIN_ZOOM}
-          max={MAX_ZOOM}
-          step={0.01}
-          value={zoom}
-          onChange={(e) => applyZoom(Number(e.target.value))}
-          className="w-full accent-[#ff66c4]"
+          min={MIN_ZOOM_PCT}
+          max={MAX_ZOOM_PCT}
+          step={1}
+          value={zoomPct}
+          onChange={(e) => applyZoomPct(Number(e.target.value))}
+          className="w-full cursor-pointer accent-[#ff66c4]"
         />
 
         <div className="mt-5 flex gap-3">

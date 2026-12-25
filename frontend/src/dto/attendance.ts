@@ -23,13 +23,14 @@ export const AttendanceItemDtoSchema = z.object({
   tanggal_iso: z.string().nullable().optional(),
   catatan_keluar: z.string().optional(),
 });
-export type AttendanceItemDto = z.infer<typeof AttendanceItemDtoSchema>;
+import type { AttendanceItemDto, AttendanceListResponseDto } from "../types/dto/attendance";
+export type { AttendanceItemDto };
 
 export const AttendanceListResponseDtoSchema = z.object({
   items: z.array(AttendanceItemDtoSchema),
   total: z.number().default(0),
 });
-export type AttendanceListResponseDto = z.infer<typeof AttendanceListResponseDtoSchema>;
+export type { AttendanceListResponseDto };
 
 export const fromAttendanceItemDto = (dto: AttendanceItemDto): AttendanceRecord => ({
   id: dto.id,
@@ -62,7 +63,7 @@ export const UpdateAttendanceRequestDtoSchema = z.object({
   id: z.string(),
   status_hadir: z.union([z.number(), z.string()]),
 });
-export type UpdateAttendanceRequestDto = z.infer<typeof UpdateAttendanceRequestDtoSchema>;
+export type { UpdateAttendanceRequestDto } from "../types/dto/attendance";
 
 export const DeleteAttendanceRequestDtoSchema = z.object({ id: z.string() });
-export type DeleteAttendanceRequestDto = z.infer<typeof DeleteAttendanceRequestDtoSchema>;
+export type { DeleteAttendanceRequestDto } from "../types/dto/attendance";

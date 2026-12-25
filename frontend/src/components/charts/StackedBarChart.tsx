@@ -1,16 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ChartPoint, ChartSeries } from "../../types/components/charts/StackedBarChart";
 
-export interface ChartSeries {
-  key: string;
-  label: string;
-  color: string;
-}
-export interface ChartPoint {
-  label: string;
-  values: Record<string, number>;
-}
+export type { ChartPoint, ChartSeries } from "../../types/components/charts/StackedBarChart";
 
 const BASE_PLOT_W = 600;
 const H = 228;

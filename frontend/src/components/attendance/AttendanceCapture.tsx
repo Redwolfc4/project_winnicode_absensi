@@ -4,67 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { detectFaceTelemetry, loadFaceModels } from "../../lib/face";
 import FormField, { fieldInputClass } from "../ui/FormField";
 import SelectField from "../ui/SelectField";
+import type {
+  AttendanceCaptureProps,
+  AttendanceCaptureResult,
+  CameraOption,
+  LivenessStep,
+} from "../../types/components/attendance/AttendanceCapture";
 
-export interface AttendanceCaptureResult {
-  descriptor: number[] | null;
-  photo: File | null;
-  geo: { latitude: number; longitude: number; accuracy: number } | null;
-  label?: string;
-}
-
-interface CameraOption {
-  deviceId: string;
-  label: string;
-}
-
-type LivenessStep = "left" | "right" | "center" | "done";
-
-interface AttendanceCaptureProps {
-  title: string;
-  submitLabel?: string;
-  /** Jika > 0, kirim otomatis setelah verifikasi & posisi wajah di area valid siap. */
-  autoSubmitSeconds?: number;
-  /** Submit stays disabled until a face is detected inside the scanner area. */
-  faceRequired: boolean;
-  /** False bila akun belum mendaftarkan wajah (deteksi absensi dinonaktifkan hingga daftar di Profil). */
-  faceEnrolled?: boolean;
-  /** Aktifkan tantangan tolah-toleh kepala (kiri -> kanan -> lurus) saat model wajah aktif. */
-  livenessCheck?: boolean;
-  /** Menandai kegagalan verifikasi/submit dari server agar ring merah kedap-kedip + muter aktif. */
-  failed?: boolean;
-  /** Capture a JPEG still from the video frame (attendance evidence). */
-  withPhoto: boolean;
-  /** Read GPS coordinates alongside the capture (attendance only). */
-  withGeo: boolean;
-  /** When set, a consent checkbox is shown and required (face enrollment). */
-  consentLabel?: string;
-  /** Optional label input when registering multiple face templates. */
-  labelField?: { label: string; placeholder: string };
-  labels: {
-    camera: string;
-    faceDetected: string;
-    faceNotDetected: string;
-    locating: string;
-    geoDenied: string;
-    geoAccuracyPrefix: string;
-    grantCamera: string;
-    loadingModel: string;
-    autoCountdown?: string;
-    submitting?: string;
-    turnLeft?: string;
-    turnRight?: string;
-    lookCenter?: string;
-    livenessPassed?: string;
-    retryFailed?: string;
-    moveIntoArea?: string;
-    moveCloser?: string;
-    notEnrolled?: string;
-  };
-  cancelLabel: string;
-  closeLabel?: string;
-  onClose: () => void;
-  onCapture: (result: AttendanceCaptureResult) => void;
-}
+export type { AttendanceCaptureResult } from "../../types/components/attendance/AttendanceCapture";
 
 const LAST_CAMERA_KEY = "absensiku-camera";
 const OUT_OF_AREA_RESET_TICKS = 4;

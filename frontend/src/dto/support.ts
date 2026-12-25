@@ -6,13 +6,20 @@ export const AskRequestSchema = z.object({
   email: z.string().email("Format email tidak valid"),
   message: z.string().min(5, "Pesan minimal 5 karakter"),
 });
-export type AskRequestDto = z.infer<typeof AskRequestSchema>;
+import type { AskResponseDto, FaqItemDto, SupportListResponseDto } from "../types/dto/support";
+export type {
+  AskRequestDto,
+  AskResponseDto,
+  FaqItemDto,
+  SupportListResponseDto,
+  UpdateTicketStatusRequestDto,
+} from "../types/dto/support";
 
 export const AskResponseDtoSchema = z.object({
   no_ticket: z.string().optional(),
   msg: z.string().optional(),
 });
-export type AskResponseDto = z.infer<typeof AskResponseDtoSchema>;
+
 
 export const fromAskResponse = (dto: AskResponseDto): AskResult => ({
   ticketNo: dto.no_ticket,
@@ -28,10 +35,10 @@ export const FaqItemDtoSchema = z.object({
   status: z.string(),
   created_at: z.string(),
 });
-export type FaqItemDto = z.infer<typeof FaqItemDtoSchema>;
+
 
 export const SupportListResponseDtoSchema = z.object({ items: z.array(FaqItemDtoSchema), total: z.number().default(0) });
-export type SupportListResponseDto = z.infer<typeof SupportListResponseDtoSchema>;
+
 
 export const fromFaqItemDto = (dto: FaqItemDto): SupportTicket => ({
   id: dto.id,
@@ -50,6 +57,4 @@ export const UpdateTicketStatusRequestDtoSchema = z.object({
   id: z.string(),
   status: z.enum(["Diproses", "Selesai"]),
 });
-export type UpdateTicketStatusRequestDto = z.infer<
-  typeof UpdateTicketStatusRequestDtoSchema
->;
+

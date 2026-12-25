@@ -11,4 +11,4 @@ export const ChangePasswordRequestSchema = z
     message: "Password baru dan konfirmasi tidak cocok",
     path: ["konfirmasi_password"],
   });
-export type ChangePasswordRequestDto = z.infer<typeof ChangePasswordRequestSchema>;
+export type { ChangePasswordRequestDto } from "../../types/dto/auth/change-password";

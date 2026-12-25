@@ -5,15 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getDictionary } from "../../languages";
 import { fetchDashboard } from "../../lib/api";
 import { useLanguage } from "../../lib/useLanguage";
-
-interface UserMultiSelectProps {
-  selectedEmails: string[];
-  placeholder: string;
-  selectAllLabel: string;
-  clearLabel: string;
-  enabled?: boolean;
-  onChange: (emails: string[]) => void;
-}
+import type { UserMultiSelectProps } from "../../types/components/ui/UserMultiSelect";
 
 /**
  * Multi-select dropdown user: hanya menampilkan Nama (`u.name`) di UI,

@@ -7,7 +7,8 @@ export const AttendanceCountsDtoSchema = z.object({
   tidak_hadir: z.number(),
   libur: z.number(),
 });
-export type AttendanceCountsDto = z.infer<typeof AttendanceCountsDtoSchema>;
+import type { AttendanceCountsDto, UserDto } from "../types/dto/user";
+export type { AttendanceCountsDto, UserDto };
 
 export const UserDtoSchema = z.object({
   id: z.string(),
@@ -29,7 +30,7 @@ export const UserDtoSchema = z.object({
   face_enrolled: z.boolean().optional().default(false),
   face_enrolled_at: z.string().nullable().optional(),
 });
-export type UserDto = z.infer<typeof UserDtoSchema>;
+
 
 export const fromAttendanceCountsDto = (dto: AttendanceCountsDto): AttendanceCounts => ({
   present: dto.hadir,

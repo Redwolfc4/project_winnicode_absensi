@@ -21,7 +21,8 @@ export const ActivityListResponseDtoSchema = z.object({
   items: z.array(ActivityLogItemDtoSchema).default([]),
 });
 
-export type ActivityListResponseDto = z.infer<typeof ActivityListResponseDtoSchema>;
+import type { ActivityListResponseDto } from "../types/dto/activity";
+export type { ActivityListResponseDto };
 
 export const fromActivityListResponse = (dto: ActivityListResponseDto): ActivityLogItem[] =>
   dto.items.map((item) => ({

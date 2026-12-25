@@ -5,17 +5,16 @@ import { getDictionary } from "../../languages";
 import { DOCUMENT_URL_PREFIX, validateDocument, uploadDocument } from "../../lib/uploads";
 import { useLanguage } from "../../lib/useLanguage";
 import type { LinkOrUploadFieldProps } from "../../types/components/ui/form";
+import type { LinkOrUploadMode } from "../../types/components/ui/LinkOrUploadField";
 import { fieldInputClass } from "./FormField";
 import FormHelper from "./FormHelper";
-
-type Mode = "link" | "file";
 
 /** Field berisi tautan ATAU file unggahan (MinIO). Nilai akhirnya selalu satu string: URL tautan atau URL unggahan. */
 export default function LinkOrUploadField({ name, value, onChange, id, invalid, describedBy }: LinkOrUploadFieldProps) {
   const dict = getDictionary(useLanguage());
   const t = dict.forms.upload;
   const uploaded = value.startsWith(DOCUMENT_URL_PREFIX);
-  const [mode, setMode] = useState<Mode>(uploaded ? "file" : "link");
+  const [mode, setMode] = useState<LinkOrUploadMode>(uploaded ? "file" : "link");
   const [linkText, setLinkText] = useState(uploaded ? "" : value);
   const [fileUrl, setFileUrl] = useState(uploaded ? value : "");
   const [fileName, setFileName] = useState("");
@@ -23,7 +22,7 @@ export default function LinkOrUploadField({ name, value, onChange, id, invalid, 
   const [problem, setProblem] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const switchMode = (next: Mode) => {
+  const switchMode = (next: LinkOrUploadMode) => {
     setMode(next);
     setProblem("");
     onChange(next === "link" ? linkText : fileUrl);
@@ -51,7 +50,7 @@ export default function LinkOrUploadField({ name, value, onChange, id, invalid, 
     }
   };
 
-  const tab = (m: Mode, label: string) => (
+  const tab = (m: LinkOrUploadMode, label: string) => (
     <button
       type="button"
       role="radio"

@@ -32,7 +32,8 @@ export const ProfileFormSchema = z.object({
   school: plainText("Asal sekolah / univ", PROFILE_LIMITS.schoolMax),
   address: plainText("Alamat", PROFILE_LIMITS.addressMax),
 });
-export type ProfileForm = z.infer<typeof ProfileFormSchema>;
+import type { FaceListResponseDto, ProfileForm } from "../types/dto/profile";
+export type { ProfileForm };
 
 /** Foto profil: tipe dan ukuran dicek sebelum dikirim (server memeriksa ulang dari isi file). */
 export const ProfilePhotoSchema = z
@@ -65,7 +66,7 @@ export const FaceListResponseDtoSchema = z.object({
   max_faces: z.number().default(1),
 });
 
-export type FaceListResponseDto = z.infer<typeof FaceListResponseDtoSchema>;
+export type { FaceListResponseDto };
 
 export const fromFaceListResponse = (
   dto: FaceListResponseDto,

@@ -25,7 +25,20 @@ export const DashboardResponseDtoSchema = z.object({
   page: z.number().optional(),
   per_page: z.number().optional(),
 });
-export type DashboardResponseDto = z.infer<typeof DashboardResponseDtoSchema>;
+import type {
+  AbsenRequestDto,
+  AdminAddUserForm,
+  AdminAddUserRequestDto,
+  AdminEditUserRequestDto,
+  DashboardResponseDto,
+} from "../types/dto/dashboard";
+export type {
+  AbsenRequestDto,
+  AdminAddUserForm,
+  AdminAddUserRequestDto,
+  AdminEditUserRequestDto,
+  DashboardResponseDto,
+} from "../types/dto/dashboard";
 
 export const fromDashboardResponse = (dto: DashboardResponseDto): Dashboard => ({
   user: fromUserDto(dto.user),
@@ -51,7 +64,7 @@ export const AbsenRequestDtoSchema = z.object({
   status_hadir: z.union([z.string(), z.number()]),
   action: z.enum(["Masuk", "Keluar"]),
 });
-export type AbsenRequestDto = z.infer<typeof AbsenRequestDtoSchema>;
+
 
 export const toAbsenRequest = (input: {
   userId: string;
@@ -77,23 +90,7 @@ export const AdminAddUserRequestDtoSchema = z.object({
   waktu_awal_kerja: z.string().optional(),
   waktu_akhir_kerja: z.string().optional(),
 });
-export type AdminAddUserRequestDto = z.infer<typeof AdminAddUserRequestDtoSchema>;
 
-export interface AdminAddUserForm {
-  name: string;
-  email: string;
-  password: string;
-  jobTitle: string;
-  department: string;
-  startDate: string;
-  endDate: string;
-  nik?: string;
-  phone?: string;
-  address?: string;
-  school?: string;
-  workStartTime?: string;
-  workEndTime?: string;
-}
 
 export const toAdminAddUserRequest = (form: AdminAddUserForm): AdminAddUserRequestDto => ({
   nama: form.name,
@@ -125,7 +122,7 @@ export const AdminEditUserRequestDtoSchema = z.object({
   waktu_awal_kerja: z.string().optional(),
   waktu_akhir_kerja: z.string().optional(),
 });
-export type AdminEditUserRequestDto = z.infer<typeof AdminEditUserRequestDtoSchema>;
+
 
 export const toAdminEditUserRequest = (user: User): AdminEditUserRequestDto => ({
   id: user.id,

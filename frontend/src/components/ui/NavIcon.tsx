@@ -1,16 +1,7 @@
 // Ikon navigasi (gaya Lucide, stroke SVG inline) per modul backend —
 // nama ikon didaftarkan berdampingan dengan `module` di NavItem.
-export type NavIconName =
-  | "dashboard"
-  | "calendar-check"
-  | "list-checks"
-  | "user"
-  | "key-round"
-  | "users"
-  | "shield-check"
-  | "life-buoy"
-  | "settings"
-  | "bell";
+import type { NavIconName } from "../../types/components/ui/NavIcon";
+export type { NavIconName };
 
 const PATHS: Record<NavIconName, React.ReactNode> = {
   dashboard: (

@@ -3,11 +3,9 @@
 import { useMemo } from "react";
 import { getDictionary } from "../../languages";
 import { useLanguage } from "../../lib/useLanguage";
+import type { DateRange, PresetKind } from "../../types/components/ui/DateRangePicker";
 
-export interface DateRange {
-  start: string;
-  end: string;
-}
+export type { DateRange } from "../../types/components/ui/DateRangePicker";
 
 /** Hari ini (WIB) sebagai YYYY-MM-DD. */
 export function todayWIB(): string {
@@ -39,8 +37,6 @@ export function defaultLast30Range(): DateRange {
   const end = todayWIB();
   return { start: addDaysIso(end, -29), end };
 }
-
-type PresetKind = "today" | "thisWeek" | "thisMonth" | "last30Days";
 
 function presetRange(kind: PresetKind): DateRange {
   const today = todayWIB();

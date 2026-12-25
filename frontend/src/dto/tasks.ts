@@ -16,10 +16,28 @@ export const TaskItemDtoSchema = z.object({
   progress_link: z.string(),
   progress_note: z.string(),
 });
-export type TaskItemDto = z.infer<typeof TaskItemDtoSchema>;
+import type {
+  AddTaskForm,
+  AddTaskRequestDto,
+  SubmitTaskForm,
+  SubmitTaskRequestDto,
+  TaskItemDto,
+  TaskListResponseDto,
+} from "../types/dto/tasks";
+export type {
+  AddTaskForm,
+  AddTaskRequestDto,
+  DeleteTaskRequestDto,
+  SubmitTaskForm,
+  SubmitTaskRequestDto,
+  TaskItemDto,
+  TaskListResponseDto,
+  TaskWorkflowResponseDto,
+  UpdateTaskRequestDto,
+} from "../types/dto/tasks";
 
 export const TaskListResponseDtoSchema = z.object({ items: z.array(TaskItemDtoSchema), total: z.number().default(0) });
-export type TaskListResponseDto = z.infer<typeof TaskListResponseDtoSchema>;
+
 
 export const fromTaskItemDto = (dto: TaskItemDto): Task => ({
   id: dto.id,
@@ -49,15 +67,7 @@ export const AddTaskRequestDtoSchema = z.object({
   jobs: z.string().optional(),
   departement: z.string().optional(),
 });
-export type AddTaskRequestDto = z.infer<typeof AddTaskRequestDtoSchema>;
 
-export interface AddTaskForm {
-  name: string;
-  description: string;
-  inputLink: string;
-  deadline: string;
-  sendToUser: string;
-}
 
 export const toAddTaskRequest = (form: AddTaskForm): AddTaskRequestDto => ({
   taskName: form.name,
@@ -74,23 +84,17 @@ export const UpdateTaskRequestDtoSchema = z.object({
   description_task: z.string().optional(),
   deadline: z.string().optional(),
 });
-export type UpdateTaskRequestDto = z.infer<typeof UpdateTaskRequestDtoSchema>;
+
 
 export const DeleteTaskRequestDtoSchema = z.object({ id: z.string() });
-export type DeleteTaskRequestDto = z.infer<typeof DeleteTaskRequestDtoSchema>;
+
 
 export const SubmitTaskRequestDtoSchema = z.object({
   id: z.string(),
   progress_link: z.string(),
   progress_note: z.string().optional(),
 });
-export type SubmitTaskRequestDto = z.infer<typeof SubmitTaskRequestDtoSchema>;
 
-export interface SubmitTaskForm {
-  id: string;
-  progressLink: string;
-  progressNote: string;
-}
 
 export const TaskWorkflowResponseDtoSchema = z.object({
   result: z.string(),
@@ -99,7 +103,7 @@ export const TaskWorkflowResponseDtoSchema = z.object({
   step: z.number(),
   total_steps: z.number(),
 });
-export type TaskWorkflowResponseDto = z.infer<typeof TaskWorkflowResponseDtoSchema>;
+
 
 export const toSubmitTaskRequest = (form: SubmitTaskForm): SubmitTaskRequestDto => ({
   id: form.id,

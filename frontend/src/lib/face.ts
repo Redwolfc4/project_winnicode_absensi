@@ -1,18 +1,10 @@
+import type { FacePose, FaceTelemetry } from "../types/lib/face";
+
+export type { FacePose, FaceTelemetry } from "../types/lib/face";
+
 type FaceApiModule = typeof import("@vladmandic/face-api");
 
 const MODEL_BASE = process.env.NEXT_PUBLIC_FACE_MODEL_BASE_URL ?? "/models/face-api";
-
-export type FacePose = "left" | "center" | "right";
-
-export interface FaceTelemetry {
-  descriptor: Float32Array;
-  yaw: number;
-  pose: FacePose;
-  /** True bila wajah berada tepat di dalam area lingkaran tengah kamera dengan ukuran ideal. */
-  inArea: boolean;
-  /** False jika wajah terlalu jauh atau terlalu dekat. */
-  tooFar: boolean;
-}
 
 let faceapi: FaceApiModule | null = null;
 let loading: Promise<void> | null = null;

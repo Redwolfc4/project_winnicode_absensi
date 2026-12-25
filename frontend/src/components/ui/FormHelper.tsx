@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import type { FormHelperVariant } from "../../types/components/ui/FormHelper";
 
-export type FormHelperVariant = "note" | "invalid";
+export type { FormHelperVariant };
 
 const VARIANT_CLASS: Record<FormHelperVariant, string> = {
   note: "text-slate-500 dark:text-slate-400",

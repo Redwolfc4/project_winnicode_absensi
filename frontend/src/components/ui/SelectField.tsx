@@ -1,12 +1,7 @@
-import type { SelectHTMLAttributes } from "react";
 import { fieldSelectClass } from "./FormField";
+import type { SelectFieldProps } from "../../types/components/ui/SelectField";
 
-export interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
-  hasError?: boolean;
-  selectSize?: "md" | "lg";
-  compact?: boolean;
-  wrapperClassName?: string;
-}
+export type { SelectFieldProps } from "../../types/components/ui/SelectField";
 
 /**
  * Komponen `<select>` standar formulir dengan chevron seragam, efek hover/focus ring,

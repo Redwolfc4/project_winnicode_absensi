@@ -1,14 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { usePermission } from "../../hooks/usePermission";
-
-interface RequirePermissionProps {
-  permission: string;
-  children: ReactNode;
-  /** Ditampilkan jika akun tidak memiliki permission. */
-  fallback?: ReactNode;
-}
+import type { RequirePermissionProps } from "../../types/components/auth/RequirePermission";
 
 /** Guard untuk bagian halaman atau halaman penuh berdasarkan permission. */
 export default function RequirePermission({ permission, children, fallback }: RequirePermissionProps) {

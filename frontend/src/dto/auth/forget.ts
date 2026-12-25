@@ -6,13 +6,19 @@ export const ForgetRequestSchema = z.object({
   email: z.string().trim().email("Format email tidak valid"),
   jobs: z.enum(["Admin", "Sub Admin", "Karyawan", "Magang"]),
 });
-export type ForgetRequestDto = z.infer<typeof ForgetRequestSchema>;
+import type { ForgetResponseDto } from "../../types/dto/auth/forget";
+export type {
+  ForgetRequestDto,
+  ForgetResponseDto,
+  OtpRequestDto,
+  ResetPasswordRequestDto,
+} from "../../types/dto/auth/forget";
 
 export const ForgetResponseDtoSchema = z.object({
   token: z.string(),
   msg: z.string(),
 });
-export type ForgetResponseDto = z.infer<typeof ForgetResponseDtoSchema>;
+
 
 export const fromForgetResponse = (dto: ForgetResponseDto): ForgetResult => ({
   resetToken: dto.token,
@@ -26,8 +32,4 @@ export const ResetPasswordRequestSchema = z.object({
     .regex(/^\d{6}$/, "Kode OTP harus 6 digit angka"),
   password_baru: strongPasswordSchema,
 });
-export type ResetPasswordRequestDto = z.infer<typeof ResetPasswordRequestSchema>;
 
-export interface OtpRequestDto extends ResetPasswordRequestDto {
-  token: string;
-}

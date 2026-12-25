@@ -2,16 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DashboardStatsSchema, fetchDashboardStats, type DashboardStats } from "./api";
+import type { DashboardStatsParams } from "../types/lib/useDashboardStats";
 
 export type { DashboardStats };
-
-export interface DashboardStatsParams {
-  start?: string;
-  end?: string;
-  q?: string;
-  jobs?: string;
-  department?: string;
-}
+export type { DashboardStatsParams } from "../types/lib/useDashboardStats";
 
 const RETRY_MS = 5000;
 const FALLBACK_POLL_MS = 15000;
