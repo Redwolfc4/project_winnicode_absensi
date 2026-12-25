@@ -237,10 +237,10 @@
     ],
     "stackEyebrow": "技术",
     "stackTitle": "构建于现代化的基础之上",
-    "stackDesc": "高性能的 Rust (Axum) 后端、响应式 Next.js 界面，以及 MongoDB 数据存储。",
+    "stackDesc": "高性能的 Go (Fiber) 后端、响应式 Next.js 界面，以及 PostgreSQL 数据存储。",
     "stackItems": [
       {
-        "title": "Rust + Axum",
+        "title": "Go + Fiber",
         "desc": "快速高效的后端 API。"
       },
       {
@@ -248,8 +248,8 @@
         "desc": "基于 Tailwind CSS 的响应式网页界面。"
       },
       {
-        "title": "MongoDB",
-        "desc": "使用 absen 数据库存储数据。"
+        "title": "PostgreSQL",
+        "desc": "使用 absensi 数据库存储关系型数据。"
       }
     ],
     "faqEyebrow": "FAQ",

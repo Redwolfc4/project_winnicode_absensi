@@ -3,18 +3,22 @@
 # (--env-file diperlukan agar build-arg frontend membaca BASE_URL dari .env.prod,
 #  bukan dari .env lokal.)
 services:
-  mongo:
-    image: mongo:7
+  postgres:
+    image: postgres:17-alpine
     restart: unless-stopped
+    environment:
+      POSTGRES_USER: absensi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di .env.prod}
+      POSTGRES_DB: absensi
     volumes:
-      - mongo_data:/data/db
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD-SHELL", "pg_isready -U absensi -d absensi"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # Rate limiter & sesi backoffice. Internal saja (tanpa port host), wajib password.
+  # Rate limiter & cache. Internal saja (tanpa port host), wajib password.
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -33,23 +37,20 @@ services:
     build:
       context: ./backend
     restart: unless-stopped
-    # Secret & konfigurasi production dimuat dari .env.prod (ter-ignore git).
-    # Gagal jalan bila file tidak ada — tidak ada fallback secret lagi.
     env_file:
       - .env.prod
     environment:
-      # Nilai internal Docker ini selalu menang atas .env.prod.
-      MONGODB_URL: mongodb://mongo:27017
+      DATABASE_URL: postgres://absensi:${POSTGRES_PASSWORD}@postgres:5432/absensi
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       MINIO_ENDPOINT: http://minio:9000
       PORT: "8080"
     depends_on:
-      mongo:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       minio:
-        condition: service_healthy
+        condition: service_started
     ports:
       - "8080:8080"
 
@@ -57,26 +58,23 @@ services:
     build:
       context: ./frontend
       args:
-        RUST_API_URL: http://backend:8080
+        GO_API_URL: http://backend:8080
         NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-${BASE_URL:-http://localhost:3000}}
         NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-${APP_ENV:-production}}
         NEXT_PUBLIC_FACE_REQUIRED: ${NEXT_PUBLIC_FACE_REQUIRED:-${FACE_REQUIRED:-true}}
     restart: unless-stopped
     environment:
-      RUST_API_URL: http://backend:8080
+      GO_API_URL: http://backend:8080
       NODE_ENV: production
     depends_on:
       - backend
     ports:
       - "3000:3000"
 
-  # Penyimpanan objek S3-compatible untuk foto profil. Bucket privat:
-  # akses baca hanya lewat presigned URL dari backend.
   minio:
     image: minio/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
-    # Kredensial root harus sama dengan MINIO_ACCESS_KEY/SECRET_KEY di .env.prod.
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
@@ -85,29 +83,8 @@ services:
     ports:
       - "9000:9000"
       - "9001:9001"
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # Sekali jalan: buat bucket (privat secara default) bila belum ada.
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      minio:
-        condition: service_healthy
-    environment:
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin123}
-      MINIO_BUCKET: ${MINIO_BUCKET:-absensiku}
-    entrypoint: >
-      /bin/sh -c "mc alias set local http://minio:9000 \"$$MINIO_ACCESS_KEY\" \"$$MINIO_SECRET_KEY\"
-      && mc mb --ignore-existing local/$$MINIO_BUCKET
-      && mc anonymous get local/$$MINIO_BUCKET"
-    restart: "no"
 
 volumes:
-  mongo_data:
+  postgres_data:
   redis_data:
   minio_data:

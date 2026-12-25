@@ -1,0 +1,60 @@
+package core
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"absensiku/internal/apperror"
+)
+
+var objectIDCounter atomic.Uint32
+var processRandom [5]byte
+
+func init() {
+	_, _ = rand.Read(processRandom[:])
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	objectIDCounter.Store(binary.BigEndian.Uint32(b[:]))
+}
+
+// NewObjectIDHex generates a 24-char lowercase hex string matching MongoDB ObjectId layout
+// (4-byte big-endian Unix timestamp + 5-byte random + 3-byte monotonic counter),
+// preserving `ORDER BY id DESC` chronological ordering without any MongoDB dependency.
+func NewObjectIDHex() string {
+	var b [12]byte
+	binary.BigEndian.PutUint32(b[0:4], uint32(time.Now().Unix()))
+	copy(b[4:9], processRandom[:])
+	c := objectIDCounter.Add(1)
+	b[9] = byte(c >> 16)
+	b[10] = byte(c >> 8)
+	b[11] = byte(c)
+	return hex.EncodeToString(b[:])
+}
+
+func IsValidObjectID(s string) bool {
+	if len(s) != 24 {
+		return false
+	}
+	for i := 0; i < 24; i++ {
+		c := s[i]
+		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if !isHex {
+			return false
+		}
+	}
+	return true
+}
+
+func ParseObjectID(id, label string) (string, error) {
+	trimmed := strings.TrimSpace(id)
+	if !IsValidObjectID(trimmed) {
+		return "", apperror.BadRequest(fmt.Sprintf("%s tidak valid", label))
+	}
+	return strings.ToLower(trimmed), nil
+}
+

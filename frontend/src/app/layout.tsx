@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   metadataBase: toUrl(siteUrl),
   title: "AbsensiKu — PT. Winnicode Garuda Teknologi",
   description:
-    "Sistem manajemen absensi, rekap kehadiran, dan progres tugas karyawan & magang (Rust + Next.js + MongoDB).",
+    "Sistem manajemen absensi, rekap kehadiran, dan progres tugas karyawan & magang (Go Fiber + Next.js + PostgreSQL).",
 };
 
 export default function RootLayout({

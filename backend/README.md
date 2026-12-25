@@ -1,32 +1,62 @@
-# AbsensiKu Backend (Rust + Axum)
+# AbsensiKu Backend (Go + Fiber)
 
-Backend REST API untuk sistem **AbsensiKu** dibangun menggunakan **Rust** (`axum`, `tokio`, `mongodb`, `jsonwebtoken`, `chrono-tz`).
+Backend REST API, WebSocket, dan SSE untuk sistem **AbsensiKu** dibangun menggunakan **Go** (`gofiber/fiber/v2`, `pgx/v5`, `golang-jwt/jwt/v5`, `go-redis/v9`, `amqp091-go`, `minio-go/v7`, `excelize/v2`).
 
-## Struktur Workspace
+## Struktur Arsitektur
 
-- `app/src/absensi_core/` — Domain logic murni, hashing Argon2/SHA-256, JWT, codec UUID-like, helper waktu WIB (`Asia/Jakarta`).
-- `app/` — Server HTTP Axum, konfigurasi environment, repository MongoDB (`absen`), handlers, background cron, dan dokumentasi OpenAPI.
+- `cmd/api/` — Entrypoint server Fiber & subcommand CLI (`serve`, `migrate`, `seed`).
+- `migrations/` — Skema migrasi PostgreSQL versi Go (`*.go`).
+- `internal/config/` — Konfigurasi environment dari `.env` root atau environment sistem.
+- `internal/apperror/` — Penanganan error terpusat ke format JSON `{ "result": "error", "msg": ... }`.
+- `internal/core/` — Domain logic murni: ObjectID hex generator, Argon2id/SHA-256 hashing, JWT, codec UUID-like, helper WIB (`Asia/Jakarta`), Haversine geofence, dan face distance.
+- `internal/domain/` — Model entitas, RBAC, validasi profil, dan parameter paginasi.
+- `internal/repository/` — Repository PostgreSQL (`pgx/v5`), cache Redis berversi, notifikasi, dan RBAC.
+- `internal/service/` — Business logic (auth, absensi, tugas, bantuan, RBAC, export CSV/XLSX, MinIO, RabbitMQ, SMTP, rate limiter).
+- `internal/transport/http/` — Router GoFiber, middleware auth/security, WebSocket (`/api/dashboard/ws`), SSE (`/api/notifications/stream`), dan handlers.
 
 ## Prasyarat
 
-- Rust & Cargo (`rustup` stable)
-- MongoDB (Atlas atau lokal)
+- **Go** (1.24+)
+- **Air** (`go install github.com/air-verse/air@latest`) — untuk hot reload development
+- **PostgreSQL** — database utama
 
 ## Menjalankan Server
 
-Pastikan `.env` sudah dikonfigurasi dari `.env_copy`, lalu jalankan:
+Pastikan `.env` sudah dikonfigurasi dari `.env.example`, lalu jalankan:
+
+### Development (Hot Reload dengan Air)
 
 ```bash
-cargo run -p app
+air -c .air.toml
+```
+
+atau dari root proyek:
+
+```bash
+./scripts/dev-backend.sh        # bash/zsh
+./scripts/dev-backend.fish      # fish shell
+```
+
+### Tanpa Air
+
+```bash
+go run ./cmd/api
+```
+
+### Subcommand Operasional
+
+```bash
+go run cmd/migrate/main.go   # atau: go run ./cmd/api migrate
+go run cmd/seed/main.go      # atau: go run ./cmd/api seed
 ```
 
 Server berjalan di `http://127.0.0.1:8080`:
-- Health check: `GET /health`
-- Swagger UI: `http://127.0.0.1:8080/apidocs`
-- OpenAPI JSON: `http://127.0.0.1:8080/api/docs/openapi.json`
+- Health check: `GET /health` atau `GET /api/health`
+- Swagger UI: `GET /apidocs` atau `GET /api/docs`
+- OpenAPI JSON: `GET /api/docs/openapi.json`
 
 ## Pengujian
 
 ```bash
-cargo test --workspace
+go test ./...
 ```

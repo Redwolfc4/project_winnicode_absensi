@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-const rustApiUrl = process.env.RUST_API_URL || "http://127.0.0.1:8080";
+const goApiUrl = process.env.GO_API_URL || "http://127.0.0.1:8080";
 
 const nextConfig: NextConfig = {
   // Jangan mengumumkan framework di header respons.
@@ -67,7 +67,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/api/:path*",
-        destination: `${rustApiUrl}/api/:path*`,
+        destination: `${goApiUrl}/api/:path*`,
       },
     ];
   },

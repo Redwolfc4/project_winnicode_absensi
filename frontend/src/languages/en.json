@@ -237,10 +237,10 @@
     ],
     "stackEyebrow": "Technology",
     "stackTitle": "Built on a modern foundation",
-    "stackDesc": "A fast Rust (Axum) backend, a responsive Next.js interface, and MongoDB for data storage.",
+    "stackDesc": "A fast Go (Fiber) backend, a responsive Next.js interface, and PostgreSQL for data storage.",
     "stackItems": [
       {
-        "title": "Rust + Axum",
+        "title": "Go + Fiber",
         "desc": "A fast and efficient backend API."
       },
       {
@@ -248,8 +248,8 @@
         "desc": "A responsive web interface with Tailwind CSS."
       },
       {
-        "title": "MongoDB",
-        "desc": "Data storage in the absen database."
+        "title": "PostgreSQL",
+        "desc": "Relational data storage in the absensi database."
       }
     ],
     "faqEyebrow": "FAQ",

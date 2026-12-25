@@ -1,0 +1,565 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gofiber/contrib/websocket"
+	"github.com/gofiber/fiber/v2"
+
+	"absensiku/internal/apperror"
+	"absensiku/internal/core"
+	"absensiku/internal/data"
+	"absensiku/internal/domain"
+	"absensiku/internal/dto"
+	"absensiku/internal/service"
+	httptransport "absensiku/internal/transport/http"
+	"absensiku/internal/transport/http/middleware"
+)
+
+type DashboardHandler struct {
+	State *httptransport.AppState
+}
+
+func (h DashboardHandler) GetDepartments(c *fiber.Ctx) error {
+	if err := middleware.RequireAdmin(middleware.GetClaims(c)); err != nil {
+		return err
+	}
+	items, err := h.State.Services.Users.ListDepartments(c.UserContext())
+	if err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(dto.DepartmentsResponse{
+		Result: "success",
+		Items:  items,
+	})
+}
+
+func (h DashboardHandler) GetStats(c *fiber.Ctx) error {
+	if err := middleware.RequireAdmin(middleware.GetClaims(c)); err != nil {
+		return err
+	}
+	stats, err := h.State.Services.DashboardStats(c.UserContext(), c.Queries())
+	if err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(stats)
+}
+
+func (h DashboardHandler) StatsSocketPreCheck(c *fiber.Ctx) error {
+	if !websocket.IsWebSocketUpgrade(c) {
+		return fiber.ErrUpgradeRequired
+	}
+	if err := middleware.RequireAdmin(middleware.GetClaims(c)); err != nil {
+		return err
+	}
+	c.Locals("ws_queries", c.Queries())
+	return c.Next()
+}
+
+func (h DashboardHandler) StatsSocket(conn *websocket.Conn) {
+	defer conn.Close()
+	params, _ := conn.Locals("ws_queries").(map[string]string)
+	if params == nil {
+		params = map[string]string{}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
+	defer cancel()
+
+	refreshCh := make(chan struct{}, 1)
+	doneCh := make(chan struct{})
+	go func() {
+		defer close(doneCh)
+		for {
+			mt, msg, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			if mt == websocket.TextMessage && string(msg) == "refresh" {
+				select {
+				case refreshCh <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+
+	last := ""
+	force := true
+	for {
+		stats, err := h.State.Services.DashboardStats(ctx, params)
+		if err == nil {
+			if raw, err := json.Marshal(stats); err == nil {
+				payload := string(raw)
+				if force || payload != last {
+					if err := conn.WriteMessage(websocket.TextMessage, raw); err != nil {
+						return
+					}
+					last = payload
+					force = false
+				}
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-doneCh:
+			return
+		case <-refreshCh:
+			force = true
+		case <-ticker.C:
+		}
+	}
+}
+
+func (h DashboardHandler) GetDashboard(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	if err != nil {
+		return err
+	}
+	params := c.Queries()
+	q := domain.ParsePageQuery(params, []string{"jobs", "department", "start", "end"})
+	includeAdmins := params["scope"] == "all"
+	payload, err := h.State.Services.GetDashboard(c.UserContext(), oid, q, includeAdmins)
+	if err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(payload)
+}
+
+func (h DashboardHandler) PostAbsen(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "absensi.write"); err != nil {
+		return err
+	}
+
+	form, err := c.MultipartForm()
+	if err != nil {
+		return apperror.BadRequest(fmt.Sprintf("Form tidak valid: %v", err))
+	}
+
+	firstVal := func(name string) (string, bool) {
+		vals := form.Value[name]
+		if len(vals) == 0 {
+			return "", false
+		}
+		return vals[0], true
+	}
+
+	var userIDField string
+	hasUserID := false
+	if v, ok := firstVal("user_id"); ok {
+		userIDField = v
+		hasUserID = true
+	}
+
+	var statusHadir any = "1"
+	if v, ok := firstVal("status_hadir"); ok {
+		var parsed any
+		if err := json.Unmarshal([]byte(v), &parsed); err == nil {
+			statusHadir = parsed
+		} else {
+			statusHadir = v
+		}
+	}
+
+	action, _ := firstVal("action")
+	evidence := service.AbsenEvidence{}
+	evidence.Note, _ = firstVal("catatan_keluar")
+
+	if v, ok := firstVal("latitude"); ok {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+			evidence.Latitude = &f
+		}
+	}
+	if v, ok := firstVal("longitude"); ok {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+			evidence.Longitude = &f
+		}
+	}
+	if v, ok := firstVal("accuracy_m"); ok {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+			evidence.AccuracyM = &f
+		}
+	}
+	if v, ok := firstVal("descriptor"); ok {
+		var desc []float64
+		if err := json.Unmarshal([]byte(v), &desc); err == nil {
+			evidence.Descriptor = desc
+		}
+	}
+
+	if files := form.File["photo"]; len(files) > 0 {
+		fh := files[0]
+		if fh.Size > service.MaxPhotoBytes {
+			return apperror.BadRequest("Foto melebihi batas 2 MB")
+		}
+		f, err := fh.Open()
+		if err != nil {
+			return apperror.BadRequest("Gagal membaca foto")
+		}
+		dataBytes, err := io.ReadAll(io.LimitReader(f, service.MaxPhotoBytes+1))
+		_ = f.Close()
+		if err != nil {
+			return apperror.BadRequest("Gagal membaca foto")
+		}
+		if len(dataBytes) > service.MaxPhotoBytes {
+			return apperror.BadRequest("Foto melebihi batas 2 MB")
+		}
+		evidence.PhotoBytes = dataBytes
+	}
+
+	targetIDStr := claims.UserID
+	if hasUserID && (claims.Role == 1 || claims.Role == 2) {
+		targetIDStr = userIDField
+	}
+	oid, err := core.ParseObjectID(targetIDStr, "user_id")
+	if err != nil {
+		return err
+	}
+
+	payload, err := h.State.Services.RecordAbsen(c.UserContext(), oid, statusHadir, action, evidence)
+	if err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(payload)
+}
+
+func roleForJobs(jobs string) int32 {
+	switch jobs {
+	case "Admin":
+		return 1
+	case "Sub Admin":
+		return 2
+	default:
+		return 3
+	}
+}
+
+func (h DashboardHandler) ensureSuperuserRemains(ctx context.Context) error {
+	supers, err := h.State.Services.Users.ListByRole(ctx, 1)
+	if err != nil {
+		return err
+	}
+	if len(supers) <= 1 {
+		return apperror.Forbidden("Superuser terakhir tidak bisa diturunkan atau dihapus")
+	}
+	return nil
+}
+
+func (h DashboardHandler) AdminAddUser(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	if err := middleware.RequireAdmin(claims); err != nil {
+		return err
+	}
+	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "users.manage"); err != nil {
+		return err
+	}
+
+	var body dto.AdminAddUserRequest
+	if err := c.BodyParser(&body); err != nil {
+		return apperror.BadRequest("Payload tidak valid")
+	}
+	if err := core.ValidatePasswordPolicy(body.Password); err != nil {
+		return apperror.BadRequest(err.Error())
+	}
+
+	jobs := service.CanonicalJob(body.Jobs)
+	role := roleForJobs(jobs)
+	if role < claims.Role || (role < 3 && claims.Role != 1) {
+		return apperror.Forbidden("Anda tidak bisa membuat akun dengan role lebih tinggi dari role Anda")
+	}
+
+	ctx := c.UserContext()
+	emailLower := strings.ToLower(strings.TrimSpace(body.Email))
+	existing, err := h.State.Services.Users.FindByEmail(ctx, emailLower)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return apperror.BadRequest("Email sudah terdaftar")
+	}
+
+	startClock := body.WaktuAwalKerja
+	if startClock == "" {
+		startClock = data.DefaultWorkStart
+	}
+	endClock := body.WaktuAkhirKerja
+	if endClock == "" {
+		endClock = data.DefaultWorkEnd
+	}
+
+	newUser := domain.User{
+		Nama:            strings.TrimSpace(body.Nama),
+		Email:           emailLower,
+		Password:        core.HashPassword(body.Password),
+		Departement:     strings.TrimSpace(body.Departement),
+		Jobs:            jobs,
+		Role:            role,
+		PhotoProfile:    data.DefaultAvatarURL,
+		NIK:             body.NIK,
+		NoHP:            body.NoHP,
+		Alamat:          body.Alamat,
+		AsalSekolah:     body.AsalSekolah,
+		MulaiKerja:      body.MulaiKerja,
+		AkhirKerja:      body.AkhirKerja,
+		WaktuAwalKerja:  startClock,
+		WaktuAkhirKerja: endClock,
+	}
+	if err := service.AssignNewUserRbac(ctx, h.State.Rbac, &newUser); err != nil {
+		return err
+	}
+	if _, err := h.State.Services.Users.Insert(ctx, newUser); err != nil {
+		return err
+	}
+	return c.Status(http.StatusCreated).JSON(dto.MessageResponse{
+		Result: "success",
+		Msg:    "Akun berhasil ditambahkan",
+	})
+}
+
+func (h DashboardHandler) AdminEditUser(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	if err := middleware.RequireAdmin(claims); err != nil {
+		return err
+	}
+	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "users.manage"); err != nil {
+		return err
+	}
+
+	var body dto.AdminEditUserRequest
+	if err := c.BodyParser(&body); err != nil {
+		return apperror.BadRequest("Payload tidak valid")
+	}
+	oid, err := core.ParseObjectID(body.ID, "ID user")
+	if err != nil {
+		return err
+	}
+
+	ctx := c.UserContext()
+	target, err := h.State.Services.Users.FindByID(ctx, oid)
+	if err != nil {
+		return err
+	}
+	if target == nil {
+		return apperror.BadRequest("User tidak ditemukan")
+	}
+	if target.Role < claims.Role {
+		return apperror.Forbidden("Anda tidak bisa mengubah akun dengan role lebih tinggi")
+	}
+
+	newRole := target.Role
+	if body.Jobs != nil {
+		newRole = roleForJobs(service.CanonicalJob(*body.Jobs))
+	}
+	if newRole < claims.Role || (newRole < 3 && claims.Role != 1) {
+		return apperror.Forbidden("Anda tidak bisa menaikkan akun ke role lebih tinggi")
+	}
+	if target.Role == 1 && newRole != 1 {
+		if err := h.ensureSuperuserRemains(ctx); err != nil {
+			return err
+		}
+	}
+
+	fields := map[string]any{}
+	if newRole != target.Role {
+		fields["role"] = newRole
+	}
+	if body.Nama != nil {
+		fields["nama"] = *body.Nama
+	}
+	if body.Departement != nil {
+		fields["departement"] = *body.Departement
+	}
+	if body.Jobs != nil {
+		fields["jobs"] = service.CanonicalJob(*body.Jobs)
+	}
+	if body.NIK != nil {
+		fields["nik"] = *body.NIK
+	}
+	if body.NoHP != nil {
+		fields["no_hp"] = *body.NoHP
+	}
+	if body.Alamat != nil {
+		fields["alamat"] = *body.Alamat
+	}
+	if body.AsalSekolah != nil {
+		fields["asal_sekolah"] = *body.AsalSekolah
+	}
+	if body.MulaiKerja != nil {
+		fields["mulai_kerja"] = *body.MulaiKerja
+	}
+	if body.AkhirKerja != nil {
+		fields["akhir_kerja"] = *body.AkhirKerja
+	}
+	if body.WaktuAwalKerja != nil {
+		fields["waktu_awal_kerja"] = *body.WaktuAwalKerja
+	}
+	if body.WaktuAkhirKerja != nil {
+		fields["waktu_akhir_kerja"] = *body.WaktuAkhirKerja
+	}
+
+	mutated := *target
+	mutated.Role = newRole
+	if v, ok := fields["departement"].(string); ok {
+		mutated.Departement = v
+	}
+	if v, ok := fields["jobs"].(string); ok {
+		mutated.Jobs = v
+	}
+	if err := service.SyncUserRbac(ctx, h.State.Rbac, &mutated); err != nil {
+		return err
+	}
+	if mutated.RoleID != nil {
+		fields["role_id"] = *mutated.RoleID
+	}
+	if mutated.DepartmentID != nil {
+		fields["department_id"] = *mutated.DepartmentID
+	}
+
+	if err := h.State.Services.Users.UpdateFields(ctx, oid, fields); err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
+		Result: "success",
+		Msg:    "Data user berhasil diperbarui",
+	})
+}
+
+func (h DashboardHandler) AdminDeleteUser(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	if err := middleware.RequireAdmin(claims); err != nil {
+		return err
+	}
+	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "users.manage"); err != nil {
+		return err
+	}
+	oid, err := core.ParseObjectID(c.Params("id"), "ID user")
+	if err != nil {
+		return err
+	}
+	callerID, err := core.ParseObjectID(claims.UserID, "User ID")
+	if err != nil {
+		return err
+	}
+	if callerID == oid {
+		return apperror.Forbidden("Tidak bisa menghapus akun sendiri")
+	}
+
+	ctx := c.UserContext()
+	target, err := h.State.Services.Users.FindByID(ctx, oid)
+	if err != nil {
+		return err
+	}
+	if target == nil {
+		return apperror.BadRequest("User tidak ditemukan")
+	}
+	if target.Role < claims.Role {
+		return apperror.Forbidden("Anda tidak bisa menghapus akun dengan role lebih tinggi")
+	}
+	if target.Role == 1 {
+		if err := h.ensureSuperuserRemains(ctx); err != nil {
+			return err
+		}
+	}
+	if err := h.State.Services.Users.DeleteByID(ctx, oid); err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
+		Result: "success",
+		Msg:    "User berhasil dihapus",
+	})
+}
+
+func (h DashboardHandler) ExportUsers(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	if err := middleware.RequireAdmin(claims); err != nil {
+		return err
+	}
+	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "export.csv"); err != nil {
+		return err
+	}
+	params := c.Queries()
+	ids, err := service.ParseExportIDs(params["ids"])
+	if err != nil {
+		return err
+	}
+	q := domain.ParsePageQuery(params, []string{"jobs", "department", "start", "end"})
+	includeAdmins := params["scope"] == "all"
+	table, err := h.State.Services.ExportUserTable(c.UserContext(), claims.Role, includeAdmins, q, ids)
+	if err != nil {
+		return err
+	}
+	return service.SendExport(c, table, params["format"], "data_karyawan_magang")
+}
+
+func (h DashboardHandler) BulkDeleteUsers(c *fiber.Ctx) error {
+	claims := middleware.GetClaims(c)
+	if err := middleware.RequireAdmin(claims); err != nil {
+		return err
+	}
+	var body dto.BulkDeleteRequest
+	if err := c.BodyParser(&body); err != nil {
+		return apperror.BadRequest("Payload tidak valid")
+	}
+	requested, err := service.ParseBulkIDs(body.IDs)
+	if err != nil {
+		return err
+	}
+	callerID, err := core.ParseObjectID(claims.UserID, "User ID")
+	if err != nil {
+		return err
+	}
+	ctx := c.UserContext()
+	targets, err := h.State.Services.Users.FindByIDs(ctx, requested)
+	if err != nil {
+		return err
+	}
+	var eligible, superEligible []string
+	for _, t := range targets {
+		if t.ID == callerID || t.Role < claims.Role {
+			continue
+		}
+		if t.Role == 1 {
+			superEligible = append(superEligible, t.ID)
+		} else {
+			eligible = append(eligible, t.ID)
+		}
+	}
+	if len(superEligible) > 0 {
+		supers, err := h.State.Services.Users.ListByRole(ctx, 1)
+		if err != nil {
+			return err
+		}
+		deletable := len(supers) - 1
+		if deletable < 0 {
+			deletable = 0
+		}
+		if deletable > len(superEligible) {
+			deletable = len(superEligible)
+		}
+		eligible = append(eligible, superEligible[:deletable]...)
+	}
+	deleted, err := h.State.Services.Users.DeleteByIDs(ctx, eligible)
+	if err != nil {
+		return err
+	}
+	return c.Status(http.StatusOK).JSON(dto.BulkDeleteResponse{
+		Result:    "success",
+		Msg:       fmt.Sprintf("%d pengguna dihapus", deleted),
+		Deleted:   deleted,
+		Requested: len(requested),
+	})
+}

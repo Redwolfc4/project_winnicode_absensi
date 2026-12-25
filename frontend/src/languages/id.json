@@ -237,10 +237,10 @@
     ],
     "stackEyebrow": "Teknologi",
     "stackTitle": "Dibangun di atas fondasi yang modern",
-    "stackDesc": "Backend Rust (Axum) yang cepat, antarmuka Next.js yang responsif, dan MongoDB sebagai penyimpanan data.",
+    "stackDesc": "Backend Go (Fiber) yang cepat, antarmuka Next.js yang responsif, dan PostgreSQL sebagai penyimpanan data.",
     "stackItems": [
       {
-        "title": "Rust + Axum",
+        "title": "Go + Fiber",
         "desc": "API backend yang cepat dan efisien."
       },
       {
@@ -248,8 +248,8 @@
         "desc": "Antarmuka web responsif dengan Tailwind CSS."
       },
       {
-        "title": "MongoDB",
-        "desc": "Penyimpanan data pada database absen."
+        "title": "PostgreSQL",
+        "desc": "Penyimpanan data relasional pada database absensi."
       }
     ],
     "faqEyebrow": "FAQ",

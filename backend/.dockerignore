@@ -1,10 +1,3 @@
-target/
-**/target/
-.git/
-.gitignore
+tmp/
 .env
-.env.*
-*.md
-**/*.rs.bk
-scripts/
-**/scripts/
+*.log

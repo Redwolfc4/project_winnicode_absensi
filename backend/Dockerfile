@@ -1,25 +1,21 @@
 # Build stage
-FROM rust:1-slim AS builder
+FROM golang:alpine AS builder
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends pkg-config libssl-dev \
-    && rm -rf /var/lib/apt/lists/*
+COPY go.mod go.sum ./
+RUN go mod download
 
-COPY Cargo.toml Cargo.lock ./
-COPY app ./app
+COPY . .
 
-RUN cargo build --release -p app
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /usr/local/bin/app ./cmd/api
 
 # Runtime stage
-FROM debian:bookworm-slim AS runner
+FROM alpine:3.21 AS runner
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates libssl3 \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache ca-certificates tzdata
 
-COPY --from=builder /app/target/release/app /usr/local/bin/app
+COPY --from=builder /usr/local/bin/app /usr/local/bin/app
 
 ENV PORT=8080
 EXPOSE 8080
