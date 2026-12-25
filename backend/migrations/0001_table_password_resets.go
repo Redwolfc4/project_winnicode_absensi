@@ -2,7 +2,7 @@ package migrations
 
 // 🔐 Tabel token OTP reset password.
 const queryCreatePasswordResets = `
-CREATE TABLE password_resets (
+CREATE TABLE IF NOT EXISTS password_resets (
     jti        TEXT PRIMARY KEY,
     email      TEXT NOT NULL,
     otp_digest TEXT NOT NULL,
@@ -10,5 +10,4 @@ CREATE TABLE password_resets (
     used       BOOLEAN NOT NULL DEFAULT FALSE,
     expires_at TIMESTAMPTZ NOT NULL
 );
-CREATE INDEX password_resets_expires_idx ON password_resets (expires_at);`
-
+CREATE INDEX IF NOT EXISTS password_resets_expires_idx ON password_resets (expires_at);`

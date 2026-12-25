@@ -2,7 +2,7 @@ package migrations
 
 // 🪪 Tabel sesi refresh token login.
 const queryCreateSessions = `
-CREATE TABLE sessions (
+CREATE TABLE IF NOT EXISTS sessions (
     token_hash         TEXT PRIMARY KEY,
     family_id          TEXT NOT NULL,
     user_id            TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -10,6 +10,5 @@ CREATE TABLE sessions (
     used               BOOLEAN NOT NULL DEFAULT FALSE,
     used_at            TIMESTAMPTZ
 );
-CREATE INDEX sessions_family_idx ON sessions (family_id);
-CREATE INDEX sessions_expires_idx ON sessions (session_expires_at);`
-
+CREATE INDEX IF NOT EXISTS sessions_family_idx ON sessions (family_id);
+CREATE INDEX IF NOT EXISTS sessions_expires_idx ON sessions (session_expires_at);`

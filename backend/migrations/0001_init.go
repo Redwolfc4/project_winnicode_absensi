@@ -6,28 +6,52 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// 📦 Urutan eksekusi DDL skema awal (masing-masing tabel didefinisikan di file 0001_table_*.go).
-var initSchemaQueries = []string{
-	queryCreateDepartments,
-	queryCreateRoles,
-	queryCreatePermissions,
-	queryCreateUsers,
-	queryCreateRolePermissions,
-	queryCreateUserPermissions,
-	queryCreateAbsenMagang,
-	queryCreateTasks,
-	queryCreateFaq,
-	queryCreatePasswordResets,
-	queryCreateSessions,
-	queryCreateNotifications,
+// TableSpec defines a single table's DDL statements in dependency order.
+type TableSpec struct {
+	Name    string
+	Queries []string
+}
+
+var baseTableSpecs = []struct {
+	name    string
+	initSQL string
+	extra   []string
+}{
+	{name: "departments", initSQL: queryCreateDepartments},
+	{name: "roles", initSQL: queryCreateRoles},
+	{name: "permissions", initSQL: queryCreatePermissions},
+	{name: "users", initSQL: queryCreateUsers},
+	{name: "role_permissions", initSQL: queryCreateRolePermissions},
+	{name: "user_permissions", initSQL: queryCreateUserPermissions},
+	{name: "absen_magang", initSQL: queryCreateAbsenMagang, extra: []string{queryAddAttendanceTanggalISO}},
+	{name: "tasks", initSQL: queryCreateTasks},
+	{name: "faq", initSQL: queryCreateFaq},
+	{name: "password_resets", initSQL: queryCreatePasswordResets},
+	{name: "sessions", initSQL: queryCreateSessions},
+	{name: "notifications", initSQL: queryCreateNotifications},
+}
+
+// TableSpecs returns every required table and the full idempotent DDL needed to recreate it if missing.
+func TableSpecs() []TableSpec {
+	out := make([]TableSpec, 0, len(baseTableSpecs))
+	for _, spec := range baseTableSpecs {
+		queries := make([]string, 0, 1+len(spec.extra))
+		queries = append(queries, spec.initSQL)
+		queries = append(queries, spec.extra...)
+		out = append(out, TableSpec{
+			Name:    spec.name,
+			Queries: queries,
+		})
+	}
+	return out
 }
 
 func init() {
 	register(Migration{
 		ID: "0001_init",
 		Up: func(ctx context.Context, tx pgx.Tx) error {
-			for _, q := range initSchemaQueries {
-				if _, err := tx.Exec(ctx, q); err != nil {
+			for _, spec := range baseTableSpecs {
+				if _, err := tx.Exec(ctx, spec.initSQL); err != nil {
 					return err
 				}
 			}

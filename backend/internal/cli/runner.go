@@ -166,7 +166,8 @@ func buildAMQP(cfg config.AppConfig) *amqp.Connection {
 func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (*httptransport.AppState, func(), error) {
 	redisClient := buildRedis(ctx, cfg)
 	cache := repository.NewCache(redisClient)
-	if err := db.Migrate(ctx, pool, false); err != nil {
+	recreated, err := db.MigrateAndEnsure(ctx, pool, true)
+	if err != nil {
 		if redisClient != nil {
 			_ = redisClient.Close()
 		}
@@ -196,6 +197,10 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 		Config:     cfg,
 	}
 
+	if err := ensureBootSeed(ctx, cfg, pool, services, rbacRepo, recreated); err != nil {
+		slog.Warn("⚠️ auto-seed startup gagal", "error", err)
+	}
+
 	state := &httptransport.AppState{
 		DB:            pool,
 		Cache:         cache,
@@ -215,6 +220,48 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 		}
 	}
 	return state, cleanup, nil
+}
+
+func ensureBootSeed(
+	ctx context.Context,
+	cfg config.AppConfig,
+	pool *pgxpool.Pool,
+	services *service.AppServices,
+	rbacRepo *repository.RbacRepo,
+	recreated []string,
+) error {
+	usersEmpty := false
+	if len(recreated) == 0 && cfg.AppEnv.SeedAllowed() {
+		empty, err := db.IsTableEmpty(ctx, pool, "users")
+		if err != nil {
+			return err
+		}
+		usersEmpty = empty
+	}
+	if len(recreated) == 0 && !usersEmpty {
+		return nil
+	}
+	if err := services.EnsureDefaultAdmin(ctx); err != nil {
+		return err
+	}
+	if !cfg.AppEnv.SeedAllowed() {
+		return nil
+	}
+	summary, err := seed.Run(ctx, pool, services, rbacRepo)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("🌱 [db/seed] auto-seed dijalankan (recreated=%v, usersEmpty=%v): 👤users=+%d, 📅absen=+%d, 📋tasks=+%d, 🎫faq=+%d, 🔔notifications=+%d, 🔐overrides=+%d\n",
+		recreated,
+		usersEmpty,
+		summary.UsersCreated,
+		summary.AttendanceCreated,
+		summary.TasksCreated,
+		summary.SupportCreated,
+		summary.NotificationsCreated,
+		summary.OverridesCreated,
+	)
+	return nil
 }
 
 func RunServe(ctx context.Context, cfg config.AppConfig) error {

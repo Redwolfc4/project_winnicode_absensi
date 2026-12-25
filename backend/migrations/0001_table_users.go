@@ -2,7 +2,7 @@ package migrations
 
 // 👤 Tabel akun pengguna (Admin, Sub Admin, Karyawan, Magang).
 const queryCreateUsers = `
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id                TEXT PRIMARY KEY CHECK (id ~ '^[0-9a-f]{24}$'),
     nama              TEXT NOT NULL,
     email             TEXT NOT NULL UNIQUE,
@@ -28,7 +28,6 @@ CREATE TABLE users (
     face_embedding    DOUBLE PRECISION[] NOT NULL DEFAULT '{}',
     face_enrolled_at  TEXT
 );
-CREATE INDEX users_jobs_idx ON users (jobs);
-CREATE INDEX users_role_idx ON users (role);
-CREATE INDEX users_role_id_idx ON users (role_id);`
-
+CREATE INDEX IF NOT EXISTS users_jobs_idx ON users (jobs);
+CREATE INDEX IF NOT EXISTS users_role_idx ON users (role);
+CREATE INDEX IF NOT EXISTS users_role_id_idx ON users (role_id);`

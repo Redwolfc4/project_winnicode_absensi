@@ -42,17 +42,25 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 }
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool, verbose bool) error {
+	_, err := MigrateAndEnsure(ctx, pool, verbose)
+	return err
+}
+
+// MigrateAndEnsure runs pending Go migrations, checks every required table in dependency order,
+// recreates any missing table (while logging "already exist table" for intact ones),
+// and returns the list of table names that had to be recreated.
+func MigrateAndEnsure(ctx context.Context, pool *pgxpool.Pool, verbose bool) ([]string, error) {
 	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version TEXT PRIMARY KEY,
 		applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 	)`); err != nil {
-		return apperror.Internal(err)
+		return nil, apperror.Internal(err)
 	}
 
 	for _, m := range migrations.All() {
 		var already bool
 		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version IN ($1, $1 || '.sql'))`, m.ID).Scan(&already); err != nil {
-			return apperror.Internal(err)
+			return nil, apperror.Internal(err)
 		}
 		if already {
 			if verbose {
@@ -64,7 +72,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, verbose bool) error {
 		// Compatibility with databases previously migrated via sqlx.
 		if isLegacyMigrationApplied(ctx, pool, m.ID) {
 			if _, err := pool.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT DO NOTHING`, m.ID); err != nil {
-				return apperror.Internal(err)
+				return nil, apperror.Internal(err)
 			}
 			if verbose {
 				fmt.Printf("⏭️  [migrate] %s dilewati (skema sudah ada)\n", m.ID)
@@ -74,31 +82,107 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, verbose bool) error {
 
 		tx, err := pool.Begin(ctx)
 		if err != nil {
-			return apperror.Internal(err)
+			return nil, apperror.Internal(err)
 		}
 		if err := m.Up(ctx, tx); err != nil {
 			_ = tx.Rollback(ctx)
-			return apperror.Internal(fmt.Errorf("migrasi %s gagal: %w", m.ID, err))
+			return nil, apperror.Internal(fmt.Errorf("migrasi %s gagal: %w", m.ID, err))
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, m.ID); err != nil {
 			_ = tx.Rollback(ctx)
-			return apperror.Internal(err)
+			return nil, apperror.Internal(err)
 		}
 		if err := tx.Commit(ctx); err != nil {
-			return apperror.Internal(err)
+			return nil, apperror.Internal(err)
 		}
 		if verbose {
 			fmt.Printf("🚀 [migrate] %s diterapkan\n", m.ID)
 		}
 	}
 
+	recreated, err := ensureMissingTables(ctx, pool, verbose)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := backfillAttendanceDates(ctx, pool, verbose); err != nil {
-		return err
+		return nil, err
 	}
 	if verbose {
-		return validateSchema(ctx, pool)
+		if err := validateSchema(ctx, pool); err != nil {
+			return nil, err
+		}
 	}
-	return nil
+	return recreated, nil
+}
+
+func tableExists(ctx context.Context, pool *pgxpool.Pool, tableName string) (bool, error) {
+	var exists bool
+	err := pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM information_schema.tables
+		WHERE table_schema = current_schema() AND table_name = $1
+	)`, tableName).Scan(&exists)
+	if err != nil {
+		return false, apperror.Internal(err)
+	}
+	return exists, nil
+}
+
+func ensureMissingTables(ctx context.Context, pool *pgxpool.Pool, verbose bool) ([]string, error) {
+	var recreated []string
+	for _, spec := range migrations.TableSpecs() {
+		exists, err := tableExists(ctx, pool, spec.Name)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			if verbose {
+				fmt.Printf("⏭️  [db] already exist table: %s\n", spec.Name)
+			}
+			continue
+		}
+
+		if verbose {
+			fmt.Printf("⚠️  [db] tabel %s tidak ditemukan, membuat ulang (IF NOT EXISTS)...\n", spec.Name)
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return nil, apperror.Internal(err)
+		}
+		for _, q := range spec.Queries {
+			if _, err := tx.Exec(ctx, q); err != nil {
+				_ = tx.Rollback(ctx)
+				return nil, apperror.Internal(fmt.Errorf("buat tabel %s gagal: %w", spec.Name, err))
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, apperror.Internal(err)
+		}
+		if verbose {
+			fmt.Printf("✅ [db] tabel %s berhasil dibuat ulang\n", spec.Name)
+		}
+		recreated = append(recreated, spec.Name)
+	}
+	return recreated, nil
+}
+
+// IsTableEmpty reports whether a whitelisted schema table has zero rows.
+func IsTableEmpty(ctx context.Context, pool *pgxpool.Pool, tableName string) (bool, error) {
+	allowed := false
+	for _, t := range requiredTables {
+		if t == tableName {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return false, apperror.InternalMsg(fmt.Sprintf("tabel tidak dikenal: %s", tableName))
+	}
+	var hasRow bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+tableName+` LIMIT 1)`).Scan(&hasRow); err != nil {
+		return false, apperror.Internal(err)
+	}
+	return !hasRow, nil
 }
 
 func isLegacyMigrationApplied(ctx context.Context, pool *pgxpool.Pool, name string) bool {

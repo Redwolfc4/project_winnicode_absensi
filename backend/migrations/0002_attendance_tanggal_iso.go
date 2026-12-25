@@ -8,9 +8,9 @@ import (
 
 // 🗓️ Tambah kolom tanggal ISO (WIB) untuk filter rentang dan catatan keluar teks bebas.
 const queryAddAttendanceTanggalISO = `
-ALTER TABLE absen_magang ADD COLUMN tanggal_iso DATE;
-ALTER TABLE absen_magang ADD COLUMN catatan_keluar TEXT NOT NULL DEFAULT '';
-CREATE INDEX absen_tanggal_iso_idx ON absen_magang (tanggal_iso);`
+ALTER TABLE absen_magang ADD COLUMN IF NOT EXISTS tanggal_iso DATE;
+ALTER TABLE absen_magang ADD COLUMN IF NOT EXISTS catatan_keluar TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS absen_tanggal_iso_idx ON absen_magang (tanggal_iso);`
 
 func init() {
 	register(Migration{

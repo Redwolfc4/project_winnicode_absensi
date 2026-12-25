@@ -2,7 +2,7 @@ package migrations
 
 // 📋 Tabel tugas & progres kerja.
 const queryCreateTasks = `
-CREATE TABLE tasks (
+CREATE TABLE IF NOT EXISTS tasks (
     id               TEXT PRIMARY KEY CHECK (id ~ '^[0-9a-f]{24}$'),
     user_id          TEXT CHECK (user_id ~ '^[0-9a-f]{24}$'),
     email            TEXT NOT NULL DEFAULT '',
@@ -16,6 +16,5 @@ CREATE TABLE tasks (
     progress_link    TEXT NOT NULL DEFAULT '',
     progress_note    TEXT NOT NULL DEFAULT ''
 );
-CREATE INDEX tasks_user_id_idx ON tasks (user_id);
-CREATE INDEX tasks_email_idx ON tasks (email);`
-
+CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks (user_id);
+CREATE INDEX IF NOT EXISTS tasks_email_idx ON tasks (email);`

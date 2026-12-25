@@ -2,7 +2,7 @@ package migrations
 
 // 📅 Tabel riwayat absensi harian (check-in/out, wajah, geofence).
 const queryCreateAbsenMagang = `
-CREATE TABLE absen_magang (
+CREATE TABLE IF NOT EXISTS absen_magang (
     id              TEXT PRIMARY KEY CHECK (id ~ '^[0-9a-f]{24}$'),
     user_id         TEXT NOT NULL CHECK (user_id ~ '^[0-9a-f]{24}$'),
     status_hadir    JSONB NOT NULL,
@@ -20,4 +20,3 @@ CREATE TABLE absen_magang (
     location_status TEXT NOT NULL DEFAULT '',
     UNIQUE (user_id, tanggal_hadir)
 );`
-
