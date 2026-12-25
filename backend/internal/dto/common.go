@@ -22,12 +22,20 @@ type BulkDeleteResponse struct {
 	Requested int    `json:"requested"`
 }
 
+type ServiceHealth struct {
+	Healthy bool   `json:"healthy"`
+	Status  string `json:"status"`
+	Msg     string `json:"msg"`
+	Error   string `json:"error,omitempty"`
+}
+
 type HealthResponse struct {
-	Result   string `json:"result"`
-	Status   string `json:"status"`
-	Database string `json:"database"`
-	Env      string `json:"env"`
-	TimeWIB  string `json:"time_wib"`
+	Result   string                   `json:"result"`
+	Status   string                   `json:"status"`
+	Database string                   `json:"database"`
+	Env      string                   `json:"env"`
+	TimeWIB  string                   `json:"time_wib"`
+	Services map[string]ServiceHealth `json:"services,omitempty"`
 }
 
 type TimeResponse struct {

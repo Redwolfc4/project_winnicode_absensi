@@ -125,9 +125,9 @@ func RunSeed(ctx context.Context, cfg config.AppConfig) error {
 	return nil
 }
 
-func buildRedis(ctx context.Context, cfg config.AppConfig) *redis.Client {
+func buildRedis(ctx context.Context, cfg config.AppConfig) (*redis.Client, string) {
 	if strings.TrimSpace(cfg.RedisURL) == "" {
-		return nil
+		return nil, ""
 	}
 	opts, err := redis.ParseURL(cfg.RedisURL)
 	if err != nil {
@@ -135,7 +135,7 @@ func buildRedis(ctx context.Context, cfg config.AppConfig) *redis.Client {
 			panic(fmt.Sprintf("REDIS_URL tidak valid: %v", err))
 		}
 		slog.Warn("⚠️ REDIS_URL tidak valid, fallback ke penyimpanan in-memory", "error", err)
-		return nil
+		return nil, err.Error()
 	}
 	client := redis.NewClient(opts)
 	pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -146,25 +146,29 @@ func buildRedis(ctx context.Context, cfg config.AppConfig) *redis.Client {
 			panic(fmt.Sprintf("REDIS_URL tidak terjangkau: %v", err))
 		}
 		slog.Warn("⚠️ Redis tidak terjangkau, fallback ke penyimpanan in-memory", "error", err)
-		return nil
+		return nil, err.Error()
 	}
-	return client
+	return client, ""
 }
 
-func buildAMQP(cfg config.AppConfig) *amqp.Connection {
+func buildAMQP(cfg config.AppConfig) (*amqp.Connection, string) {
 	if strings.TrimSpace(cfg.AMQPURL) == "" {
-		return nil
+		return nil, ""
 	}
 	conn, err := amqp.Dial(cfg.AMQPURL)
 	if err != nil {
 		slog.Warn("⚠️ RabbitMQ tidak terjangkau, notifikasi nonaktif", "error", err)
-		return nil
+		return nil, err.Error()
 	}
-	return conn
+	return conn, ""
 }
 
 func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (*httptransport.AppState, func(), error) {
-	redisClient := buildRedis(ctx, cfg)
+	initErrors := make(map[string]string)
+	redisClient, redisErr := buildRedis(ctx, cfg)
+	if redisErr != "" {
+		initErrors["redis"] = redisErr
+	}
 	cache := repository.NewCache(redisClient)
 	recreated, err := db.MigrateAndEnsure(ctx, pool, true)
 	if err != nil {
@@ -180,7 +184,10 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 	}
 
 	notifRepo := repository.NewNotificationRepo(pool)
-	amqpConn := buildAMQP(cfg)
+	amqpConn, amqpErr := buildAMQP(cfg)
+	if amqpErr != "" {
+		initErrors["rabbitmq"] = amqpErr
+	}
 	storage := service.NewStorage(cfg)
 	storage.EnsureBuckets(ctx)
 
@@ -201,13 +208,18 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 		slog.Warn("⚠️ auto-seed startup gagal", "error", err)
 	}
 
+	serviceReport := service.CheckServices(ctx, cfg, pool, redisClient, amqpConn, storage, initErrors)
+	service.PrintServiceHealthReport(serviceReport)
+
 	state := &httptransport.AppState{
 		DB:            pool,
+		Redis:         redisClient,
 		Cache:         cache,
 		Config:        cfg,
 		Services:      services,
 		Rbac:          rbacRepo,
 		Notifications: notifRepo,
+		InitErrors:    initErrors,
 	}
 	state.SetAMQP(amqpConn)
 
@@ -267,6 +279,7 @@ func ensureBootSeed(
 func RunServe(ctx context.Context, cfg config.AppConfig) error {
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
+		fmt.Printf("❌ [service] postgres : error — gagal terhubung (%v)\n", err)
 		return err
 	}
 	defer pool.Close()

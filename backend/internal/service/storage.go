@@ -77,6 +77,23 @@ func (s *Storage) Enabled() bool {
 	return s != nil && s.internal != nil
 }
 
+func (s *Storage) CheckHealth(ctx context.Context) error {
+	if !s.Enabled() {
+		return nil
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for _, bucket := range []string{s.bucket, s.docsBucket} {
+		if strings.TrimSpace(bucket) == "" {
+			continue
+		}
+		if _, err := s.internal.BucketExists(checkCtx, bucket); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Storage) EnsureBuckets(ctx context.Context) {
 	if !s.Enabled() {
 		return

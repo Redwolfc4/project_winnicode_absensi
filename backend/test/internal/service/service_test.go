@@ -182,3 +182,42 @@ func TestRateLimiterInMemory(t *testing.T) {
 		limiter.Clear(ctx, key)
 	})
 }
+
+func TestCheckServicesHealth(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("Positive/DisabledOptionalServicesMarkSafeState", func(t *testing.T) {
+		checks := service.CheckServices(ctx, config.AppConfig{}, nil, nil, nil, nil, nil)
+		for _, name := range []string{"redis", "rabbitmq", "minio"} {
+			st := checks[name]
+			if !st.Healthy || st.Status != "disabled" || st.Msg == "" {
+				t.Fatalf("service %s expected healthy+disabled with msg, got %+v", name, st)
+			}
+		}
+	})
+
+	t.Run("Negative/MissingPostgresAndUnreachableOptionalServicesReportErrors", func(t *testing.T) {
+		cfg := config.AppConfig{
+			RedisURL:      "redis://127.0.0.1:6399/0",
+			AMQPURL:       "amqp://127.0.0.1:5699/",
+			MinioEndpoint: "http://127.0.0.1:9099",
+		}
+		initErrs := map[string]string{
+			"redis":    "dial tcp 127.0.0.1:6399: connect: connection refused",
+			"rabbitmq": "dial tcp 127.0.0.1:5699: connect: connection refused",
+		}
+		checks := service.CheckServices(ctx, cfg, nil, nil, nil, nil, initErrs)
+		for _, name := range service.ServiceOrder {
+			st := checks[name]
+			if st.Healthy || st.Status != "unhealthy" || st.Error == "" || st.Msg == "" {
+				t.Fatalf("service %s expected unhealthy with error+msg, got %+v", name, st)
+			}
+		}
+		if !strings.Contains(checks["redis"].Error, "6399") {
+			t.Fatalf("expected exact redis dial error preserved, got %q", checks["redis"].Error)
+		}
+		if !strings.Contains(checks["rabbitmq"].Error, "5699") {
+			t.Fatalf("expected exact rabbitmq dial error preserved, got %q", checks["rabbitmq"].Error)
+		}
+	})
+}

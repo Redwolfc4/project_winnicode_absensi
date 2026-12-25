@@ -66,4 +66,3 @@ func TestTableSpecsAndIdempotency(t *testing.T) {
 		}
 	})
 }
-

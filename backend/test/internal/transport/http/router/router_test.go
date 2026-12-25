@@ -66,6 +66,20 @@ func TestPublicAndProtectedRoutes(t *testing.T) {
 		if err != nil || r.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("expected 401 for forged token, got %d err=%v", r.StatusCode, err)
 		}
+
+		// /api/health with disconnected DB reports 503 + per-service breakdown
+		respHealth, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/health", nil))
+		if err != nil || respHealth.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("expected 503 for /api/health without DB, got %d err=%v", respHealth.StatusCode, err)
+		}
+		var healthBody map[string]any
+		if err := json.NewDecoder(respHealth.Body).Decode(&healthBody); err != nil {
+			t.Fatalf("decode health body err: %v", err)
+		}
+		svcs, ok := healthBody["services"].(map[string]any)
+		if !ok || svcs["postgres"] == nil || svcs["redis"] == nil || svcs["rabbitmq"] == nil || svcs["minio"] == nil {
+			t.Fatalf("expected all 4 services in /api/health, got %+v", healthBody["services"])
+		}
 	})
 }
 
