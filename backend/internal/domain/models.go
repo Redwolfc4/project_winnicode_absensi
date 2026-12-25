@@ -138,18 +138,18 @@ type DayStat struct {
 }
 
 type Task struct {
-	ID              string `json:"id"`
+	ID              string  `json:"id"`
 	UserID          *string `json:"user_id,omitempty"`
-	Email           string `json:"email"`
-	TaskName        string `json:"task_name"`
-	DescriptionTask string `json:"description_task"`
-	LinkInput       string `json:"link_input"`
-	Deadline        string `json:"deadline"`
-	Status          string `json:"status"`
-	Jobs            string `json:"jobs"`
-	Departement     string `json:"departement"`
-	ProgressLink    string `json:"progress_link"`
-	ProgressNote    string `json:"progress_note"`
+	Email           string  `json:"email"`
+	TaskName        string  `json:"task_name"`
+	DescriptionTask string  `json:"description_task"`
+	LinkInput       string  `json:"link_input"`
+	Deadline        string  `json:"deadline"`
+	Status          string  `json:"status"`
+	Jobs            string  `json:"jobs"`
+	Departement     string  `json:"departement"`
+	ProgressLink    string  `json:"progress_link"`
+	ProgressNote    string  `json:"progress_note"`
 }
 
 type Faq struct {
@@ -188,4 +188,3 @@ type Notification struct {
 	Read      bool      `json:"read"`
 	CreatedAt time.Time `json:"created_at"`
 }
-

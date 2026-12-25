@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 
 	"github.com/gofiber/fiber/v2"
+
+	"absensiku/internal/i18n"
 )
 
 var prodMode atomic.Bool
@@ -29,10 +31,20 @@ const (
 type AppError struct {
 	Kind    Kind
 	Message string
+	Key     string
+	Args    []any
 	Err     error
 }
 
 func (e *AppError) Error() string {
+	return e.LocalizedMessage(i18n.DefaultLocale)
+}
+
+// LocalizedMessage renders the error message in lang if Key is set, or falls back to Message.
+func (e *AppError) LocalizedMessage(lang string) string {
+	if e.Key != "" {
+		return i18n.TLang(lang, e.Key, e.Args...)
+	}
 	if e.Message != "" {
 		return e.Message
 	}
@@ -50,21 +62,37 @@ func BadRequest(msg string) *AppError {
 	return &AppError{Kind: KindBadRequest, Message: msg}
 }
 
+func BadRequestKey(key string, args ...any) *AppError {
+	return &AppError{Kind: KindBadRequest, Key: key, Args: args}
+}
+
 func Unauthorized(msg string) *AppError {
 	return &AppError{Kind: KindUnauthorized, Message: msg}
+}
+
+func UnauthorizedKey(key string, args ...any) *AppError {
+	return &AppError{Kind: KindUnauthorized, Key: key, Args: args}
 }
 
 func Forbidden(msg string) *AppError {
 	return &AppError{Kind: KindForbidden, Message: msg}
 }
 
+func ForbiddenKey(key string, args ...any) *AppError {
+	return &AppError{Kind: KindForbidden, Key: key, Args: args}
+}
+
 func TooManyRequests(msg string) *AppError {
 	return &AppError{Kind: KindTooManyRequests, Message: msg}
 }
 
+func TooManyRequestsKey(key string, args ...any) *AppError {
+	return &AppError{Kind: KindTooManyRequests, Key: key, Args: args}
+}
+
 func Internal(err error) *AppError {
 	if err == nil {
-		return &AppError{Kind: KindInternal, Message: "Terjadi kesalahan internal"}
+		return &AppError{Kind: KindInternal, Key: "common.internal_error"}
 	}
 	return &AppError{Kind: KindInternal, Message: err.Error(), Err: err}
 }
@@ -73,44 +101,65 @@ func InternalMsg(msg string) *AppError {
 	return &AppError{Kind: KindInternal, Message: msg}
 }
 
-func RedactInternal(msg string, production bool) string {
+func InternalKey(key string, args ...any) *AppError {
+	return &AppError{Kind: KindInternal, Key: key, Args: args}
+}
+
+func RedactInternal(msg string, production bool, lang ...string) string {
 	if production {
-		return "Terjadi kesalahan internal"
+		target := i18n.DefaultLocale
+		if len(lang) > 0 && lang[0] != "" {
+			target = lang[0]
+		}
+		return i18n.TLang(target, "common.internal_error")
 	}
 	return msg
 }
 
+func requestLocale(c *fiber.Ctx) string {
+	if lang := i18n.FromContext(c.UserContext()); lang != i18n.DefaultLocale {
+		return lang
+	}
+	return i18n.ResolveRequestLocale(
+		c.Query("lang"),
+		c.Get("X-Lang"),
+		c.Get(fiber.HeaderAcceptLanguage),
+	)
+}
+
 // FiberErrorHandler translates AppError and Fiber errors to the unified JSON contract.
 func FiberErrorHandler(c *fiber.Ctx, err error) error {
+	lang := requestLocale(c)
 	var appErr *AppError
 	if errors.As(err, &appErr) {
+		msg := appErr.LocalizedMessage(lang)
 		switch appErr.Kind {
 		case KindBadRequest:
 			return c.Status(http.StatusBadRequest).JSON(fiber.Map{
 				"result": "error",
-				"msg":    appErr.Message,
+				"msg":    msg,
 			})
 		case KindUnauthorized:
 			return c.Status(http.StatusUnauthorized).JSON(fiber.Map{
 				"result":   "error",
-				"msg":      appErr.Message,
+				"msg":      msg,
 				"redirect": "/sign-in",
 			})
 		case KindForbidden:
 			return c.Status(http.StatusForbidden).JSON(fiber.Map{
 				"result": "error",
-				"msg":    appErr.Message,
+				"msg":    msg,
 			})
 		case KindTooManyRequests:
 			return c.Status(http.StatusTooManyRequests).JSON(fiber.Map{
 				"result": "error",
-				"msg":    appErr.Message,
+				"msg":    msg,
 			})
 		case KindInternal:
-			slog.Error("internal error", "error", appErr.Message)
+			slog.Error("internal error", "error", appErr.Error())
 			return c.Status(http.StatusInternalServerError).JSON(fiber.Map{
 				"result": "error",
-				"msg":    RedactInternal(appErr.Message, prodMode.Load()),
+				"msg":    RedactInternal(msg, prodMode.Load(), lang),
 			})
 		}
 	}
@@ -120,7 +169,7 @@ func FiberErrorHandler(c *fiber.Ctx, err error) error {
 		if fiberErr.Code == http.StatusNotFound {
 			return c.Status(http.StatusNotFound).JSON(fiber.Map{
 				"result": "error",
-				"msg":    "Endpoint tidak ditemukan",
+				"msg":    i18n.TLang(lang, "common.endpoint_not_found"),
 			})
 		}
 		return c.Status(fiberErr.Code).JSON(fiber.Map{
@@ -132,7 +181,6 @@ func FiberErrorHandler(c *fiber.Ctx, err error) error {
 	slog.Error("unhandled error", "error", err)
 	return c.Status(http.StatusInternalServerError).JSON(fiber.Map{
 		"result": "error",
-		"msg":    RedactInternal(err.Error(), prodMode.Load()),
+		"msg":    RedactInternal(err.Error(), prodMode.Load(), lang),
 	})
 }
-

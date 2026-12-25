@@ -28,4 +28,3 @@ func All() []Migration {
 	})
 	return out
 }
-

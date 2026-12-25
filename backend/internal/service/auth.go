@@ -26,6 +26,8 @@ const (
 	RefreshReuseGraceSecs = 30
 )
 
+var dummyPasswordHash = core.HashPassword("bukan-password-pengguna")
+
 type RefreshOutput struct {
 	UUIDToken  string
 	RefreshRaw string
@@ -46,7 +48,7 @@ func (s *AppServices) EnsureDefaultAdmin(ctx context.Context) error {
 		return nil
 	}
 	if !s.Config.AppEnv.SeedAllowed() {
-		slog.Warn("SEED_DEFAULT_ADMIN diabaikan di luar development/staging", "env", s.Config.AppEnv)
+		slog.Warn("⚠️ SEED_DEFAULT_ADMIN diabaikan di luar development/staging", "env", s.Config.AppEnv)
 		return nil
 	}
 	existing, err := s.Users.FindDefaultAdmin(ctx)
@@ -58,7 +60,7 @@ func (s *AppServices) EnsureDefaultAdmin(ctx context.Context) error {
 	}
 	password := s.Config.DefaultAdminPassword
 	if password == "" {
-		slog.Warn("SEED_DEFAULT_ADMIN=true tetapi DEFAULT_ADMIN_PASSWORD kosong; admin default tidak dibuat")
+		slog.Warn("⚠️ SEED_DEFAULT_ADMIN=true tetapi DEFAULT_ADMIN_PASSWORD kosong; admin default tidak dibuat")
 		return nil
 	}
 	if s.Config.AppEnv != config.EnvDevelopment {
@@ -80,14 +82,14 @@ func (s *AppServices) EnsureDefaultAdmin(ctx context.Context) error {
 
 func (s *AppServices) SignIn(ctx context.Context, email, password, jobs string) (*SignInOutput, error) {
 	if strings.TrimSpace(email) == "" {
-		return nil, apperror.BadRequest("Email tidak boleh kosong")
+		return nil, apperror.BadRequestKey("auth.email_required")
 	}
 	if password == "" {
-		return nil, apperror.BadRequest("Password tidak boleh kosong")
+		return nil, apperror.BadRequestKey("auth.password_required")
 	}
 	canonJobs := CanonicalJob(jobs)
 	if canonJobs == "" || strings.EqualFold(canonJobs, "none") {
-		return nil, apperror.BadRequest("Jobs tidak boleh kosong")
+		return nil, apperror.BadRequestKey("auth.jobs_required")
 	}
 
 	_ = s.EnsureDefaultAdmin(ctx)
@@ -98,32 +100,32 @@ func (s *AppServices) SignIn(ctx context.Context, email, password, jobs string) 
 	}
 	if foundUser == nil || !core.VerifyPassword(password, foundUser.Password) {
 		if foundUser == nil {
-			_ = core.VerifyPassword(password, core.HashPassword("bukan-password-pengguna"))
+			_ = core.VerifyPassword(password, dummyPasswordHash)
 		}
-		return nil, apperror.Unauthorized("Email atau password salah")
+		return nil, apperror.UnauthorizedKey("auth.invalid_credentials")
 	}
 
 	if core.PasswordNeedsUpgrade(foundUser.Password) {
 		if err := s.Users.UpdateFields(ctx, foundUser.ID, map[string]any{
 			"password": core.HashPassword(password),
 		}); err != nil {
-			slog.Warn("gagal upgrade hash password ke Argon2", "error", err)
+			slog.Warn("⚠️ gagal upgrade hash password ke Argon2", "error", err)
 		}
 	}
 
 	if foundUser.Jobs == "Magang" || foundUser.Jobs == "Karyawan" {
 		if foundUser.MulaiKerja == "" || foundUser.AkhirKerja == "" {
-			return nil, apperror.Forbidden("Akun mu pending, tunggu sampai 24 jam")
+			return nil, apperror.ForbiddenKey("auth.account_pending")
 		}
 		active, err := core.CekTanggalKerja(foundUser.MulaiKerja, foundUser.AkhirKerja)
 		if err != nil {
-			return nil, apperror.BadRequest(fmt.Sprintf("Format tanggal kerja tidak valid: %v", err))
+			return nil, apperror.BadRequestKey("auth.invalid_work_date", err)
 		}
 		if !active {
-			return nil, apperror.Forbidden("Akun kamu kadaluarsa atau waktu bekerjamu belum dimulai!")
+			return nil, apperror.ForbiddenKey("auth.account_expired_or_unstarted")
 		}
 	} else if foundUser.Jobs != "Admin" && foundUser.Jobs != "Sub Admin" {
-		return nil, apperror.BadRequest("Salah jobs gan!!")
+		return nil, apperror.BadRequestKey("auth.wrong_jobs")
 	}
 
 	jwtStr, err := core.CreateAccessJWT(foundUser.ID, foundUser.Jobs, foundUser.Role, s.Config.SecretKey, AccessTTLMinutes)
@@ -158,7 +160,7 @@ func (s *AppServices) issueSession(ctx context.Context, userID, familyID string,
 }
 
 func (s *AppServices) RefreshSession(ctx context.Context, raw string) (*RefreshOutput, error) {
-	unauth := func() error { return apperror.Unauthorized("Sesi berakhir, silakan login kembali") }
+	unauth := func() error { return apperror.UnauthorizedKey("auth.session_ended") }
 	hash := core.SHA256Hex(raw)
 	doc, err := s.Sessions.FindByHash(ctx, hash)
 	if err != nil {
@@ -224,10 +226,10 @@ func (s *AppServices) RevokeSession(ctx context.Context, raw string) error {
 
 func (s *AppServices) ChangePassword(ctx context.Context, userID, oldPW, newPW, confirmPW string) error {
 	if newPW == "" || newPW != confirmPW {
-		return apperror.BadRequest("Password baru dan konfirmasi tidak cocok")
+		return apperror.BadRequestKey("auth.password_mismatch")
 	}
 	if err := core.ValidatePasswordPolicy(newPW); err != nil {
-		return apperror.BadRequest(err.Error())
+		return err
 	}
 	limiterKey := "change-password:" + userID
 	if err := s.Limiter.EnsureAllowed(ctx, limiterKey); err != nil {
@@ -238,11 +240,11 @@ func (s *AppServices) ChangePassword(ctx context.Context, userID, oldPW, newPW, 
 		return err
 	}
 	if user == nil {
-		return apperror.Unauthorized("User tidak ditemukan")
+		return apperror.UnauthorizedKey("common.user_not_found")
 	}
 	if !core.VerifyPassword(oldPW, user.Password) {
 		s.Limiter.RecordFailure(ctx, limiterKey)
-		return apperror.BadRequest("Password lama salah")
+		return apperror.BadRequestKey("auth.old_password_wrong")
 	}
 	s.Limiter.Clear(ctx, limiterKey)
 	return s.Users.UpdateFields(ctx, userID, map[string]any{
@@ -283,8 +285,8 @@ func (s *AppServices) RequestForgetOTP(ctx context.Context, email, jobs string) 
 		}); err != nil {
 			return "", err
 		}
-		if err := SendResetOTP(s.Config, user.Email, otp); err != nil {
-			slog.Error("gagal mengirim OTP reset password", "error", err)
+		if err := SendResetOTP(ctx, s.Config, user.Email, otp); err != nil {
+			slog.Error("❌ gagal mengirim OTP reset password", "error", err)
 		}
 	}
 	tok, err := core.CreateResetToken(jti, s.Config.SecretKey, OTPTTLMinutes)
@@ -296,12 +298,12 @@ func (s *AppServices) RequestForgetOTP(ctx context.Context, email, jobs string) 
 
 func (s *AppServices) ResetPasswordWithOTP(ctx context.Context, token, otp, newPW string) error {
 	if newPW == "" {
-		return apperror.BadRequest("Password baru tidak boleh kosong")
+		return apperror.BadRequestKey("auth.new_password_required")
 	}
 	if err := core.ValidatePasswordPolicy(newPW); err != nil {
-		return apperror.BadRequest(err.Error())
+		return err
 	}
-	invalid := func() error { return apperror.BadRequest("Token OTP tidak valid atau kadaluarsa") }
+	invalid := func() error { return apperror.BadRequestKey("auth.otp_invalid_or_expired") }
 
 	claims, err := core.DecodeResetToken(token, s.Config.SecretKey)
 	if err != nil {
@@ -329,7 +331,7 @@ func (s *AppServices) ResetPasswordWithOTP(ctx context.Context, token, otp, newP
 		if attempts >= MaxOTPAttempts {
 			_, _ = s.Resets.MarkUsed(ctx, claims.JTI)
 		}
-		return apperror.BadRequest("Kode OTP salah")
+		return apperror.BadRequestKey("auth.otp_wrong")
 	}
 
 	ok, err := s.Resets.MarkUsed(ctx, claims.JTI)
@@ -342,4 +344,3 @@ func (s *AppServices) ResetPasswordWithOTP(ctx context.Context, token, otp, newP
 	s.Limiter.Clear(ctx, limiterKey)
 	return s.Users.UpdatePasswordByEmail(ctx, record.Email, core.HashPassword(newPW))
 }
-

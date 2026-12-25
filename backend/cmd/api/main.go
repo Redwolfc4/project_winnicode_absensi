@@ -28,7 +28,7 @@ func main() {
 		err = fmt.Errorf("perintah tidak dikenal: %s (serve | migrate | seed)", cmd)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "gagal: %v\n", err)
+		fmt.Fprintf(os.Stderr, "❌ gagal: %v\n", err)
 		os.Exit(1)
 	}
 }

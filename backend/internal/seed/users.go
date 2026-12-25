@@ -24,7 +24,7 @@ type userSpec struct {
 	AsalSekolah string
 }
 
-// seedUsers seeds demo Sub Admin, Karyawan, and Magang accounts for /dashboard and /kelola-pengguna.
+// 👤 seedUsers seeds demo Sub Admin, Karyawan, and Magang accounts for /dashboard and /kelola-pengguna.
 func seedUsers(ctx context.Context, svc *service.AppServices, rbac *repository.RbacRepo) (map[string]domain.User, int, error) {
 	today := core.JakartaDate(core.NowJakarta())
 	startLabel := core.FormatDateLabel(today.AddDate(0, -1, 0))
@@ -148,4 +148,3 @@ func seedUsers(ctx context.Context, svc *service.AppServices, rbac *repository.R
 	}
 	return userByEmail, created, nil
 }
-

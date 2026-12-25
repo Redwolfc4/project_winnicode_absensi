@@ -12,6 +12,7 @@ import (
 	"absensiku/internal/apperror"
 	"absensiku/internal/core"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 	"absensiku/internal/service"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/middleware"
@@ -50,7 +51,7 @@ func setSessionCookies(c *fiber.Ctx, secure bool, access, refresh string) {
 func (h AuthHandler) SignIn(c *fiber.Ctx) error {
 	var body dto.SignInRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload login tidak valid")
+		return apperror.BadRequestKey("auth.invalid_login_payload")
 	}
 
 	ip := middleware.ClientIP(c, h.State.Config.TrustProxy)
@@ -80,7 +81,7 @@ func (h AuthHandler) SignIn(c *fiber.Ctx) error {
 	return c.Status(http.StatusOK).JSON(dto.SignInResponse{
 		Result:   "success",
 		Redirect: "/dashboard",
-		Msg:      "Login berhasil!",
+		Msg:      i18n.T(ctx, "auth.login_success"),
 		User:     out.User,
 	})
 }
@@ -88,7 +89,7 @@ func (h AuthHandler) SignIn(c *fiber.Ctx) error {
 func (h AuthHandler) Refresh(c *fiber.Ctx) error {
 	raw := c.Cookies(RefreshCookie)
 	if raw == "" {
-		return apperror.Unauthorized("Sesi tidak ditemukan, silakan login")
+		return apperror.UnauthorizedKey("auth.session_not_found")
 	}
 	out, err := h.State.Services.RefreshSession(c.UserContext(), raw)
 	if err != nil {
@@ -97,7 +98,7 @@ func (h AuthHandler) Refresh(c *fiber.Ctx) error {
 	setSessionCookies(c, h.State.Config.IsHTTPS(), out.UUIDToken, out.RefreshRaw)
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Sesi diperbarui",
+		Msg:    i18n.T(c.UserContext(), "auth.session_refreshed"),
 	})
 }
 
@@ -114,13 +115,13 @@ func (h AuthHandler) Logout(c *fiber.Ctx) error {
 	return c.Status(http.StatusOK).JSON(dto.RedirectMessageResponse{
 		Result:   "success",
 		Redirect: "/sign-in",
-		Msg:      "Logout berhasil",
+		Msg:      i18n.T(c.UserContext(), "auth.logout_success"),
 	})
 }
 
 func (h AuthHandler) Me(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -136,27 +137,27 @@ func (h AuthHandler) Me(c *fiber.Ctx) error {
 
 func (h AuthHandler) ChangePassword(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
 	var body dto.ChangePasswordRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	if err := h.State.Services.ChangePassword(c.UserContext(), oid, body.PasswordLama, body.PasswordBaru, body.KonfirmasiPassword); err != nil {
 		return err
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Password berhasil diubah",
+		Msg:    i18n.T(c.UserContext(), "auth.password_changed"),
 	})
 }
 
 func (h AuthHandler) ForgetPassword(c *fiber.Ctx) error {
 	var body dto.ForgetRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	token, err := h.State.Services.RequestForgetOTP(c.UserContext(), body.Email, body.Jobs)
 	if err != nil {
@@ -164,7 +165,7 @@ func (h AuthHandler) ForgetPassword(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.ForgetResponse{
 		Result: "success",
-		Msg:    "Kode OTP sudah dikirim ke email Anda (berlaku 15 menit)",
+		Msg:    i18n.T(c.UserContext(), "auth.otp_sent"),
 		Token:  token,
 	})
 }
@@ -172,14 +173,14 @@ func (h AuthHandler) ForgetPassword(c *fiber.Ctx) error {
 func (h AuthHandler) ForgetPasswordOTP(c *fiber.Ctx) error {
 	var body dto.ForgetOtpRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	if err := h.State.Services.ResetPasswordWithOTP(c.UserContext(), body.Token, body.OTP, body.PasswordBaru); err != nil {
 		return err
 	}
 	return c.Status(http.StatusOK).JSON(dto.RedirectMessageResponse{
 		Result:   "success",
-		Msg:      "Password berhasil direset",
+		Msg:      i18n.T(c.UserContext(), "auth.password_reset_success"),
 		Redirect: "/sign-in",
 	})
 }

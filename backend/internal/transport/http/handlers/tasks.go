@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 	"unicode"
@@ -13,6 +12,7 @@ import (
 	"absensiku/internal/core"
 	"absensiku/internal/domain"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 	"absensiku/internal/service"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/middleware"
@@ -36,14 +36,18 @@ func CheckedLink(raw, label string) (string, error) {
 		}
 	}
 	if !ok || utf8.RuneCountInString(value) > 500 || hasCtrl {
-		return "", apperror.BadRequest(fmt.Sprintf("%s harus berupa tautan http(s) atau file unggahan (maks 500 karakter)", label))
+		var arg any = label
+		if strings.HasPrefix(label, "label.") {
+			arg = i18n.KeyArg(label)
+		}
+		return "", apperror.BadRequestKey("validation.link_invalid", arg)
 	}
 	return value, nil
 }
 
 func (h TasksHandler) ListTasks(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -71,9 +75,9 @@ func (h TasksHandler) AddTask(c *fiber.Ctx) error {
 	}
 	var body dto.AddTaskRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	linkInput, err := CheckedLink(body.LinkInput, "Lampiran")
+	linkInput, err := CheckedLink(body.LinkInput, "label.attachment")
 	if err != nil {
 		return err
 	}
@@ -92,7 +96,7 @@ func (h TasksHandler) AddTask(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusCreated).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Tugas berhasil dibuat",
+		Msg:    i18n.T(c.UserContext(), "task.created"),
 	})
 }
 
@@ -106,9 +110,9 @@ func (h TasksHandler) EditTask(c *fiber.Ctx) error {
 	}
 	var body dto.EditTaskRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	oid, err := core.ParseObjectID(body.ID, "ID tugas")
+	oid, err := core.ParseObjectID(body.ID, "label.task_id")
 	if err != nil {
 		return err
 	}
@@ -130,7 +134,7 @@ func (h TasksHandler) EditTask(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Tugas berhasil diperbarui",
+		Msg:    i18n.T(c.UserContext(), "task.updated"),
 	})
 }
 
@@ -139,7 +143,7 @@ func (h TasksHandler) ExportTasks(c *fiber.Ctx) error {
 	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "export.csv"); err != nil {
 		return err
 	}
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -166,9 +170,9 @@ func (h TasksHandler) DeleteTask(c *fiber.Ctx) error {
 	}
 	var body dto.DeleteTaskRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	oid, err := core.ParseObjectID(body.ID, "ID tugas")
+	oid, err := core.ParseObjectID(body.ID, "label.task_id")
 	if err != nil {
 		return err
 	}
@@ -177,7 +181,7 @@ func (h TasksHandler) DeleteTask(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Tugas berhasil dihapus",
+		Msg:    i18n.T(c.UserContext(), "task.deleted"),
 	})
 }
 
@@ -191,7 +195,7 @@ func (h TasksHandler) BulkDeleteTasks(c *fiber.Ctx) error {
 	}
 	var body dto.BulkDeleteRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	ids, err := service.ParseBulkIDs(body.IDs)
 	if err != nil {
@@ -203,7 +207,7 @@ func (h TasksHandler) BulkDeleteTasks(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.BulkDeleteResponse{
 		Result:    "success",
-		Msg:       fmt.Sprintf("%d tugas dihapus", deleted),
+		Msg:       i18n.T(c.UserContext(), "task.bulk_deleted", deleted),
 		Deleted:   deleted,
 		Requested: len(ids),
 	})
@@ -213,13 +217,13 @@ func (h TasksHandler) UserSubmitTask(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
 	var body dto.UserSubmitTaskRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	oid, err := core.ParseObjectID(body.ID, "ID tugas")
+	oid, err := core.ParseObjectID(body.ID, "label.task_id")
 	if err != nil {
 		return err
 	}
-	callerID, err := core.ParseObjectID(claims.UserID, "User ID")
+	callerID, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -229,7 +233,7 @@ func (h TasksHandler) UserSubmitTask(c *fiber.Ctx) error {
 		return err
 	}
 	if task == nil {
-		return apperror.BadRequest("Tugas tidak ditemukan")
+		return apperror.BadRequestKey("task.not_found")
 	}
 	callerEmail := ""
 	if u, err := h.State.Services.Users.FindByID(ctx, callerID); err == nil && u != nil {
@@ -238,9 +242,9 @@ func (h TasksHandler) UserSubmitTask(c *fiber.Ctx) error {
 	isOwner := (task.UserID != nil && *task.UserID == callerID) ||
 		(task.UserID == nil && callerEmail != "" && task.Email == callerEmail)
 	if !isOwner {
-		return apperror.Forbidden("Anda tidak memiliki akses ke tugas ini")
+		return apperror.ForbiddenKey("task.forbidden")
 	}
-	progressLink, err := CheckedLink(body.ProgressLink, "Bukti progres")
+	progressLink, err := CheckedLink(body.ProgressLink, "label.progress_proof")
 	if err != nil {
 		return err
 	}
@@ -249,6 +253,6 @@ func (h TasksHandler) UserSubmitTask(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Progress tugas berhasil dikirim",
+		Msg:    i18n.T(ctx, "task.progress_submitted"),
 	})
 }

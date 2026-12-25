@@ -77,7 +77,7 @@ func (s *Storage) Enabled() bool {
 	return s != nil && s.internal != nil
 }
 
-func (s *Storage) EnsureDocumentsBucket(ctx context.Context) {
+func (s *Storage) EnsureBuckets(ctx context.Context) {
 	if !s.Enabled() {
 		return
 	}
@@ -90,10 +90,10 @@ func (s *Storage) EnsureDocumentsBucket(ctx context.Context) {
 			continue
 		}
 		if err := s.internal.MakeBucket(ctx, bucket, minio.MakeBucketOptions{Region: s.region}); err != nil {
-			slog.Warn("gagal membuat bucket", "bucket", bucket, "error", err)
+			slog.Warn("⚠️ gagal membuat bucket", "bucket", bucket, "error", err)
 			continue
 		}
-		slog.Info("bucket dibuat", "bucket", bucket)
+		slog.Info("✅ bucket dibuat", "bucket", bucket)
 	}
 }
 
@@ -198,4 +198,3 @@ func AttendanceKey(userID, ext string) string {
 func DocumentKey(userID, ext string) string {
 	return fmt.Sprintf("%s%s/%s.%s", DocumentPrefix, userID, uuid.NewString(), ext)
 }
-

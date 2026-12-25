@@ -42,4 +42,3 @@ type ForgetOtpRequest struct {
 	OTP          string `json:"otp"`
 	PasswordBaru string `json:"password_baru"`
 }
-

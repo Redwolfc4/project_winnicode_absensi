@@ -11,7 +11,10 @@ import (
 	"absensiku/internal/service"
 )
 
-// seedTasks seeds demo task records for /task across Pending, Diterima, Submitted, and Selesai.
+// 📋 Query cek duplikasi tugas berdasarkan email & judul tugas.
+const queryTaskExists = `SELECT EXISTS (SELECT 1 FROM tasks WHERE email = $1 AND task_name = $2)`
+
+// 📋 seedTasks seeds demo task records for /task across Pending, Diterima, Submitted, and Selesai.
 func seedTasks(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, userByEmail map[string]domain.User) (int, error) {
 	today := core.JakartaDate(core.NowJakarta())
 	specs := []domain.Task{
@@ -82,7 +85,7 @@ func seedTasks(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices
 	created := 0
 	for _, ts := range specs {
 		var exists bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE email = $1 AND task_name = $2)`, ts.Email, ts.TaskName).Scan(&exists); err != nil {
+		if err := pool.QueryRow(ctx, queryTaskExists, ts.Email, ts.TaskName).Scan(&exists); err != nil {
 			return created, apperror.Internal(err)
 		}
 		if exists {
@@ -99,4 +102,3 @@ func seedTasks(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices
 	}
 	return created, nil
 }
-

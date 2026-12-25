@@ -76,4 +76,3 @@ type DashboardResponse struct {
 	Page           *uint32              `json:"page,omitempty"`
 	PerPage        *uint32              `json:"per_page,omitempty"`
 }
-

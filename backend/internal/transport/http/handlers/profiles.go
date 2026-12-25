@@ -1,8 +1,6 @@
 package handlers
 
 import (
-	"fmt"
-	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -13,6 +11,7 @@ import (
 	"absensiku/internal/core"
 	"absensiku/internal/domain"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 	"absensiku/internal/service"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/middleware"
@@ -24,7 +23,7 @@ type ProfilesHandler struct {
 
 func (h ProfilesHandler) GetProfile(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -40,14 +39,14 @@ func (h ProfilesHandler) GetProfile(c *fiber.Ctx) error {
 
 func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
 
 	form, err := c.MultipartForm()
 	if err != nil {
-		return apperror.BadRequest(fmt.Sprintf("Form tidak valid: %v", err))
+		return apperror.BadRequestKey("common.invalid_form", err)
 	}
 
 	var fields domain.ProfileFields
@@ -68,33 +67,21 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 	var photo *photoData
 	if files := form.File["image"]; len(files) > 0 {
 		if len(files) > 1 {
-			return apperror.BadRequest("Hanya satu foto yang diizinkan")
+			return apperror.BadRequestKey("profile.single_photo_only")
 		}
-		fh := files[0]
-		if fh.Size > service.MaxPhotoBytes {
-			return apperror.BadRequest("Ukuran foto maksimal 2 MB")
-		}
-		f, err := fh.Open()
+		raw, err := readMultipartFile(files[0], service.MaxPhotoBytes, "attendance.photo_too_large", "attendance.photo_read_failed")
 		if err != nil {
-			return apperror.BadRequest("Gagal membaca foto")
-		}
-		raw, err := io.ReadAll(io.LimitReader(f, service.MaxPhotoBytes+1))
-		_ = f.Close()
-		if err != nil {
-			return apperror.BadRequest("Gagal membaca foto")
-		}
-		if len(raw) > service.MaxPhotoBytes {
-			return apperror.BadRequest("Ukuran foto maksimal 2 MB")
+			return err
 		}
 		ct, ext, ok := service.SniffImage(raw)
 		if !ok {
-			return apperror.BadRequest("Format foto harus PNG, JPG, atau WEBP")
+			return apperror.BadRequestKey("profile.photo_format")
 		}
 		photo = &photoData{bytes: raw, contentType: ct, ext: ext}
 	}
 
 	if photo != nil && !h.State.Services.Storage.Enabled() {
-		return apperror.BadRequest("Penyimpanan foto profil (MinIO) belum dikonfigurasi di environment")
+		return apperror.BadRequestKey("profile.storage_not_configured")
 	}
 
 	ctx := c.UserContext()
@@ -103,7 +90,7 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 		k := service.AvatarKey(claims.UserID, photo.ext)
 		if err := h.State.Services.Storage.Put(ctx, k, photo.bytes, photo.contentType); err != nil {
 			slog.Error("gagal mengunggah foto ke MinIO", "error", err)
-			return apperror.InternalMsg("Gagal mengunggah foto ke penyimpanan")
+			return apperror.InternalKey("profile.photo_upload_failed")
 		}
 		newKey = &k
 	}
@@ -154,7 +141,7 @@ func (h ProfilesHandler) UpdateProfile(c *fiber.Ctx) error {
 
 	return c.Status(http.StatusOK).JSON(dto.UpdateProfileResponse{
 		Result: "success",
-		Msg:    "Profil berhasil diperbarui",
+		Msg:    i18n.T(ctx, "profile.updated"),
 		URL:    photoURL,
 	})
 }
@@ -163,24 +150,25 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
 	var body dto.EnrollFaceRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	if !body.Consent {
-		return apperror.BadRequest("Persetujuan perekaman wajah diperlukan")
+		return apperror.BadRequestKey("profile.face_consent_required")
 	}
 	if len(body.Descriptor) != 128 {
-		return apperror.BadRequest("Data wajah tidak valid")
+		return apperror.BadRequestKey("profile.face_data_invalid")
 	}
 	for _, v := range body.Descriptor {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return apperror.BadRequest("Data wajah tidak valid")
+			return apperror.BadRequestKey("profile.face_data_invalid")
 		}
 	}
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
-	if err := h.State.Services.Users.UpdateFields(c.UserContext(), oid, map[string]any{
+	ctx := c.UserContext()
+	if err := h.State.Services.Users.UpdateFields(ctx, oid, map[string]any{
 		"face_embedding":   body.Descriptor,
 		"face_enrolled_at": core.NowJakarta().Format("2006-01-02 15:04:05"),
 	}); err != nil {
@@ -188,7 +176,7 @@ func (h ProfilesHandler) EnrollFace(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.EnrollFaceResponse{
 		Result:       "success",
-		Msg:          "Wajah berhasil didaftarkan",
+		Msg:          i18n.T(ctx, "profile.face_enrolled"),
 		FaceEnrolled: true,
 	})
 }

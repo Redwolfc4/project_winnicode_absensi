@@ -20,4 +20,3 @@ func SecurityHeaders(cfg config.AppConfig) fiber.Handler {
 		return err
 	}
 }
-

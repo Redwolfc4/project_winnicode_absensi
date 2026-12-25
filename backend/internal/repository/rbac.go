@@ -309,4 +309,3 @@ func (r *RbacRepo) DistinctUserDepartments(ctx context.Context) ([]string, error
 	}
 	return out, rows.Err()
 }
-

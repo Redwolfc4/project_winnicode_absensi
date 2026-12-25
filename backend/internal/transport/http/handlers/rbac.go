@@ -9,6 +9,7 @@ import (
 	"absensiku/internal/core"
 	"absensiku/internal/domain"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 	"absensiku/internal/service"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/middleware"
@@ -24,7 +25,7 @@ func (h RbacHandler) requireManage(c *fiber.Ctx) error {
 
 func (h RbacHandler) MyPermissions(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -34,7 +35,7 @@ func (h RbacHandler) MyPermissions(c *fiber.Ctx) error {
 		return err
 	}
 	if user == nil {
-		return apperror.Unauthorized("User tidak ditemukan")
+		return apperror.UnauthorizedKey("common.user_not_found")
 	}
 	effective, err := service.EffectiveForUser(ctx, h.State.Rbac, *user)
 	if err != nil {
@@ -106,7 +107,7 @@ func (h RbacHandler) SetRolePermissions(c *fiber.Ctx) error {
 	if err := h.requireManage(c); err != nil {
 		return err
 	}
-	roleID, err := core.ParseObjectID(c.Params("id"), "ID role")
+	roleID, err := core.ParseObjectID(c.Params("id"), "label.role_id")
 	if err != nil {
 		return err
 	}
@@ -116,14 +117,14 @@ func (h RbacHandler) SetRolePermissions(c *fiber.Ctx) error {
 		return err
 	}
 	if role == nil {
-		return apperror.BadRequest("Role tidak ditemukan")
+		return apperror.BadRequestKey("rbac.role_not_found")
 	}
 	if role.Name == domain.SuperuserRole {
-		return apperror.Forbidden("Permission role Superuser tidak dapat diubah")
+		return apperror.ForbiddenKey("rbac.superuser_immutable")
 	}
 	var body dto.RolePermissionsRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	seen := make(map[string]bool)
 	keys := make([]string, 0, len(body.Permissions))
@@ -138,7 +139,7 @@ func (h RbacHandler) SetRolePermissions(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Permission role diperbarui",
+		Msg:    i18n.T(ctx, "rbac.role_updated"),
 	})
 }
 
@@ -146,7 +147,7 @@ func (h RbacHandler) GetUserPermissions(c *fiber.Ctx) error {
 	if err := h.requireManage(c); err != nil {
 		return err
 	}
-	userID, err := core.ParseObjectID(c.Params("id"), "ID user")
+	userID, err := core.ParseObjectID(c.Params("id"), "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func (h RbacHandler) GetUserPermissions(c *fiber.Ctx) error {
 		return err
 	}
 	if user == nil {
-		return apperror.BadRequest("User tidak ditemukan")
+		return apperror.BadRequestKey("common.user_not_found")
 	}
 	resolved, err := service.EffectiveForUser(ctx, h.State.Rbac, *user)
 	if err != nil {
@@ -176,7 +177,7 @@ func (h RbacHandler) SetUserOverrides(c *fiber.Ctx) error {
 	if err := h.requireManage(c); err != nil {
 		return err
 	}
-	userID, err := core.ParseObjectID(c.Params("id"), "ID user")
+	userID, err := core.ParseObjectID(c.Params("id"), "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -186,23 +187,23 @@ func (h RbacHandler) SetUserOverrides(c *fiber.Ctx) error {
 		return err
 	}
 	if user == nil {
-		return apperror.BadRequest("User tidak ditemukan")
+		return apperror.BadRequestKey("common.user_not_found")
 	}
 	var body dto.UserOverridesRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	seen := make(map[string]bool)
 	changes := make([]struct{ Permission, Effect string }, 0, len(body.Overrides))
 	for _, item := range body.Overrides {
 		if item.Effect != "grant" && item.Effect != "revoke" {
-			return apperror.BadRequest("effect harus grant atau revoke")
+			return apperror.BadRequestKey("rbac.invalid_effect")
 		}
 		if item.Effect == "revoke" && item.Permission == domain.RbacManage {
-			return apperror.Forbidden("rbac.manage tidak dapat dicabut lewat override personal")
+			return apperror.ForbiddenKey("rbac.cannot_revoke_manage")
 		}
 		if seen[item.Permission] {
-			return apperror.BadRequest("Permission yang sama hanya boleh sekali")
+			return apperror.BadRequestKey("rbac.duplicate_permission")
 		}
 		seen[item.Permission] = true
 		changes = append(changes, struct{ Permission, Effect string }{
@@ -215,6 +216,6 @@ func (h RbacHandler) SetUserOverrides(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Override permission user diperbarui",
+		Msg:    i18n.T(ctx, "rbac.user_override_updated"),
 	})
 }

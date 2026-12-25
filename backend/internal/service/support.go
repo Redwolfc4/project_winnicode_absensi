@@ -10,6 +10,7 @@ import (
 	"absensiku/internal/apperror"
 	"absensiku/internal/core"
 	"absensiku/internal/domain"
+	"absensiku/internal/i18n"
 )
 
 const (
@@ -20,12 +21,12 @@ const (
 
 func (s *AppServices) AskSupport(ctx context.Context, name, email, message string) (string, error) {
 	if strings.TrimSpace(name) == "" || strings.TrimSpace(email) == "" || strings.TrimSpace(message) == "" {
-		return "", apperror.BadRequest("Nama, email, dan pesan wajib diisi")
+		return "", apperror.BadRequestKey("support.required_fields")
 	}
 	if utf8.RuneCountInString(name) > maxSupportNameChars ||
 		utf8.RuneCountInString(email) > maxSupportEmailChars ||
 		utf8.RuneCountInString(message) > maxSupportMessageChars {
-		return "", apperror.BadRequest("Nama maksimal 100 karakter, email 254, pesan 2000")
+		return "", apperror.BadRequestKey("support.field_limits")
 	}
 	ticket := "TKT-" + strings.ToUpper(uuid.NewString()[:8])
 	err := s.Support.Insert(ctx, domain.Faq{
@@ -48,14 +49,13 @@ func (s *AppServices) UpdateSupportStatus(ctx context.Context, id, status string
 		if err := s.Support.UpdateStatus(ctx, id, "Selesai"); err != nil {
 			return "", err
 		}
-		return "Tiket bantuan ditandai selesai", nil
+		return i18n.T(ctx, "support.status_done"), nil
 	case "Diproses":
 		if err := s.Support.UpdateStatus(ctx, id, "Diproses"); err != nil {
 			return "", err
 		}
-		return "Status bantuan diubah menjadi Diproses", nil
+		return i18n.T(ctx, "support.status_processing"), nil
 	default:
-		return "", apperror.BadRequest("Status harus Diproses atau Selesai")
+		return "", apperror.BadRequestKey("support.status_invalid")
 	}
 }
-

@@ -31,10 +31,11 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     state.Config.CorsOrigin,
 		AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
-		AllowHeaders:     "Content-Type,Authorization,Accept",
+		AllowHeaders:     "Content-Type,Authorization,Accept,X-Lang,Accept-Language",
 		AllowCredentials: true,
 	}))
 	app.Use(middleware.SecurityHeaders(state.Config))
+	app.Use(middleware.Locale())
 
 	requireAuth := middleware.RequireAuth(state.Config)
 
@@ -152,4 +153,3 @@ func NewApp(state *httptransport.AppState) *fiber.App {
 
 	return app
 }
-

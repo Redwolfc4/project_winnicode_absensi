@@ -51,4 +51,3 @@ type UserPermissionsResponse struct {
 	Revokes   []string `json:"revokes"`
 	Effective []string `json:"effective"`
 }
-

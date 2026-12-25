@@ -58,39 +58,37 @@ func ResolveOrigin(baseURL, corsOrigin string) (string, string) {
 }
 
 type AppConfig struct {
-	DatabaseURL            string
-	RedisURL               string
-	AMQPURL                string
-	SecretKey              string
-	MinioEndpoint          string
-	MinioPublicEndpoint    string
-	MinioBucket            string
-	MinioDocumentsBucket   string
-	MinioAccessKey         string
-	MinioSecretKey         string
-	MinioRegion            string
-	PhotoURLTTLSecs        uint32
-	Port                   uint16
-	AppEnv                 AppEnv
-	CorsOrigin             string
-	BaseURL                string
-	BackofficeUsername     string
-	BackofficePasswordHash string
-	SeedDefaultAdmin       bool
-	DefaultAdminPassword   string
-	SMTPHost               string
-	SMTPPort               uint16
-	SMTPUser               string
-	SMTPPassword           string
-	SMTPFrom               string
-	TrustProxy             bool
-	OfficeLatitude         float64
-	OfficeLongitude        float64
-	OfficeRadiusM          float64
-	FaceRequired           bool
-	RequireGeofence        bool
-	FaceMatchThreshold     float64
-	EnableAPIDocs          bool
+	DatabaseURL          string
+	RedisURL             string
+	AMQPURL              string
+	SecretKey            string
+	MinioEndpoint        string
+	MinioPublicEndpoint  string
+	MinioBucket          string
+	MinioDocumentsBucket string
+	MinioAccessKey       string
+	MinioSecretKey       string
+	MinioRegion          string
+	PhotoURLTTLSecs      uint32
+	Port                 uint16
+	AppEnv               AppEnv
+	CorsOrigin           string
+	BaseURL              string
+	SeedDefaultAdmin     bool
+	DefaultAdminPassword string
+	SMTPHost             string
+	SMTPPort             uint16
+	SMTPUser             string
+	SMTPPassword         string
+	SMTPFrom             string
+	TrustProxy           bool
+	OfficeLatitude       float64
+	OfficeLongitude      float64
+	OfficeRadiusM        float64
+	FaceRequired         bool
+	RequireGeofence      bool
+	FaceMatchThreshold   float64
+	EnableAPIDocs        bool
 }
 
 func Load() AppConfig {
@@ -178,49 +176,38 @@ func Load() AppConfig {
 	if minioRegion == "" {
 		minioRegion = "us-east-1"
 	}
-	boUser := strings.TrimSpace(os.Getenv("BACKOFFICE_USERNAME"))
-	if boUser == "" {
-		boUser = "backoffice"
-	}
-	boPassHash := strings.TrimSpace(os.Getenv("BACKOFFICE_PASSWORD_HASH"))
-	if boPassHash == "" {
-		boPassHash = strings.TrimSpace(os.Getenv("BACKOFFICE_PASSWORD_SHA256"))
-	}
-
 	return AppConfig{
-		DatabaseURL:            strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		RedisURL:               strings.TrimSpace(os.Getenv("REDIS_URL")),
-		AMQPURL:                strings.TrimSpace(os.Getenv("AMQP_URL")),
-		SecretKey:              secretKey,
-		MinioEndpoint:          strings.TrimRight(strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")), "/"),
-		MinioPublicEndpoint:    strings.TrimRight(strings.TrimSpace(os.Getenv("MINIO_PUBLIC_ENDPOINT")), "/"),
-		MinioBucket:            minioBucket,
-		MinioDocumentsBucket:   minioDocsBucket,
-		MinioAccessKey:         strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY")),
-		MinioSecretKey:         strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
-		MinioRegion:            minioRegion,
-		PhotoURLTTLSecs:        ttl,
-		Port:                   port,
-		AppEnv:                 appEnv,
-		CorsOrigin:             corsOrigin,
-		BaseURL:                baseURL,
-		BackofficeUsername:     boUser,
-		BackofficePasswordHash: boPassHash,
-		SeedDefaultAdmin:       strings.EqualFold(strings.TrimSpace(os.Getenv("SEED_DEFAULT_ADMIN")), "true"),
-		DefaultAdminPassword:   os.Getenv("DEFAULT_ADMIN_PASSWORD"),
-		SMTPHost:               strings.TrimSpace(os.Getenv("SMTP_HOST")),
-		SMTPPort:               smtpPort,
-		SMTPUser:               strings.TrimSpace(os.Getenv("SMTP_USER")),
-		SMTPPassword:           os.Getenv("SMTP_PASSWORD"),
-		SMTPFrom:               strings.TrimSpace(os.Getenv("SMTP_FROM")),
-		TrustProxy:             strings.EqualFold(strings.TrimSpace(os.Getenv("TRUST_PROXY")), "true"),
-		OfficeLatitude:         officeLat,
-		OfficeLongitude:        officeLng,
-		OfficeRadiusM:          radius,
-		FaceRequired:           envFlag("FACE_REQUIRED", strictEnv),
-		RequireGeofence:        envFlag("REQUIRE_GEOFENCE", strictEnv),
-		FaceMatchThreshold:     faceThreshold,
-		EnableAPIDocs:          enableDocs,
+		DatabaseURL:          strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		RedisURL:             strings.TrimSpace(os.Getenv("REDIS_URL")),
+		AMQPURL:              strings.TrimSpace(os.Getenv("AMQP_URL")),
+		SecretKey:            secretKey,
+		MinioEndpoint:        strings.TrimRight(strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")), "/"),
+		MinioPublicEndpoint:  strings.TrimRight(strings.TrimSpace(os.Getenv("MINIO_PUBLIC_ENDPOINT")), "/"),
+		MinioBucket:          minioBucket,
+		MinioDocumentsBucket: minioDocsBucket,
+		MinioAccessKey:       strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY")),
+		MinioSecretKey:       strings.TrimSpace(os.Getenv("MINIO_SECRET_KEY")),
+		MinioRegion:          minioRegion,
+		PhotoURLTTLSecs:      ttl,
+		Port:                 port,
+		AppEnv:               appEnv,
+		CorsOrigin:           corsOrigin,
+		BaseURL:              baseURL,
+		SeedDefaultAdmin:     strings.EqualFold(strings.TrimSpace(os.Getenv("SEED_DEFAULT_ADMIN")), "true"),
+		DefaultAdminPassword: os.Getenv("DEFAULT_ADMIN_PASSWORD"),
+		SMTPHost:             strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:             smtpPort,
+		SMTPUser:             strings.TrimSpace(os.Getenv("SMTP_USER")),
+		SMTPPassword:         os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:             strings.TrimSpace(os.Getenv("SMTP_FROM")),
+		TrustProxy:           strings.EqualFold(strings.TrimSpace(os.Getenv("TRUST_PROXY")), "true"),
+		OfficeLatitude:       officeLat,
+		OfficeLongitude:      officeLng,
+		OfficeRadiusM:        radius,
+		FaceRequired:         envFlag("FACE_REQUIRED", strictEnv),
+		RequireGeofence:      envFlag("REQUIRE_GEOFENCE", strictEnv),
+		FaceMatchThreshold:   faceThreshold,
+		EnableAPIDocs:        enableDocs,
 	}
 }
 
@@ -231,4 +218,3 @@ func (c AppConfig) IsHTTPS() bool {
 func (c AppConfig) OfficeConfigured() bool {
 	return c.OfficeLatitude != 0.0 || c.OfficeLongitude != 0.0
 }
-

@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/gofiber/fiber/v2"
@@ -10,6 +9,7 @@ import (
 	"absensiku/internal/core"
 	"absensiku/internal/domain"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 	"absensiku/internal/service"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/middleware"
@@ -21,7 +21,7 @@ type AttendanceHandler struct {
 
 func (h AttendanceHandler) ListAttendance(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func (h AttendanceHandler) ExportAttendance(c *fiber.Ctx) error {
 	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "export.csv"); err != nil {
 		return err
 	}
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (h AttendanceHandler) BulkDeleteAttendance(c *fiber.Ctx) error {
 	}
 	var body dto.BulkDeleteRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	ids, err := service.ParseBulkIDs(body.IDs)
 	if err != nil {
@@ -83,7 +83,7 @@ func (h AttendanceHandler) BulkDeleteAttendance(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.BulkDeleteResponse{
 		Result:    "success",
-		Msg:       fmt.Sprintf("%d catatan dihapus", deleted),
+		Msg:       i18n.T(c.UserContext(), "attendance.bulk_deleted", deleted),
 		Deleted:   deleted,
 		Requested: len(ids),
 	})
@@ -99,22 +99,22 @@ func (h AttendanceHandler) EditAttendance(c *fiber.Ctx) error {
 	}
 	var body dto.EditAttendanceRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	oid, err := core.ParseObjectID(body.ID, "ID riwayat")
+	oid, err := core.ParseObjectID(body.ID, "label.attendance_id")
 	if err != nil {
 		return err
 	}
 	status, ok := service.AttendanceStatusCode(body.StatusHadir)
 	if !ok {
-		return apperror.BadRequest("status_hadir harus 1-4 atau Hadir/Telat/Tidak Hadir/Libur (id/en/zh)")
+		return apperror.BadRequestKey("attendance.invalid_status")
 	}
 	if err := h.State.Services.Attendance.UpdateStatus(c.UserContext(), oid, status); err != nil {
 		return err
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Riwayat absen berhasil diperbarui",
+		Msg:    i18n.T(c.UserContext(), "attendance.updated"),
 	})
 }
 
@@ -128,9 +128,9 @@ func (h AttendanceHandler) DeleteAttendance(c *fiber.Ctx) error {
 	}
 	var body dto.DeleteAttendanceRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	oid, err := core.ParseObjectID(body.ID, "ID riwayat")
+	oid, err := core.ParseObjectID(body.ID, "label.attendance_id")
 	if err != nil {
 		return err
 	}
@@ -139,6 +139,6 @@ func (h AttendanceHandler) DeleteAttendance(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Riwayat absen berhasil dihapus",
+		Msg:    i18n.T(c.UserContext(), "attendance.deleted"),
 	})
 }

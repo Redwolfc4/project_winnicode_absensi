@@ -39,4 +39,3 @@ type AttendanceListResponse struct {
 	Page    uint32                   `json:"page"`
 	PerPage uint32                   `json:"per_page"`
 }
-

@@ -380,7 +380,7 @@ func RequirePermission(ctx context.Context, users *repository.UserRepo, repo *re
 		return nil, err
 	}
 	if user == nil {
-		return nil, apperror.Unauthorized("User tidak ditemukan")
+		return nil, apperror.UnauthorizedKey("common.user_not_found")
 	}
 	effective, err := EffectiveForUser(ctx, repo, *user)
 	if err != nil {
@@ -394,7 +394,7 @@ func RequirePermission(ctx context.Context, users *repository.UserRepo, repo *re
 		}
 	}
 	if !allowed {
-		return nil, apperror.Forbidden(fmt.Sprintf("Anda tidak memiliki izin: %s", key))
+		return nil, apperror.ForbiddenKey("rbac.permission_denied", key)
 	}
 	return user, nil
 }
@@ -407,7 +407,7 @@ func SetUserOverrides(ctx context.Context, repo *repository.RbacRepo, userID str
 			return err
 		}
 		if perm == nil {
-			return apperror.BadRequest(fmt.Sprintf("Permission tidak dikenal: %s", ch.Permission))
+			return apperror.BadRequestKey("rbac.unknown_permission", ch.Permission)
 		}
 		rows = append(rows, domain.UserPermission{
 			UserID:       userID,
@@ -424,7 +424,7 @@ func SetRolePermissions(ctx context.Context, repo *repository.RbacRepo, roleID s
 		return err
 	}
 	if len(ids) != len(keys) {
-		return apperror.BadRequest("Ada permission yang tidak dikenal")
+		return apperror.BadRequestKey("rbac.some_unknown_permissions")
 	}
 	return repo.ReplaceRolePermissions(ctx, roleID, ids)
 }
@@ -445,4 +445,3 @@ func RoleKeys(ctx context.Context, repo *repository.RbacRepo, roleID string) ([]
 	sort.Strings(out)
 	return out, nil
 }
-

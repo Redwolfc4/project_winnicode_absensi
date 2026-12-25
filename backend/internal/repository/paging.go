@@ -151,4 +151,3 @@ func FetchPage[T any](
 	}
 	return domain.Page[T]{Items: items, Total: total}, nil
 }
-

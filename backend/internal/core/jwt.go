@@ -62,10 +62,6 @@ func CreateAccessJWT(userID, jobs string, role int32, secret string, ttlMinutes 
 	return tok.SignedString([]byte(secret))
 }
 
-func CreateJWT(userID, jobs string, role int32, secret string, ttlHours int64) (string, error) {
-	return CreateAccessJWT(userID, jobs, role, secret, ttlHours*60)
-}
-
 func DecodeJWT(tokenStr, secret string) (*Claims, error) {
 	claims := &Claims{}
 	tok, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
@@ -104,4 +100,3 @@ func DecodeResetToken(tokenStr, secret string) (*ResetClaims, error) {
 	}
 	return claims, nil
 }
-

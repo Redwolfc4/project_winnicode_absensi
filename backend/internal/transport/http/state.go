@@ -1,6 +1,8 @@
 package httptransport
 
 import (
+	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,12 +31,30 @@ func (s *AppState) SetAMQP(conn *amqp.Connection) {
 	s.amqp = conn
 }
 
-func (s *AppState) AMQP() *amqp.Connection {
+// EnsureAMQP returns an open RabbitMQ connection, lazily reconnecting if closed or initially unavailable.
+func (s *AppState) EnsureAMQP() *amqp.Connection {
 	s.amqpMu.RLock()
-	defer s.amqpMu.RUnlock()
-	if s.amqp != nil && s.amqp.IsClosed() {
+	if s.amqp != nil && !s.amqp.IsClosed() {
+		conn := s.amqp
+		s.amqpMu.RUnlock()
+		return conn
+	}
+	s.amqpMu.RUnlock()
+
+	if strings.TrimSpace(s.Config.AMQPURL) == "" {
 		return nil
 	}
-	return s.amqp
-}
 
+	s.amqpMu.Lock()
+	defer s.amqpMu.Unlock()
+	if s.amqp != nil && !s.amqp.IsClosed() {
+		return s.amqp
+	}
+	conn, err := amqp.Dial(s.Config.AMQPURL)
+	if err != nil {
+		slog.Warn("⚠️ RabbitMQ tidak terjangkau", "error", err)
+		return nil
+	}
+	s.amqp = conn
+	return conn
+}

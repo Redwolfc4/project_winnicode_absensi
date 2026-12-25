@@ -12,7 +12,10 @@ import (
 	"absensiku/internal/service"
 )
 
-// seedNotifications seeds read and unread notifications for admin and demo users.
+// 🔔 Query cek duplikasi notifikasi berdasarkan user_id & judul.
+const queryNotificationExists = `SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = $1 AND title = $2)`
+
+// 🔔 seedNotifications seeds read and unread notifications for admin and demo users.
 func seedNotifications(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, userByEmail map[string]domain.User) (int, error) {
 	notifRepo := repository.NewNotificationRepo(pool)
 	targets := make([]domain.User, 0, len(userByEmail)+1)
@@ -47,7 +50,7 @@ func seedNotifications(ctx context.Context, pool *pgxpool.Pool, svc *service.App
 	for _, u := range targets {
 		for _, item := range items {
 			var exists bool
-			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = $1 AND title = $2)`, u.ID, item.title).Scan(&exists); err != nil {
+			if err := pool.QueryRow(ctx, queryNotificationExists, u.ID, item.title).Scan(&exists); err != nil {
 				return created, apperror.Internal(err)
 			}
 			if exists {
@@ -67,4 +70,3 @@ func seedNotifications(ctx context.Context, pool *pgxpool.Pool, svc *service.App
 	}
 	return created, nil
 }
-

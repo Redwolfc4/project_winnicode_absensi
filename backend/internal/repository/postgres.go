@@ -310,7 +310,7 @@ func (r *UserRepo) Insert(ctx context.Context, u domain.User) (string, error) {
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
-			return "", apperror.BadRequest("Email sudah terdaftar")
+			return "", apperror.BadRequestKey("validation.email_exists")
 		}
 		return "", apperror.Internal(err)
 	}
@@ -331,7 +331,7 @@ func (r *UserRepo) UpdateFields(ctx context.Context, id string, fields map[strin
 	b.Write(ph)
 	if _, err := r.pool.Exec(ctx, b.sb.String(), b.args...); err != nil {
 		if isUniqueViolation(err) {
-			return apperror.BadRequest("Email sudah terdaftar")
+			return apperror.BadRequestKey("validation.email_exists")
 		}
 		return apperror.Internal(err)
 	}
@@ -500,7 +500,7 @@ func (r *AttendanceRepo) InsertWithCounter(ctx context.Context, doc domain.Absen
 	); err != nil {
 		_ = tx.Rollback(ctx)
 		if isUniqueViolation(err) {
-			return apperror.BadRequest("Anda sudah tercatat absen pada hari ini")
+			return apperror.BadRequestKey("attendance.already_today")
 		}
 		return apperror.Internal(err)
 	}

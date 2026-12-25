@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"math"
 	"sync"
@@ -55,7 +54,7 @@ func tooManyRequests(minutes int64) error {
 	if minutes < 1 {
 		minutes = 1
 	}
-	return apperror.TooManyRequests(fmt.Sprintf("Terlalu banyak percobaan. Coba lagi dalam %d menit.", minutes))
+	return apperror.TooManyRequestsKey("common.rate_limited", minutes)
 }
 
 func (r *RateLimiter) EnsureAllowed(ctx context.Context, key string) error {
@@ -72,7 +71,7 @@ func (r *RateLimiter) EnsureAllowed(ctx context.Context, key string) error {
 			}
 			return nil
 		}
-		slog.Warn("redis ensure_allowed gagal, fallback in-memory", "key", key, "error", err)
+		slog.Warn("⚠️ redis ensure_allowed gagal, fallback in-memory", "key", key, "error", err)
 	}
 	return r.ensureAllowedMemory(key)
 }
@@ -105,7 +104,7 @@ func (r *RateLimiter) RecordFailureMax(ctx context.Context, key string, max uint
 		if err := r.recordFailureRedis(ctx, key, max); err == nil {
 			return
 		} else {
-			slog.Warn("redis record_failure gagal, fallback in-memory", "key", key, "error", err)
+			slog.Warn("⚠️ redis record_failure gagal, fallback in-memory", "key", key, "error", err)
 		}
 	}
 	r.recordFailureMemory(key, max)
@@ -168,4 +167,3 @@ func (r *RateLimiter) Clear(ctx context.Context, key string) {
 		_ = r.redis.Del(ctx, rlFailKey(key), rlLockKey(key)).Err()
 	}
 }
-

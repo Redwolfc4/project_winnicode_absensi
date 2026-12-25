@@ -4,12 +4,12 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
-	"fmt"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"absensiku/internal/apperror"
+	"absensiku/internal/i18n"
 )
 
 var objectIDCounter atomic.Uint32
@@ -53,8 +53,11 @@ func IsValidObjectID(s string) bool {
 func ParseObjectID(id, label string) (string, error) {
 	trimmed := strings.TrimSpace(id)
 	if !IsValidObjectID(trimmed) {
-		return "", apperror.BadRequest(fmt.Sprintf("%s tidak valid", label))
+		var arg any = label
+		if strings.HasPrefix(label, "label.") {
+			arg = i18n.KeyArg(label)
+		}
+		return "", apperror.BadRequestKey("common.invalid_id", arg)
 	}
 	return strings.ToLower(trimmed), nil
 }
-

@@ -77,4 +77,3 @@ func (r *NotificationRepo) MarkAllRead(ctx context.Context, userID string) error
 	}
 	return nil
 }
-

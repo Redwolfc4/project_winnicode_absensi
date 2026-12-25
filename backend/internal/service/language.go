@@ -109,4 +109,3 @@ func CanonicalTaskStatus(value string) string {
 		return trimmed
 	}
 }
-

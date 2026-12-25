@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"absensiku/internal/core"
 	"absensiku/internal/domain"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 )
 
 type AbsenEvidence struct {
@@ -59,14 +59,14 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 			if latest.WaktuHadir != "" && !isKeluar {
 				return dto.RedirectMessageResponse{
 					Result:   "unsuccess",
-					Msg:      fmt.Sprintf("Anda sudah absen masuk pada tanggal %s", latest.TanggalHadir),
+					Msg:      i18n.T(ctx, "attendance.already_checked_in", latest.TanggalHadir),
 					Redirect: "/dashboard",
 				}, nil
 			}
 			if latest.WaktuKeluar != "" && isKeluar {
 				return dto.RedirectMessageResponse{
 					Result:   "unsuccess",
-					Msg:      fmt.Sprintf("Anda sudah absen keluar pada tanggal %s", latest.TanggalHadir),
+					Msg:      i18n.T(ctx, "attendance.already_checked_out", latest.TanggalHadir),
 					Redirect: "/dashboard",
 				}, nil
 			}
@@ -81,11 +81,11 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 			return dto.RedirectMessageResponse{}, err
 		}
 		if usr == nil {
-			return dto.RedirectMessageResponse{}, apperror.Unauthorized("User tidak ditemukan")
+			return dto.RedirectMessageResponse{}, apperror.UnauthorizedKey("common.user_not_found")
 		}
 		if len(usr.FaceEmbedding) == 0 {
 			if s.Config.FaceRequired {
-				return dto.RedirectMessageResponse{}, apperror.BadRequest("Wajah belum didaftarkan. Daftarkan dulu di halaman Profil.")
+				return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.face_not_registered")
 			}
 		} else if len(evidence.Descriptor) > 0 {
 			score := core.FaceDistance(evidence.Descriptor, usr.FaceEmbedding)
@@ -93,10 +93,10 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 			if score <= s.Config.FaceMatchThreshold {
 				faceVerified = true
 			} else if s.Config.FaceRequired {
-				return dto.RedirectMessageResponse{}, apperror.Forbidden("Verifikasi wajah gagal, coba lagi di cahaya yang cukup")
+				return dto.RedirectMessageResponse{}, apperror.ForbiddenKey("attendance.face_failed")
 			}
 		} else if s.Config.FaceRequired {
-			return dto.RedirectMessageResponse{}, apperror.BadRequest("Verifikasi wajah diperlukan untuk absen")
+			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.face_required")
 		}
 	}
 
@@ -115,18 +115,18 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 	} else {
 		locationStatus = "tanpa_lokasi"
 		if s.Config.RequireGeofence && s.Config.OfficeConfigured() {
-			return dto.RedirectMessageResponse{}, apperror.BadRequest("Lokasi wajib dibagikan untuk absen")
+			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.location_required")
 		}
 	}
 
 	photoKey := ""
 	if len(evidence.PhotoBytes) > 0 {
 		if len(evidence.PhotoBytes) > MaxPhotoBytes {
-			return dto.RedirectMessageResponse{}, apperror.BadRequest("Foto melebihi batas 2 MB")
+			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.photo_too_large")
 		}
 		ct, ext, ok := SniffImage(evidence.PhotoBytes)
 		if !ok {
-			return dto.RedirectMessageResponse{}, apperror.BadRequest("File foto tidak valid")
+			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.photo_invalid")
 		}
 		key := AttendanceKey(userID, ext)
 		if err := s.Storage.Put(ctx, key, evidence.PhotoBytes, ct); err != nil {
@@ -169,11 +169,11 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 		}
 	} else {
 		if latest == nil {
-			return dto.RedirectMessageResponse{}, apperror.BadRequest("Riwayat absen tidak ditemukan")
+			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.history_not_found")
 		}
 		d, err := core.ParseTanggalIndoEn(latest.TanggalHadir)
 		if err != nil || !d.Equal(today) || latest.WaktuHadir == "" {
-			return dto.RedirectMessageResponse{}, apperror.BadRequest("Anda belum absen masuk hari ini, tidak bisa absen keluar")
+			return dto.RedirectMessageResponse{}, apperror.BadRequestKey("attendance.must_checkin_first")
 		}
 		extra := map[string]any{}
 		if photoKey != "" {
@@ -211,7 +211,7 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 
 	return dto.RedirectMessageResponse{
 		Result:   "success",
-		Msg:      "Kehadiran berhasil dicatat",
+		Msg:      i18n.T(ctx, "attendance.recorded"),
 		Redirect: "/dashboard",
 	}, nil
 }
@@ -459,4 +459,3 @@ func (s *AppServices) RunCronAbsent(ctx context.Context) (int, error) {
 	}
 	return marked, nil
 }
-

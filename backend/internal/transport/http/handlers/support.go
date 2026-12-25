@@ -9,6 +9,7 @@ import (
 	"absensiku/internal/core"
 	"absensiku/internal/domain"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 	"absensiku/internal/service"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/middleware"
@@ -21,7 +22,7 @@ type SupportHandler struct {
 func (h SupportHandler) Ask(c *fiber.Ctx) error {
 	var body dto.AskRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	ip := middleware.ClientIP(c, h.State.Config.TrustProxy)
 	ctx := c.UserContext()
@@ -35,7 +36,7 @@ func (h SupportHandler) Ask(c *fiber.Ctx) error {
 	return c.Status(http.StatusCreated).JSON(dto.AskResponse{
 		Result:   "success",
 		NoTicket: ticket,
-		Msg:      "Pertanyaan/bantuan berhasil dikirim",
+		Msg:      i18n.T(ctx, "support.sent"),
 	})
 }
 
@@ -88,9 +89,9 @@ func (h SupportHandler) UpdateSupportStatus(c *fiber.Ctx) error {
 	}
 	var body dto.UpdateSupportStatusRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	oid, err := core.ParseObjectID(body.ID, "ID bantuan")
+	oid, err := core.ParseObjectID(body.ID, "label.support_id")
 	if err != nil {
 		return err
 	}

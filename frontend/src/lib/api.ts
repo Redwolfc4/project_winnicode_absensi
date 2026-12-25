@@ -8,6 +8,7 @@ import { MeResponseDtoSchema, fromMeResponse } from "../dto/auth/session";
 import { DashboardResponseDtoSchema, fromDashboardResponse } from "../dto/dashboard";
 import { SupportListResponseDtoSchema, fromSupportListResponse } from "../dto/support";
 import { TaskListResponseDtoSchema, fromTaskListResponse } from "../dto/tasks";
+import { useAppStore } from "../store/useAppStore";
 
 /** Endpoint yang tidak memicu refresh otomatis (kegagalan login bukan karena sesi habis). */
 const NO_REFRESH_PREFIXES = [
@@ -36,6 +37,16 @@ function redirectToSignIn() {
   window.location.replace("/sign-in");
 }
 
+/** Membaca bahasa aktif frontend (`id`, `en`, `zh`) untuk disinkronkan ke backend via header `X-Lang`. */
+export function withLocaleHeader(init?: HeadersInit): Headers {
+  const headers = new Headers(init);
+  if (!headers.has("X-Lang")) {
+    const lang = useAppStore.getState().language || "id";
+    headers.set("X-Lang", lang);
+  }
+  return headers;
+}
+
 /**
  * Menukar refresh token (cookie HttpOnly) menjadi access token baru.
  * Panggilan paralel berbagi satu permintaan yang sama.
@@ -44,6 +55,7 @@ export function refreshSession(): Promise<boolean> {
   if (!inflightRefresh) {
     inflightRefresh = fetch("/api/auth/refresh", {
       method: "POST",
+      headers: withLocaleHeader(),
       credentials: "include",
     })
       .then((res) => res.ok)
@@ -56,7 +68,7 @@ export function refreshSession(): Promise<boolean> {
 }
 
 function send(path: string, options: RequestInit): Promise<Response> {
-  const headers = new Headers(options.headers);
+  const headers = withLocaleHeader(options.headers);
   if (!headers.has("Content-Type") && options.body && typeof options.body === "string") {
     headers.set("Content-Type", "application/json");
   }

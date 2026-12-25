@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	ExportMaxRows  uint32 = 10_000
-	BulkDeleteMax         = 500
-	exportIDsMax          = 1_000
+	ExportMaxRows uint32 = 10_000
+	BulkDeleteMax        = 500
+	exportIDsMax         = 1_000
 )
 
 type ExportTable struct {
@@ -40,7 +40,7 @@ func ParseExportIDs(raw string) ([]string, error) {
 		}
 		id, err := core.ParseObjectID(part, "ID")
 		if err != nil {
-			return nil, apperror.BadRequest(fmt.Sprintf("ID tidak valid: %s", part))
+			return nil, apperror.BadRequestKey("common.invalid_id_value", part)
 		}
 		if !seen[id] {
 			seen[id] = true
@@ -48,7 +48,7 @@ func ParseExportIDs(raw string) ([]string, error) {
 		}
 	}
 	if len(out) > exportIDsMax {
-		return nil, apperror.BadRequest(fmt.Sprintf("Maksimal %d id per export", exportIDsMax))
+		return nil, apperror.BadRequestKey("export.max_ids", exportIDsMax)
 	}
 	return out, nil
 }
@@ -59,7 +59,7 @@ func ParseBulkIDs(rawIDs []string) ([]string, error) {
 	for _, raw := range rawIDs {
 		id, err := core.ParseObjectID(raw, "ID")
 		if err != nil {
-			return nil, apperror.BadRequest(fmt.Sprintf("ID tidak valid: %s", raw))
+			return nil, apperror.BadRequestKey("common.invalid_id_value", raw)
 		}
 		if !seen[id] {
 			seen[id] = true
@@ -67,7 +67,7 @@ func ParseBulkIDs(rawIDs []string) ([]string, error) {
 		}
 	}
 	if len(out) > BulkDeleteMax {
-		return nil, apperror.BadRequest(fmt.Sprintf("Maksimal %d id per penghapusan massal", BulkDeleteMax))
+		return nil, apperror.BadRequestKey("export.max_bulk_delete", BulkDeleteMax)
 	}
 	return out, nil
 }
@@ -173,7 +173,7 @@ func SendExport(c *fiber.Ctx, table ExportTable, format, filenameBase string) er
 		contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 		ext = "xlsx"
 	default:
-		return apperror.BadRequest("Format export harus csv atau xlsx")
+		return apperror.BadRequestKey("export.invalid_format")
 	}
 
 	filename := fmt.Sprintf("%s_%s.%s", filenameBase, core.NowJakarta().Format("20060102"), ext)
@@ -360,4 +360,3 @@ func (s *AppServices) ExportSupportTable(ctx context.Context, q domain.PageQuery
 		Rows:    rows,
 	}, nil
 }
-

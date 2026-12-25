@@ -11,7 +11,13 @@ import (
 	"absensiku/internal/service"
 )
 
-// seedRbac ensures department roles exist and adds a sample personal override for /rbac.
+// 🔐 Query tambah override izin personal user.
+const queryInsertUserPermissionGrant = `
+INSERT INTO user_permissions (user_id, permission_id, effect)
+VALUES ($1, $2, 'grant')
+ON CONFLICT DO NOTHING`
+
+// 🔐 seedRbac ensures department roles exist and adds a sample personal override for /rbac.
 func seedRbac(ctx context.Context, pool *pgxpool.Pool, rbac *repository.RbacRepo, userByEmail map[string]domain.User) (int, error) {
 	if err := service.SeedRbacDefaults(ctx, rbac); err != nil {
 		return 0, err
@@ -23,10 +29,7 @@ func seedRbac(ctx context.Context, pool *pgxpool.Pool, rbac *repository.RbacRepo
 			return 0, err
 		}
 		if perm != nil {
-			tag, err := pool.Exec(ctx,
-				`INSERT INTO user_permissions (user_id, permission_id, effect) VALUES ($1, $2, 'grant') ON CONFLICT DO NOTHING`,
-				andi.ID, perm.ID,
-			)
+			tag, err := pool.Exec(ctx, queryInsertUserPermissionGrant, andi.ID, perm.ID)
 			if err != nil {
 				return 0, apperror.Internal(err)
 			}
@@ -38,4 +41,3 @@ func seedRbac(ctx context.Context, pool *pgxpool.Pool, rbac *repository.RbacRepo
 	}
 	return created, nil
 }
-

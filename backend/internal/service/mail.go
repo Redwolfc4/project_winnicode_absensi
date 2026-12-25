@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net/mail"
@@ -9,11 +10,12 @@ import (
 
 	"absensiku/internal/apperror"
 	"absensiku/internal/config"
+	"absensiku/internal/i18n"
 )
 
-func SendResetOTP(cfg config.AppConfig, toAddr, otp string) error {
+func SendResetOTP(ctx context.Context, cfg config.AppConfig, toAddr, otp string) error {
 	if strings.TrimSpace(cfg.SMTPHost) == "" || strings.TrimSpace(cfg.SMTPFrom) == "" {
-		return apperror.BadRequest("Layanan email belum dikonfigurasi. Hubungi admin untuk reset password.")
+		return apperror.BadRequestKey("auth.mail_not_configured")
 	}
 	fromParsed, err := mail.ParseAddress(cfg.SMTPFrom)
 	if err != nil {
@@ -21,16 +23,17 @@ func SendResetOTP(cfg config.AppConfig, toAddr, otp string) error {
 	}
 	toParsed, err := mail.ParseAddress(toAddr)
 	if err != nil {
-		return apperror.BadRequest("Alamat email tujuan tidak valid")
+		return apperror.BadRequestKey("auth.mail_invalid_recipient")
 	}
 
+	subject := i18n.T(ctx, "auth.mail_reset_subject")
+	content := i18n.T(ctx, "auth.mail_reset_body", otp)
 	body := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: Kode reset password AbsensiKu\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"+
-			"Kode OTP reset password Anda: %s\n\nKode berlaku 15 menit dan hanya bisa dipakai sekali. "+
-			"Jika Anda tidak meminta reset password, abaikan email ini.\n",
+		"From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
 		fromParsed.String(),
 		toParsed.Address,
-		otp,
+		subject,
+		content,
 	)
 
 	addr := fmt.Sprintf("%s:%d", cfg.SMTPHost, cfg.SMTPPort)
@@ -55,7 +58,7 @@ func SendResetOTP(cfg config.AppConfig, toAddr, otp string) error {
 		}
 		if ok, _ := client.Extension("STARTTLS"); !ok {
 			_ = client.Close()
-			return apperror.InternalMsg("Server SMTP tidak mendukung STARTTLS")
+			return apperror.InternalKey("auth.mail_no_starttls")
 		}
 		if err := client.StartTLS(tlsCfg); err != nil {
 			_ = client.Close()
@@ -90,4 +93,3 @@ func SendResetOTP(cfg config.AppConfig, toAddr, otp string) error {
 	_ = client.Quit()
 	return nil
 }
-

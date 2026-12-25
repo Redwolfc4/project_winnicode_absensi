@@ -49,4 +49,3 @@ type BroadcastNotificationResponse struct {
 	Msg    string `json:"msg"`
 	Queued int    `json:"queued"`
 }
-

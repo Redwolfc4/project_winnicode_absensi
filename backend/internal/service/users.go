@@ -20,7 +20,7 @@ func (s *AppServices) GetUserProfile(ctx context.Context, userID string) (domain
 		return domain.UserPublic{}, err
 	}
 	if user == nil {
-		return domain.UserPublic{}, apperror.Unauthorized("User tidak ditemukan")
+		return domain.UserPublic{}, apperror.UnauthorizedKey("common.user_not_found")
 	}
 	return s.ToPublicUser(ctx, *user), nil
 }
@@ -31,7 +31,7 @@ func (s *AppServices) GetDashboard(ctx context.Context, userID string, q domain.
 		return dto.DashboardResponse{}, err
 	}
 	if current == nil {
-		return dto.DashboardResponse{}, apperror.Unauthorized("User tidak ditemukan")
+		return dto.DashboardResponse{}, apperror.UnauthorizedKey("common.user_not_found")
 	}
 
 	if current.Role == 3 {
@@ -153,4 +153,3 @@ func CSVCell(value string) string {
 	}
 	return cell
 }
-

@@ -46,7 +46,7 @@ func taskToDTO(t domain.Task) dto.TaskItemResponse {
 
 func (s *AppServices) AddTask(ctx context.Context, task domain.Task) error {
 	if strings.TrimSpace(task.TaskName) == "" || strings.TrimSpace(task.Email) == "" {
-		return apperror.BadRequest("Nama tugas dan email penerima wajib diisi")
+		return apperror.BadRequestKey("task.required_fields")
 	}
 	target, err := s.Users.FindByEmail(ctx, task.Email)
 	if err != nil {

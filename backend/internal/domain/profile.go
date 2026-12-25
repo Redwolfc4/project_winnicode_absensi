@@ -1,12 +1,12 @@
 package domain
 
 import (
-	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"absensiku/internal/apperror"
+	"absensiku/internal/i18n"
 )
 
 const (
@@ -29,7 +29,7 @@ type ProfileFields struct {
 func (p *ProfileFields) Set(field, raw string) error {
 	switch field {
 	case "nama":
-		v, err := plainText(raw, "Nama", ProfileNameMax, true)
+		v, err := plainText(raw, "label.name", ProfileNameMax, true)
 		if err != nil {
 			return err
 		}
@@ -47,34 +47,34 @@ func (p *ProfileFields) Set(field, raw string) error {
 		}
 		p.NoHP = &v
 	case "alamat":
-		v, err := plainText(raw, "Alamat", ProfileAddressMax, false)
+		v, err := plainText(raw, "label.address", ProfileAddressMax, false)
 		if err != nil {
 			return err
 		}
 		p.Alamat = &v
 	case "asal_sekolah":
-		v, err := plainText(raw, "Asal sekolah / univ", ProfileSchoolMax, false)
+		v, err := plainText(raw, "label.school", ProfileSchoolMax, false)
 		if err != nil {
 			return err
 		}
 		p.AsalSekolah = &v
 	default:
-		return apperror.BadRequest(fmt.Sprintf("Field tidak dikenal: %s", field))
+		return apperror.BadRequestKey("validation.field_unknown", field)
 	}
 	return nil
 }
 
-func plainText(raw, label string, max int, required bool) (string, error) {
+func plainText(raw, labelKey string, max int, required bool) (string, error) {
 	value := strings.TrimSpace(raw)
 	if required && value == "" {
-		return "", apperror.BadRequest(fmt.Sprintf("%s wajib diisi", label))
+		return "", apperror.BadRequestKey("validation.field_required", i18n.KeyArg(labelKey))
 	}
 	if utf8.RuneCountInString(value) > max {
-		return "", apperror.BadRequest(fmt.Sprintf("%s maksimal %d karakter", label, max))
+		return "", apperror.BadRequestKey("validation.field_max_chars", i18n.KeyArg(labelKey), max)
 	}
 	for _, r := range value {
 		if (unicode.IsControl(r) && r != '\n') || r == '<' || r == '>' {
-			return "", apperror.BadRequest(fmt.Sprintf("%s mengandung karakter yang tidak diizinkan", label))
+			return "", apperror.BadRequestKey("validation.field_disallowed_chars", i18n.KeyArg(labelKey))
 		}
 	}
 	return value, nil
@@ -83,7 +83,7 @@ func plainText(raw, label string, max int, required bool) (string, error) {
 func validateNIK(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value != "" && (len(value) != ProfileNIKLen || !isASCIIDigits(value)) {
-		return "", apperror.BadRequest("NIK harus 16 digit angka")
+		return "", apperror.BadRequestKey("validation.nik_digits")
 	}
 	return value, nil
 }
@@ -91,7 +91,7 @@ func validateNIK(raw string) (string, error) {
 func validatePhone(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if value != "" && (len(value) < ProfilePhoneMin || len(value) > ProfilePhoneMax || !isASCIIDigits(value)) {
-		return "", apperror.BadRequest(fmt.Sprintf("No. HP harus %d-%d digit angka", ProfilePhoneMin, ProfilePhoneMax))
+		return "", apperror.BadRequestKey("validation.phone_digits", ProfilePhoneMin, ProfilePhoneMax)
 	}
 	return value, nil
 }
@@ -104,4 +104,3 @@ func isASCIIDigits(s string) bool {
 	}
 	return true
 }
-

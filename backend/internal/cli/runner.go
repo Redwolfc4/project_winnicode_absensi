@@ -53,7 +53,7 @@ func RunMigrate(ctx context.Context, cfg config.AppConfig) error {
 	if err := db.Migrate(ctx, pool, true); err != nil {
 		return err
 	}
-	fmt.Println("migrasi selesai")
+	fmt.Println("✅ migrasi selesai")
 	return nil
 }
 
@@ -85,7 +85,7 @@ func RunSeed(ctx context.Context, cfg config.AppConfig) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("[seed] demo menu data: users=+%d, absen=+%d, tasks=+%d, faq=+%d, notifications=+%d, overrides=+%d\n",
+		fmt.Printf("🌱 [seed] demo menu data: 👤users=+%d, 📅absen=+%d, 📋tasks=+%d, 🎫faq=+%d, 🔔notifications=+%d, 🔐overrides=+%d\n",
 			demoSummary.UsersCreated,
 			demoSummary.AttendanceCreated,
 			demoSummary.TasksCreated,
@@ -101,9 +101,9 @@ func RunSeed(ctx context.Context, cfg config.AppConfig) error {
 	}
 	for i := range before {
 		if after[i].Count > before[i].Count {
-			fmt.Printf("[seed] %-24s dibuat %d (total %d)\n", before[i].Name, after[i].Count-before[i].Count, after[i].Count)
+			fmt.Printf("🌱 [seed] %-24s dibuat %d (total %d)\n", before[i].Name, after[i].Count-before[i].Count, after[i].Count)
 		} else {
-			fmt.Printf("[seed] %-24s dilewati, sudah ada (%d)\n", before[i].Name, after[i].Count)
+			fmt.Printf("⏭️  [seed] %-24s dilewati, sudah ada (%d)\n", before[i].Name, after[i].Count)
 		}
 	}
 
@@ -119,9 +119,9 @@ func RunSeed(ctx context.Context, cfg config.AppConfig) error {
 		}
 	}
 	if orphans > 0 || have < expected {
-		return fmt.Errorf("validasi seed gagal: user tanpa role=%d, permission=%d/%d; jalankan `seed` lagi", orphans, have, expected)
+		return fmt.Errorf("❌ validasi seed gagal: user tanpa role=%d, permission=%d/%d; jalankan `seed` lagi", orphans, have, expected)
 	}
-	fmt.Printf("[seed] validasi OK (permission %d/%d, semua user punya role)\n", have, expected)
+	fmt.Printf("✅ [seed] validasi OK (permission %d/%d, semua user punya role)\n", have, expected)
 	return nil
 }
 
@@ -134,7 +134,7 @@ func buildRedis(ctx context.Context, cfg config.AppConfig) *redis.Client {
 		if cfg.AppEnv.IsProduction() {
 			panic(fmt.Sprintf("REDIS_URL tidak valid: %v", err))
 		}
-		slog.Warn("REDIS_URL tidak valid, fallback ke penyimpanan in-memory", "error", err)
+		slog.Warn("⚠️ REDIS_URL tidak valid, fallback ke penyimpanan in-memory", "error", err)
 		return nil
 	}
 	client := redis.NewClient(opts)
@@ -145,7 +145,7 @@ func buildRedis(ctx context.Context, cfg config.AppConfig) *redis.Client {
 		if cfg.AppEnv.IsProduction() {
 			panic(fmt.Sprintf("REDIS_URL tidak terjangkau: %v", err))
 		}
-		slog.Warn("Redis tidak terjangkau, fallback ke penyimpanan in-memory", "error", err)
+		slog.Warn("⚠️ Redis tidak terjangkau, fallback ke penyimpanan in-memory", "error", err)
 		return nil
 	}
 	return client
@@ -157,7 +157,7 @@ func buildAMQP(cfg config.AppConfig) *amqp.Connection {
 	}
 	conn, err := amqp.Dial(cfg.AMQPURL)
 	if err != nil {
-		slog.Warn("RabbitMQ tidak terjangkau, notifikasi nonaktif", "error", err)
+		slog.Warn("⚠️ RabbitMQ tidak terjangkau, notifikasi nonaktif", "error", err)
 		return nil
 	}
 	return conn
@@ -175,13 +175,13 @@ func BuildState(ctx context.Context, cfg config.AppConfig, pool *pgxpool.Pool) (
 
 	rbacRepo := repository.NewRbacRepo(pool, cache)
 	if err := service.SeedRbacDefaults(ctx, rbacRepo); err != nil {
-		slog.Error("gagal menjalankan seeder RBAC", "error", err)
+		slog.Error("❌ gagal menjalankan seeder RBAC", "error", err)
 	}
 
 	notifRepo := repository.NewNotificationRepo(pool)
 	amqpConn := buildAMQP(cfg)
 	storage := service.NewStorage(cfg)
-	storage.EnsureDocumentsBucket(ctx)
+	storage.EnsureBuckets(ctx)
 
 	services := &service.AppServices{
 		Users:      repository.NewUserRepo(pool),
@@ -240,9 +240,9 @@ func RunServe(ctx context.Context, cfg config.AppConfig) error {
 			case <-ticker.C:
 				n, err := repository.PurgeExpired(ctx, pool)
 				if err != nil {
-					slog.Warn("gagal membersihkan sesi kedaluwarsa", "error", err)
+					slog.Warn("⚠️ gagal membersihkan sesi kedaluwarsa", "error", err)
 				} else if n > 0 {
-					slog.Info("sesi/token reset kedaluwarsa dibersihkan", "deleted", n)
+					slog.Info("✅ sesi/token reset kedaluwarsa dibersihkan", "deleted", n)
 				}
 			}
 		}
@@ -254,9 +254,9 @@ func RunServe(ctx context.Context, cfg config.AppConfig) error {
 
 	app := router.NewApp(state)
 	addr := fmt.Sprintf("0.0.0.0:%d", cfg.Port)
-	slog.Info("AbsensiKu Go Fiber API listening", "addr", "http://"+addr, "env", cfg.AppEnv)
+	slog.Info("🚀 AbsensiKu Go Fiber API listening", "addr", "http://"+addr, "env", cfg.AppEnv)
 	if cfg.EnableAPIDocs {
-		slog.Info("Swagger UI available", "url", fmt.Sprintf("http://%s/apidocs", addr))
+		slog.Info("📘 Swagger UI available", "url", fmt.Sprintf("http://%s/apidocs", addr))
 	}
 
 	errCh := make(chan error, 1)
@@ -273,4 +273,3 @@ func RunServe(ctx context.Context, cfg config.AppConfig) error {
 		return err
 	}
 }
-

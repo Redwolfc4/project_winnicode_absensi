@@ -1,3 +1,5 @@
+import { withLocaleHeader } from "./api";
+
 /** URL unduhan export: baris terpilih bila ada, selain itu mengikuti filter aktif. */
 export function buildExportUrl(
   basePath: string,
@@ -34,11 +36,13 @@ function filenameFromDisposition(header: string | null, url: string): string {
  * bisa diperbarui sekali lewat refresh token sebelum mengulang permintaan.
  */
 export async function downloadExport(url: string): Promise<void> {
-  const attempt = () => fetch(url, { credentials: "same-origin" });
+  const attempt = () =>
+    fetch(url, { headers: withLocaleHeader(), credentials: "same-origin" });
   let res = await attempt();
   if (res.status === 401) {
     const refreshed = await fetch("/api/auth/refresh", {
       method: "POST",
+      headers: withLocaleHeader(),
       credentials: "same-origin",
     }).catch(() => null);
     if (refreshed?.ok) res = await attempt();

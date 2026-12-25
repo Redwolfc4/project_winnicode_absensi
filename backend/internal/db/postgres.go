@@ -56,7 +56,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, verbose bool) error {
 		}
 		if already {
 			if verbose {
-				fmt.Printf("[migrate] %s dilewati (sudah diterapkan)\n", m.ID)
+				fmt.Printf("⏭️  [migrate] %s dilewati (sudah diterapkan)\n", m.ID)
 			}
 			continue
 		}
@@ -67,7 +67,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, verbose bool) error {
 				return apperror.Internal(err)
 			}
 			if verbose {
-				fmt.Printf("[migrate] %s dilewati (skema sudah ada)\n", m.ID)
+				fmt.Printf("⏭️  [migrate] %s dilewati (skema sudah ada)\n", m.ID)
 			}
 			continue
 		}
@@ -88,7 +88,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, verbose bool) error {
 			return apperror.Internal(err)
 		}
 		if verbose {
-			fmt.Printf("[migrate] %s diterapkan\n", m.ID)
+			fmt.Printf("🚀 [migrate] %s diterapkan\n", m.ID)
 		}
 	}
 
@@ -156,7 +156,7 @@ func backfillAttendanceDates(ctx context.Context, pool *pgxpool.Pool, verbose bo
 		filled++
 	}
 	if verbose && filled > 0 {
-		fmt.Printf("[migrate] backfill tanggal_iso: %d baris\n", filled)
+		fmt.Printf("🗓️  [migrate] backfill tanggal_iso: %d baris\n", filled)
 	}
 	return nil
 }
@@ -183,9 +183,9 @@ func validateSchema(ctx context.Context, pool *pgxpool.Pool) error {
 		}
 	}
 	if len(missing) > 0 {
-		return apperror.InternalMsg(fmt.Sprintf("tabel hilang setelah migrasi: %s", strings.Join(missing, ", ")))
+		return apperror.InternalMsg(fmt.Sprintf("❌ tabel hilang setelah migrasi: %s", strings.Join(missing, ", ")))
 	}
-	fmt.Printf("[migrate] validasi skema OK (%d tabel)\n", len(requiredTables))
+	fmt.Printf("✅ [migrate] validasi skema OK (%d tabel)\n", len(requiredTables))
 	return nil
 }
 
@@ -222,4 +222,3 @@ func SeedCounts(ctx context.Context, pool *pgxpool.Pool) ([]SeedCount, error) {
 	}
 	return out, nil
 }
-

@@ -3,7 +3,6 @@ package seed
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,6 +12,38 @@ import (
 	"absensiku/internal/domain"
 	"absensiku/internal/service"
 )
+
+const (
+	// 📅 Query insert catatan absensi demo (idempoten per user & tanggal).
+	queryInsertAttendanceSeed = `
+INSERT INTO absen_magang (
+    id, user_id, status_hadir, waktu_hadir, waktu_keluar, ket_keluar, tanggal_hadir,
+    photo_key, face_score, face_verified, latitude, longitude, accuracy_m, distance_m,
+    location_status, tanggal_iso, catatan_keluar
+) VALUES ($1,$2,$3,$4,$5,$6,$7,'',NULL,$8,$9,$10,$11,$12,$13,$14,$15)
+ON CONFLICT (user_id, tanggal_hadir) DO NOTHING`
+
+	// 📊 Query update counter kehadiran pada tabel users.
+	queryIncAbsenHadir      = `UPDATE users SET absen_hadir = absen_hadir + 1 WHERE id = $1`
+	queryIncAbsenTelat      = `UPDATE users SET absen_telat = absen_telat + 1 WHERE id = $1`
+	queryIncAbsenTidakHadir = `UPDATE users SET absen_tidak_hadir = absen_tidak_hadir + 1 WHERE id = $1`
+	queryIncAbsenLibur      = `UPDATE users SET absen_libur = absen_libur + 1 WHERE id = $1`
+)
+
+func attendanceCounterSQL(col string) string {
+	switch col {
+	case "absen_hadir":
+		return queryIncAbsenHadir
+	case "absen_telat":
+		return queryIncAbsenTelat
+	case "absen_tidak_hadir":
+		return queryIncAbsenTidakHadir
+	case "absen_libur":
+		return queryIncAbsenLibur
+	default:
+		return ""
+	}
+}
 
 // seedAttendance seeds the past 6 days of attendance history for /riwayat-kehadiran and dashboard charts.
 func seedAttendance(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, userByEmail map[string]domain.User) (int, error) {
@@ -87,14 +118,9 @@ func seedAttendance(ctx context.Context, pool *pgxpool.Pool, svc *service.AppSer
 			if err != nil {
 				return created, apperror.Internal(err)
 			}
-			tag, err := tx.Exec(ctx, `
-				INSERT INTO absen_magang (
-					id, user_id, status_hadir, waktu_hadir, waktu_keluar, ket_keluar, tanggal_hadir,
-					photo_key, face_score, face_verified, latitude, longitude, accuracy_m, distance_m,
-					location_status, tanggal_iso, catatan_keluar
-				) VALUES ($1,$2,$3,$4,$5,$6,$7,'',NULL,$8,$9,$10,$11,$12,$13,$14,$15)
-				ON CONFLICT (user_id, tanggal_hadir) DO NOTHING
-			`,
+			tag, err := tx.Exec(
+				ctx,
+				queryInsertAttendanceSeed,
 				core.NewObjectIDHex(), u.ID, statusRaw, tpl.waktuHadir, tpl.waktuKeluar, ketRaw, tanggalLabel,
 				status == 1 || status == 2, latPtr, lngPtr, accPtr, tpl.distanceM,
 				tpl.locationStatus, tanggalISO, tpl.catatanKeluar,
@@ -104,9 +130,11 @@ func seedAttendance(ctx context.Context, pool *pgxpool.Pool, svc *service.AppSer
 				return created, apperror.Internal(err)
 			}
 			if tag.RowsAffected() > 0 {
-				if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE users SET %s = %s + 1 WHERE id = $1`, counterCol, counterCol), u.ID); err != nil {
-					_ = tx.Rollback(ctx)
-					return created, apperror.Internal(err)
+				if cSQL := attendanceCounterSQL(counterCol); cSQL != "" {
+					if _, err := tx.Exec(ctx, cSQL, u.ID); err != nil {
+						_ = tx.Rollback(ctx)
+						return created, apperror.Internal(err)
+					}
 				}
 				created++
 			}
@@ -117,4 +145,3 @@ func seedAttendance(ctx context.Context, pool *pgxpool.Pool, svc *service.AppSer
 	}
 	return created, nil
 }
-

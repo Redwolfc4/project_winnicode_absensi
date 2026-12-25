@@ -10,4 +10,3 @@ const (
 	DefaultAdminDept  = "Superuser"
 	DefaultAdminJob   = "Admin"
 )
-

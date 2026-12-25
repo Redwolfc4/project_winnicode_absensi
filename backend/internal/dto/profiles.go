@@ -16,4 +16,3 @@ type EnrollFaceResponse struct {
 	Msg          string `json:"msg"`
 	FaceEnrolled bool   `json:"face_enrolled"`
 }
-

@@ -3,8 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -18,6 +16,7 @@ import (
 	"absensiku/internal/data"
 	"absensiku/internal/domain"
 	"absensiku/internal/dto"
+	"absensiku/internal/i18n"
 	"absensiku/internal/service"
 	httptransport "absensiku/internal/transport/http"
 	"absensiku/internal/transport/http/middleware"
@@ -125,7 +124,7 @@ func (h DashboardHandler) StatsSocket(conn *websocket.Conn) {
 
 func (h DashboardHandler) GetDashboard(c *fiber.Ctx) error {
 	claims := middleware.GetClaims(c)
-	oid, err := core.ParseObjectID(claims.UserID, "User ID")
+	oid, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -147,7 +146,7 @@ func (h DashboardHandler) PostAbsen(c *fiber.Ctx) error {
 
 	form, err := c.MultipartForm()
 	if err != nil {
-		return apperror.BadRequest(fmt.Sprintf("Form tidak valid: %v", err))
+		return apperror.BadRequestKey("common.invalid_form", err)
 	}
 
 	firstVal := func(name string) (string, bool) {
@@ -202,21 +201,9 @@ func (h DashboardHandler) PostAbsen(c *fiber.Ctx) error {
 	}
 
 	if files := form.File["photo"]; len(files) > 0 {
-		fh := files[0]
-		if fh.Size > service.MaxPhotoBytes {
-			return apperror.BadRequest("Foto melebihi batas 2 MB")
-		}
-		f, err := fh.Open()
+		dataBytes, err := readMultipartFile(files[0], service.MaxPhotoBytes, "attendance.photo_too_large", "attendance.photo_read_failed")
 		if err != nil {
-			return apperror.BadRequest("Gagal membaca foto")
-		}
-		dataBytes, err := io.ReadAll(io.LimitReader(f, service.MaxPhotoBytes+1))
-		_ = f.Close()
-		if err != nil {
-			return apperror.BadRequest("Gagal membaca foto")
-		}
-		if len(dataBytes) > service.MaxPhotoBytes {
-			return apperror.BadRequest("Foto melebihi batas 2 MB")
+			return err
 		}
 		evidence.PhotoBytes = dataBytes
 	}
@@ -225,7 +212,7 @@ func (h DashboardHandler) PostAbsen(c *fiber.Ctx) error {
 	if hasUserID && (claims.Role == 1 || claims.Role == 2) {
 		targetIDStr = userIDField
 	}
-	oid, err := core.ParseObjectID(targetIDStr, "user_id")
+	oid, err := core.ParseObjectID(targetIDStr, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -235,6 +222,15 @@ func (h DashboardHandler) PostAbsen(c *fiber.Ctx) error {
 		return err
 	}
 	return c.Status(http.StatusOK).JSON(payload)
+}
+
+func isAllowedJob(jobs string) bool {
+	switch jobs {
+	case "Admin", "Sub Admin", "Karyawan", "Magang":
+		return true
+	default:
+		return false
+	}
 }
 
 func roleForJobs(jobs string) int32 {
@@ -254,7 +250,7 @@ func (h DashboardHandler) ensureSuperuserRemains(ctx context.Context) error {
 		return err
 	}
 	if len(supers) <= 1 {
-		return apperror.Forbidden("Superuser terakhir tidak bisa diturunkan atau dihapus")
+		return apperror.ForbiddenKey("dashboard.last_superuser")
 	}
 	return nil
 }
@@ -270,26 +266,36 @@ func (h DashboardHandler) AdminAddUser(c *fiber.Ctx) error {
 
 	var body dto.AdminAddUserRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
+	}
+	nama := strings.TrimSpace(body.Nama)
+	if nama == "" {
+		return apperror.BadRequestKey("validation.name_required")
+	}
+	emailLower := strings.ToLower(strings.TrimSpace(body.Email))
+	if !core.IsValidEmail(emailLower) {
+		return apperror.BadRequestKey("validation.email_invalid")
 	}
 	if err := core.ValidatePasswordPolicy(body.Password); err != nil {
-		return apperror.BadRequest(err.Error())
+		return err
 	}
 
 	jobs := service.CanonicalJob(body.Jobs)
+	if !isAllowedJob(jobs) {
+		return apperror.BadRequestKey("dashboard.invalid_jobs")
+	}
 	role := roleForJobs(jobs)
 	if role < claims.Role || (role < 3 && claims.Role != 1) {
-		return apperror.Forbidden("Anda tidak bisa membuat akun dengan role lebih tinggi dari role Anda")
+		return apperror.ForbiddenKey("dashboard.cannot_create_higher_role")
 	}
 
 	ctx := c.UserContext()
-	emailLower := strings.ToLower(strings.TrimSpace(body.Email))
 	existing, err := h.State.Services.Users.FindByEmail(ctx, emailLower)
 	if err != nil {
 		return err
 	}
 	if existing != nil {
-		return apperror.BadRequest("Email sudah terdaftar")
+		return apperror.BadRequestKey("validation.email_exists")
 	}
 
 	startClock := body.WaktuAwalKerja
@@ -302,7 +308,7 @@ func (h DashboardHandler) AdminAddUser(c *fiber.Ctx) error {
 	}
 
 	newUser := domain.User{
-		Nama:            strings.TrimSpace(body.Nama),
+		Nama:            nama,
 		Email:           emailLower,
 		Password:        core.HashPassword(body.Password),
 		Departement:     strings.TrimSpace(body.Departement),
@@ -326,7 +332,7 @@ func (h DashboardHandler) AdminAddUser(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusCreated).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Akun berhasil ditambahkan",
+		Msg:    i18n.T(ctx, "dashboard.user_created"),
 	})
 }
 
@@ -341,9 +347,9 @@ func (h DashboardHandler) AdminEditUser(c *fiber.Ctx) error {
 
 	var body dto.AdminEditUserRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
-	oid, err := core.ParseObjectID(body.ID, "ID user")
+	oid, err := core.ParseObjectID(body.ID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -354,18 +360,22 @@ func (h DashboardHandler) AdminEditUser(c *fiber.Ctx) error {
 		return err
 	}
 	if target == nil {
-		return apperror.BadRequest("User tidak ditemukan")
+		return apperror.BadRequestKey("common.user_not_found")
 	}
 	if target.Role < claims.Role {
-		return apperror.Forbidden("Anda tidak bisa mengubah akun dengan role lebih tinggi")
+		return apperror.ForbiddenKey("dashboard.cannot_edit_higher_role")
 	}
 
 	newRole := target.Role
 	if body.Jobs != nil {
-		newRole = roleForJobs(service.CanonicalJob(*body.Jobs))
+		canon := service.CanonicalJob(*body.Jobs)
+		if !isAllowedJob(canon) {
+			return apperror.BadRequestKey("dashboard.invalid_jobs")
+		}
+		newRole = roleForJobs(canon)
 	}
 	if newRole < claims.Role || (newRole < 3 && claims.Role != 1) {
-		return apperror.Forbidden("Anda tidak bisa menaikkan akun ke role lebih tinggi")
+		return apperror.ForbiddenKey("dashboard.cannot_promote_higher_role")
 	}
 	if target.Role == 1 && newRole != 1 {
 		if err := h.ensureSuperuserRemains(ctx); err != nil {
@@ -434,7 +444,7 @@ func (h DashboardHandler) AdminEditUser(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "Data user berhasil diperbarui",
+		Msg:    i18n.T(ctx, "dashboard.user_updated"),
 	})
 }
 
@@ -446,16 +456,16 @@ func (h DashboardHandler) AdminDeleteUser(c *fiber.Ctx) error {
 	if err := middleware.RequirePermission(c, h.State.Services.Users, h.State.Rbac, claims, "users.manage"); err != nil {
 		return err
 	}
-	oid, err := core.ParseObjectID(c.Params("id"), "ID user")
+	oid, err := core.ParseObjectID(c.Params("id"), "label.user_id")
 	if err != nil {
 		return err
 	}
-	callerID, err := core.ParseObjectID(claims.UserID, "User ID")
+	callerID, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
 	if callerID == oid {
-		return apperror.Forbidden("Tidak bisa menghapus akun sendiri")
+		return apperror.ForbiddenKey("dashboard.cannot_delete_self")
 	}
 
 	ctx := c.UserContext()
@@ -464,10 +474,10 @@ func (h DashboardHandler) AdminDeleteUser(c *fiber.Ctx) error {
 		return err
 	}
 	if target == nil {
-		return apperror.BadRequest("User tidak ditemukan")
+		return apperror.BadRequestKey("common.user_not_found")
 	}
 	if target.Role < claims.Role {
-		return apperror.Forbidden("Anda tidak bisa menghapus akun dengan role lebih tinggi")
+		return apperror.ForbiddenKey("dashboard.cannot_delete_higher_role")
 	}
 	if target.Role == 1 {
 		if err := h.ensureSuperuserRemains(ctx); err != nil {
@@ -479,7 +489,7 @@ func (h DashboardHandler) AdminDeleteUser(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.MessageResponse{
 		Result: "success",
-		Msg:    "User berhasil dihapus",
+		Msg:    i18n.T(ctx, "dashboard.user_deleted"),
 	})
 }
 
@@ -512,13 +522,13 @@ func (h DashboardHandler) BulkDeleteUsers(c *fiber.Ctx) error {
 	}
 	var body dto.BulkDeleteRequest
 	if err := c.BodyParser(&body); err != nil {
-		return apperror.BadRequest("Payload tidak valid")
+		return apperror.BadRequestKey("common.invalid_payload")
 	}
 	requested, err := service.ParseBulkIDs(body.IDs)
 	if err != nil {
 		return err
 	}
-	callerID, err := core.ParseObjectID(claims.UserID, "User ID")
+	callerID, err := core.ParseObjectID(claims.UserID, "label.user_id")
 	if err != nil {
 		return err
 	}
@@ -558,7 +568,7 @@ func (h DashboardHandler) BulkDeleteUsers(c *fiber.Ctx) error {
 	}
 	return c.Status(http.StatusOK).JSON(dto.BulkDeleteResponse{
 		Result:    "success",
-		Msg:       fmt.Sprintf("%d pengguna dihapus", deleted),
+		Msg:       i18n.T(ctx, "dashboard.users_bulk_deleted", deleted),
 		Deleted:   deleted,
 		Requested: len(requested),
 	})

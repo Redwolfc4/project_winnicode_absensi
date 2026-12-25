@@ -3,7 +3,6 @@ package core
 import (
 	"fmt"
 	"math"
-	"regexp"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -17,6 +16,10 @@ func init() {
 		loc = time.FixedZone("WIB", 7*3600)
 	}
 	jakartaLoc = loc
+}
+
+func JakartaLocation() *time.Location {
+	return jakartaLoc
 }
 
 func NowJakarta() time.Time {
@@ -33,28 +36,6 @@ func FormatDateLabel(t time.Time) string {
 
 func FormatTimeDot(t time.Time) string {
 	return t.Format("15.04")
-}
-
-var datetimeFmtRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$`)
-
-func IsValidDatetimeFormat(value string) bool {
-	return datetimeFmtRe.MatchString(value)
-}
-
-func FormatTime(value string) (string, error) {
-	t, err := time.Parse("15.04", strings.TrimSpace(value))
-	if err != nil {
-		return "", err
-	}
-	return t.Format("15:04"), nil
-}
-
-func FormatDate(value string) (string, error) {
-	d, err := ParseTanggalIndoEn(value)
-	if err != nil {
-		return "", err
-	}
-	return d.Format("2006-01-02"), nil
 }
 
 // ParseTanggalIndoEn parses "%d %B %Y" case-insensitively (e.g. "15 december 2026").
@@ -90,21 +71,6 @@ func CekTanggalKerja(awalStr, akhirStr string) (bool, error) {
 	return CekTanggalKerjaAt(awalStr, akhirStr, NowJakarta())
 }
 
-func PickDelta(diffMinutes int64) (int64, bool) {
-	breakpoints := []int64{30, 25, 20, 15, 10, 5, 0, -5, -10, -15, -20}
-	var bpKe *int64
-	for _, bp := range breakpoints {
-		if diffMinutes <= bp && diffMinutes >= breakpoints[len(breakpoints)-1] {
-			v := bp
-			bpKe = &v
-		}
-	}
-	if bpKe == nil || *bpKe == 0 {
-		return 0, false
-	}
-	return *bpKe, true
-}
-
 func HaversineM(lat1, lon1, lat2, lon2 float64) float64 {
 	const earthRadiusM = 6371000.0
 	phi1 := lat1 * math.Pi / 180.0
@@ -131,4 +97,3 @@ func FaceDistance(a, b []float64) float64 {
 	}
 	return math.Sqrt(sum)
 }
-

@@ -6,13 +6,14 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
+
+	"absensiku/internal/apperror"
 )
 
 const (
@@ -138,7 +139,7 @@ func OTPDigest(secret, jti, otp string) string {
 
 func ValidatePasswordPolicy(password string) error {
 	if utf8.RuneCountInString(password) < 8 {
-		return errors.New("Password minimal 8 karakter")
+		return apperror.BadRequestKey("auth.password_min_length")
 	}
 	var hasUpper, hasLower, hasDigit, hasSymbol bool
 	for _, r := range password {
@@ -154,16 +155,16 @@ func ValidatePasswordPolicy(password string) error {
 		}
 	}
 	if !hasUpper {
-		return errors.New("Password harus mengandung huruf besar (A-Z)")
+		return apperror.BadRequestKey("auth.password_upper")
 	}
 	if !hasLower {
-		return errors.New("Password harus mengandung huruf kecil (a-z)")
+		return apperror.BadRequestKey("auth.password_lower")
 	}
 	if !hasDigit {
-		return errors.New("Password harus mengandung angka (0-9)")
+		return apperror.BadRequestKey("auth.password_digit")
 	}
 	if !hasSymbol {
-		return errors.New("Password harus mengandung simbol (!@#$%^&*)")
+		return apperror.BadRequestKey("auth.password_symbol")
 	}
 	return nil
 }
@@ -189,4 +190,3 @@ func IsValidEmail(email string) bool {
 		!strings.HasPrefix(domain, ".") &&
 		!strings.HasSuffix(domain, ".")
 }
-

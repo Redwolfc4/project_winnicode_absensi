@@ -45,4 +45,3 @@ type UploadResponse struct {
 	Msg    string `json:"msg"`
 	URL    string `json:"url"`
 }
-

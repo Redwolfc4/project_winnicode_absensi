@@ -17,4 +17,3 @@ func ClientIP(c *fiber.Ctx, trustProxy bool) string {
 	}
 	return c.Context().RemoteIP().String()
 }
-

@@ -12,8 +12,7 @@ func main() {
 	defer stop()
 
 	if err := cli.RunMigrate(ctx, cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "gagal: %v\n", err)
+		fmt.Fprintf(os.Stderr, "❌ gagal: %v\n", err)
 		os.Exit(1)
 	}
 }
-

@@ -91,7 +91,7 @@ func RunNotificationWorker(ctx context.Context, repo *repository.NotificationRep
 			return
 		}
 		if err := workerLoop(ctx, repo, amqpURL); err != nil {
-			slog.Warn("worker notifikasi terputus, mencoba lagi", "error", err)
+			slog.Warn("⚠️ worker notifikasi terputus, mencoba lagi", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -135,7 +135,7 @@ func workerLoop(ctx context.Context, repo *repository.NotificationRepo, amqpURL 
 			}
 			var job NotifyJob
 			if err := json.Unmarshal(d.Body, &job); err != nil || !core.IsValidObjectID(job.UserID) {
-				slog.Warn("job notifikasi tidak valid, dibuang", "error", err)
+				slog.Warn("⚠️ job notifikasi tidak valid, dibuang", "error", err)
 				_ = d.Nack(false, false)
 				continue
 			}
@@ -148,7 +148,7 @@ func workerLoop(ctx context.Context, repo *repository.NotificationRepo, amqpURL 
 			}
 			id, err := repo.Insert(ctx, doc)
 			if err != nil {
-				slog.Warn("gagal menyimpan notifikasi, dicoba ulang", "error", err)
+				slog.Warn("⚠️ gagal menyimpan notifikasi, dicoba ulang", "error", err)
 				time.Sleep(1 * time.Second)
 				_ = d.Nack(false, true)
 				continue
@@ -159,11 +159,10 @@ func workerLoop(ctx context.Context, repo *repository.NotificationRepo, amqpURL 
 					ContentType: "application/json",
 					Body:        payload,
 				}); err != nil {
-					slog.Warn("publish live notifikasi gagal", "error", err)
+					slog.Warn("⚠️ publish live notifikasi gagal", "error", err)
 				}
 			}
 			_ = d.Ack(false)
 		}
 	}
 }
-

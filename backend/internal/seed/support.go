@@ -12,7 +12,10 @@ import (
 	"absensiku/internal/service"
 )
 
-// seedSupport seeds demo support tickets for /riwayat-bantuan across Menunggu, Diproses, and Selesai.
+// 🎫 Query cek duplikasi tiket bantuan berdasarkan nomor tiket.
+const querySupportTicketExists = `SELECT EXISTS (SELECT 1 FROM faq WHERE no_ticket = $1)`
+
+// 🎫 seedSupport seeds demo support tickets for /riwayat-bantuan across Menunggu, Diproses, and Selesai.
 func seedSupport(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices) (int, error) {
 	now := core.NowJakarta()
 	specs := []domain.Faq{
@@ -61,7 +64,7 @@ func seedSupport(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServic
 	created := 0
 	for _, fq := range specs {
 		var exists bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM faq WHERE no_ticket = $1)`, fq.NoTicket).Scan(&exists); err != nil {
+		if err := pool.QueryRow(ctx, querySupportTicketExists, fq.NoTicket).Scan(&exists); err != nil {
 			return created, apperror.Internal(err)
 		}
 		if exists {
@@ -74,4 +77,3 @@ func seedSupport(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServic
 	}
 	return created, nil
 }
-
