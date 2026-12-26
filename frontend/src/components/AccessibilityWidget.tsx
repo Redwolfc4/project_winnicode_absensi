@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getDictionary } from "../languages";
+import { getDictionary, LANGUAGES } from "../languages";
 import { useLanguage } from "../lib/useLanguage";
+import { useAppStore } from "../store/useAppStore";
 import { notifyMotionChange } from "../lib/motion";
 import BaseModal from "./ui/BaseModal";
 import { useFloatingDrag } from "./useFloatingDrag";
@@ -75,6 +76,7 @@ function CloseIcon() {
 
 export default function AccessibilityWidget() {
   const language = useLanguage();
+  const setLanguage = useAppStore((s) => s.setLanguage);
   const t = getDictionary(language).a11y;
 
   const [open, setOpen] = useState(false);
@@ -217,6 +219,25 @@ export default function AccessibilityWidget() {
                     className={chip(prefs.theme === th.value)}
                   >
                     {th.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {t.languageLegend}
+              </legend>
+              <div className="grid grid-cols-3 gap-2" role="group">
+                {LANGUAGES.map((lang) => (
+                  <button
+                    key={lang.code}
+                    type="button"
+                    aria-pressed={language === lang.code}
+                    onClick={() => setLanguage(lang.code)}
+                    className={chip(language === lang.code)}
+                  >
+                    {lang.label}
                   </button>
                 ))}
               </div>

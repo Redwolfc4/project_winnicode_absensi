@@ -27,6 +27,16 @@ type userSpec struct {
 // 👤 Daftar akun demo awal untuk /dashboard & /kelola-pengguna.
 var defaultUserSpecs = []userSpec{
 	{
+		Nama:        data.DefaultAdminName,
+		Email:       data.DefaultAdminEmail,
+		Departement: data.DefaultAdminDept,
+		Jobs:        data.DefaultAdminJob,
+		Role:        1,
+		NIK:         "3271010101900001",
+		NoHP:        "081200000001",
+		Alamat:      "Kantor Pusat AbsensiKu, Bandung",
+	},
+	{
 		Nama:        "Raka Pratama (Sub Admin IT)",
 		Email:       "subadmin.it@absensiku.test",
 		Departement: "IT",

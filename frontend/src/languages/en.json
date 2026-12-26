@@ -472,6 +472,7 @@
     "themeSystem": "System",
     "themeLight": "Light",
     "themeDark": "Dark",
+    "languageLegend": "Language",
     "motionLabel": "Turn off animations",
     "motionDesc": "Stops transitions, card movement, and smooth scrolling.",
     "reset": "Reset"

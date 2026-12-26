@@ -11,13 +11,13 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: absensi
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER wajib diisi di .env.staging}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di .env.staging}
-      POSTGRES_DB: absensi_staging
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB wajib diisi di .env.staging}
     volumes:
       - postgres_staging_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U absensi -d absensi_staging"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5

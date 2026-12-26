@@ -22,6 +22,9 @@ type Summary struct {
 // 🌱 Run combines all per-menu seeders idempotently in dependency order.
 func Run(ctx context.Context, pool *pgxpool.Pool, svc *service.AppServices, rbac *repository.RbacRepo) (Summary, error) {
 	var summary Summary
+	if !canRunSeeder(svc.Config.AppEnv) {
+		return summary, nil
+	}
 
 	// 👤 Menu Kelola Pengguna & Dashboard
 	userByEmail, usersCreated, err := seedUsers(ctx, svc, rbac)

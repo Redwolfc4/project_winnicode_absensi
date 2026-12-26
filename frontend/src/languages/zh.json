@@ -472,6 +472,7 @@
     "themeSystem": "跟随系统",
     "themeLight": "浅色",
     "themeDark": "深色",
+    "languageLegend": "语言",
     "motionLabel": "关闭动画",
     "motionDesc": "停止过渡效果、卡片移动和平滑滚动。",
     "reset": "重置"
