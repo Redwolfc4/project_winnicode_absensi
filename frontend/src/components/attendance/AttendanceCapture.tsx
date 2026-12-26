@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { detectFaceTelemetry, loadFaceModels } from "../../lib/face";
+import { speakInstruction, stopSpeaking } from "../../lib/speech";
+import { useLanguage } from "../../lib/useLanguage";
 import FormField, { fieldInputClass } from "../ui/FormField";
 import SelectField from "../ui/SelectField";
 import type {
@@ -388,6 +390,24 @@ export default function AttendanceCapture({
           ? labels.lookCenter ?? "Hadap lurus ke kamera"
           : labels.livenessPassed ?? labels.faceDetected;
 
+  const guideKey = !faceEnrolled
+    ? "notEnrolled"
+    : failed
+      ? "retryFailed"
+      : !faceDetected
+        ? "faceNotDetected"
+        : !faceInArea
+          ? faceTooFar
+            ? "moveCloser"
+            : "moveIntoArea"
+          : livenessCheck && !livenessSatisfied
+            ? livenessStep === "left"
+              ? "turnLeft"
+              : livenessStep === "right"
+                ? "turnRight"
+                : "lookCenter"
+            : "livenessPassed";
+
   const guideMessage = !faceEnrolled
     ? labels.notEnrolled ?? labels.faceNotDetected
     : failed
@@ -401,6 +421,18 @@ export default function AttendanceCapture({
           : livenessCheck && !livenessSatisfied
             ? livenessPrompt
             : labels.livenessPassed ?? labels.faceDetected;
+
+  const language = useLanguage();
+  const lastSpokenRef = useRef("");
+
+  useEffect(() => {
+    if (!modelReady) return;
+    if (guideMessage === lastSpokenRef.current) return;
+    lastSpokenRef.current = guideMessage;
+    speakInstruction(guideMessage, language, guideKey);
+  }, [guideKey, guideMessage, language, modelReady]);
+
+  useEffect(() => () => stopSpeaking(), []);
 
   const steps = [
     {
@@ -524,19 +556,6 @@ export default function AttendanceCapture({
                     strokeDashoffset={100 - scanProgress}
                     style={{ transition: "stroke-dashoffset 400ms ease-out, stroke 250ms ease" }}
                   />
-                  {/* Garis pemindai yang muter menyusuri tepi oval (tanpa memiringkan oval) */}
-                  {ringState !== "success" && (
-                    <path
-                      d="M 90 3 A 87 111 0 1 1 89.99 3 Z"
-                      pathLength={100}
-                      fill="none"
-                      stroke={strokeColor}
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                      strokeDasharray="24 76"
-                      className="animate-face-orbit"
-                    />
-                  )}
                 </svg>
               </div>
 

@@ -58,7 +58,7 @@ var defaultUserSpecs = []userSpec{
 	},
 	{
 		Nama:        "Andi Wijaya",
-		Email:       "andi.karyawan@absensiku.test",
+		Email:       "",
 		Departement: "IT",
 		Jobs:        "Karyawan",
 		Role:        3,
