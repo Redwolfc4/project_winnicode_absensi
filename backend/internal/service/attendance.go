@@ -15,14 +15,15 @@ import (
 )
 
 type AbsenEvidence struct {
-	ActorID    string
-	ActorRole  string
-	Note       string
-	Descriptor []float64
-	PhotoBytes []byte
-	Latitude   *float64
-	Longitude  *float64
-	AccuracyM  *float64
+	ActorID      string
+	ActorRole    string
+	Note         string
+	Descriptor   []float64
+	PhotoBytes   []byte
+	Latitude     *float64
+	Longitude    *float64
+	AccuracyM    *float64
+	LocationName string
 }
 
 func parseDateParam(raw string) (time.Time, bool) {
@@ -86,14 +87,21 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 
 	var distanceM *float64
 	locationStatus := ""
+	locationName := sanitizeNote(evidence.LocationName, 160)
 	if evidence.Latitude != nil && evidence.Longitude != nil {
 		if s.Config.OfficeConfigured() {
 			d := core.HaversineM(*evidence.Latitude, *evidence.Longitude, s.Config.OfficeLatitude, s.Config.OfficeLongitude)
 			distanceM = &d
 			if d <= s.Config.OfficeRadiusM {
 				locationStatus = "kantor"
+				if locationName == "" {
+					locationName = "Area Kantor"
+				}
 			} else {
 				locationStatus = "di_luar"
+				if locationName == "" {
+					locationName = "Di Luar Radius"
+				}
 			}
 		}
 	} else {
@@ -154,6 +162,7 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 			AccuracyM:      evidence.AccuracyM,
 			DistanceM:      distanceM,
 			LocationStatus: locationStatus,
+			LocationName:   locationName,
 			TanggalISO:     &todayDate,
 		}, incField); err != nil {
 			return dto.RedirectMessageResponse{}, err
@@ -196,6 +205,9 @@ func (s *AppServices) RecordAbsen(ctx context.Context, userID string, statusHadi
 		}
 		if locationStatus != "" {
 			extra["location_status"] = locationStatus
+		}
+		if locationName != "" {
+			extra["location_name"] = locationName
 		}
 		note := sanitizeNote(evidence.Note, 200)
 		if note != "" {
@@ -413,6 +425,7 @@ func (s *AppServices) attendanceRowToDTO(ctx context.Context, r domain.Absen, na
 		AccuracyM:      r.AccuracyM,
 		DistanceM:      r.DistanceM,
 		LocationStatus: r.LocationStatus,
+		LocationName:   r.LocationName,
 		TanggalISO:     tanggalISO,
 		CatatanKeluar:  r.CatatanKeluar,
 	}

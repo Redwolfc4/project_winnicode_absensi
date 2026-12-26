@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import jsQR from "jsqr";
 import { detectFaceTelemetry, loadFaceModels } from "../../lib/face";
 import { speakInstruction, stopSpeaking } from "../../lib/speech";
 import { useLanguage } from "../../lib/useLanguage";
+import { matchUserQrPayload, resolveLocationName, stampAttendanceWatermark } from "../../lib/watermark";
 import FormField, { fieldInputClass } from "../ui/FormField";
 import SelectField from "../ui/SelectField";
 import type {
@@ -44,6 +46,7 @@ export default function AttendanceCapture({
   withGeo,
   consentLabel,
   labelField,
+  userIdentity,
   labels,
   cancelLabel,
   closeLabel,
@@ -69,6 +72,10 @@ export default function AttendanceCapture({
   const [modelFailed, setModelFailed] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [geo, setGeo] = useState<AttendanceCaptureResult["geo"]>(null);
+  const [locationName, setLocationName] = useState("");
+  const [scanMode, setScanMode] = useState<"face" | "qr">("face");
+  const [qrVerified, setQrVerified] = useState(false);
+  const [qrMismatch, setQrMismatch] = useState(false);
   const [geoError, setGeoError] = useState<boolean>(
     () => typeof navigator !== "undefined" && !navigator.geolocation,
   );
@@ -237,12 +244,14 @@ export default function AttendanceCapture({
     const graceTimer = window.setTimeout(() => setGeoGraceDone(true), 2500);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setGeo({
+        const nextGeo = {
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
           accuracy: pos.coords.accuracy,
-        });
+        };
+        setGeo(nextGeo);
         setGeoGraceDone(true);
+        void resolveLocationName(nextGeo.latitude, nextGeo.longitude).then(setLocationName);
       },
       () => {
         setGeoError(true);
@@ -280,6 +289,33 @@ export default function AttendanceCapture({
     }
   };
 
+  useEffect(() => {
+    if (scanMode !== "qr" || !cameraReady || !userIdentity || qrVerified) return;
+    const offscreen = document.createElement("canvas");
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video || video.videoWidth === 0) return;
+      const w = Math.min(640, video.videoWidth);
+      const h = Math.round((video.videoHeight / video.videoWidth) * w);
+      offscreen.width = w;
+      offscreen.height = h;
+      const ctx = offscreen.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, w, h);
+      const img = ctx.getImageData(0, 0, w, h);
+      const code = jsQR(img.data, w, h);
+      if (code?.data) {
+        if (matchUserQrPayload(code.data, userIdentity.id, userIdentity.nip)) {
+          setQrMismatch(false);
+          setQrVerified(true);
+        } else {
+          setQrMismatch(true);
+        }
+      }
+    }, 350);
+    return () => window.clearInterval(timer);
+  }, [scanMode, cameraReady, userIdentity, qrVerified]);
+
   const capturePhoto = useCallback(async (): Promise<File | null> => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0) return null;
@@ -290,6 +326,17 @@ export default function AttendanceCapture({
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    if (userIdentity) {
+      await stampAttendanceWatermark(canvas, {
+        userId: userIdentity.id,
+        userName: userIdentity.name,
+        nip: userIdentity.nip,
+        latitude: geo?.latitude,
+        longitude: geo?.longitude,
+        accuracyM: geo?.accuracy,
+        locationName,
+      });
+    }
     return new Promise((resolve) =>
       canvas.toBlob(
         (blob) =>
@@ -298,10 +345,11 @@ export default function AttendanceCapture({
         0.85,
       ),
     );
-  }, []);
+  }, [userIdentity, geo, locationName]);
 
   const handleSubmit = useCallback(async () => {
-    if (submittedRef.current || !faceInArea) return;
+    const canProceed = scanMode === "qr" ? qrVerified : faceInArea;
+    if (submittedRef.current || !canProceed) return;
     submittedRef.current = true;
     setBusy(true);
     try {
@@ -310,15 +358,16 @@ export default function AttendanceCapture({
         descriptor: descriptorRef.current ? Array.from(descriptorRef.current) : null,
         photo,
         geo,
+        locationName: locationName || undefined,
         label: faceLabel.trim() || undefined,
       });
     } finally {
       setBusy(false);
     }
-  }, [faceInArea, withPhoto, capturePhoto, onCapture, geo, faceLabel]);
+  }, [scanMode, qrVerified, faceInArea, withPhoto, capturePhoto, onCapture, geo, locationName, faceLabel]);
 
-  const livenessSatisfied = !livenessCheck || modelFailed || livenessStep === "done";
-  const areaReady = faceEnrolled && (modelFailed ? !faceRequired : faceDetected && faceInArea);
+  const livenessSatisfied = scanMode === "qr" ? qrVerified : !livenessCheck || modelFailed || livenessStep === "done";
+  const areaReady = scanMode === "qr" ? qrVerified : faceEnrolled && (modelFailed ? !faceRequired : faceDetected && faceInArea);
   const isAutoMode = autoSubmitSeconds > 0 && !consentLabel;
   const readyForAuto =
     isAutoMode &&
@@ -359,7 +408,7 @@ export default function AttendanceCapture({
     (!!consentLabel && !consent);
 
   const ringState: "error" | "scanning" | "success" =
-    cameraError || failed || !areaReady
+    cameraError || failed || (scanMode === "qr" ? qrMismatch : !areaReady)
       ? "error"
       : livenessSatisfied
         ? "success"
@@ -371,15 +420,19 @@ export default function AttendanceCapture({
   const scanProgress =
     ringState === "error"
       ? 0
-      : !livenessCheck || modelFailed
-        ? 100
-        : livenessStep === "left"
-          ? 25
-          : livenessStep === "right"
-            ? 55
-            : livenessStep === "center"
-              ? 80
-              : 100;
+      : scanMode === "qr"
+        ? qrVerified
+          ? 100
+          : 50
+        : !livenessCheck || modelFailed
+          ? 100
+          : livenessStep === "left"
+            ? 25
+            : livenessStep === "right"
+              ? 55
+              : livenessStep === "center"
+                ? 80
+                : 100;
 
   const livenessPrompt =
     livenessStep === "left"
@@ -390,25 +443,41 @@ export default function AttendanceCapture({
           ? labels.lookCenter ?? "Hadap lurus ke kamera"
           : labels.livenessPassed ?? labels.faceDetected;
 
-  const guideKey = !faceEnrolled
-    ? "notEnrolled"
-    : failed
-      ? "retryFailed"
-      : !faceDetected
-        ? "faceNotDetected"
-        : !faceInArea
-          ? faceTooFar
-            ? "moveCloser"
-            : "moveIntoArea"
-          : livenessCheck && !livenessSatisfied
-            ? livenessStep === "left"
-              ? "turnLeft"
-              : livenessStep === "right"
-                ? "turnRight"
-                : "lookCenter"
-            : "livenessPassed";
+  const guideKey =
+    scanMode === "qr"
+      ? qrVerified
+        ? "livenessPassed"
+        : "moveIntoArea"
+      : !faceEnrolled
+        ? "notEnrolled"
+        : failed
+          ? "retryFailed"
+          : !faceDetected
+            ? "faceNotDetected"
+            : !faceInArea
+              ? faceTooFar
+                ? "moveCloser"
+                : "moveIntoArea"
+              : livenessCheck && !livenessSatisfied
+                ? livenessStep === "left"
+                  ? "turnLeft"
+                  : livenessStep === "right"
+                    ? "turnRight"
+                    : "lookCenter"
+                : withGeo
+                  ? "livenessPassed"
+                  : "enrollReady";
 
-  const guideMessage = !faceEnrolled
+  const guideMessage =
+    scanMode === "qr"
+      ? qrVerified
+        ? withGeo
+          ? labels.livenessPassed ?? "QR terverifikasi"
+          : labels.enrollReady ?? "QR terverifikasi"
+        : qrMismatch
+          ? "QR tidak sesuai dengan NIP / akun Anda"
+          : "Arahkan QR Code NIP Anda ke kamera"
+      : !faceEnrolled
     ? labels.notEnrolled ?? labels.faceNotDetected
     : failed
       ? labels.retryFailed ?? labels.faceNotDetected
@@ -420,7 +489,9 @@ export default function AttendanceCapture({
             : labels.moveIntoArea ?? labels.faceNotDetected
           : livenessCheck && !livenessSatisfied
             ? livenessPrompt
-            : labels.livenessPassed ?? labels.faceDetected;
+            : withGeo
+              ? labels.livenessPassed ?? labels.faceDetected
+              : labels.enrollReady ?? labels.livenessPassed ?? labels.faceDetected;
 
   const language = useLanguage();
   const lastSpokenRef = useRef("");
@@ -479,6 +550,41 @@ export default function AttendanceCapture({
         </div>
 
         <div className="max-h-[calc(94vh-3.75rem)] overflow-y-auto p-5">
+          {withPhoto && userIdentity && (
+            <div className="mb-3 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setScanMode("face");
+                  setQrVerified(false);
+                  setQrMismatch(false);
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  scanMode === "face"
+                    ? "bg-white text-[#fa1fa6] shadow-xs dark:bg-slate-900 dark:text-pink-300"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                }`}
+              >
+                Verifikasi Wajah
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScanMode("qr");
+                  setQrVerified(false);
+                  setQrMismatch(false);
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  scanMode === "qr"
+                    ? "bg-white text-[#fa1fa6] shadow-xs dark:bg-slate-900 dark:text-pink-300"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                }`}
+              >
+                Scan QR NIP
+              </button>
+            </div>
+          )}
+
           {cameras.length > 1 && (
             <FormField label={labels.camera} htmlFor="attendance-camera">
               <SelectField
@@ -508,56 +614,70 @@ export default function AttendanceCapture({
                 autoPlay
                 playsInline
                 muted
-                className="h-full w-full -scale-x-100 object-cover"
+                className={`h-full w-full object-cover ${scanMode === "qr" ? "" : "-scale-x-100"}`}
               />
 
-              {/* Masker spotlight gelap + oval pemindai di tengah */}
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div
-                  className="relative flex h-56 w-44 items-center justify-center overflow-hidden rounded-[50%] shadow-[0_0_0_9999px_rgba(2,6,23,0.68)]"
-                >
-                  {/* Garis pemindai naik turun saat wajah belum terverifikasi penuh */}
-                  {ringState !== "success" && (
-                    <div
-                      className="animate-face-beam h-0.5 w-full opacity-85"
-                      style={{
-                        background: `linear-gradient(90deg, transparent, ${strokeColor}, transparent)`,
-                      }}
-                    />
-                  )}
+              {/* Overlay scanner: Oval wajah ATAU kotak Scan QR */}
+              {scanMode === "qr" ? (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div
+                    className={`h-48 w-48 rounded-3xl border-4 transition-colors shadow-[0_0_0_9999px_rgba(2,6,23,0.68)] ${
+                      qrVerified
+                        ? "border-emerald-400"
+                        : qrMismatch
+                          ? "border-rose-500 animate-face-blink"
+                          : "border-[#ff66c4]"
+                    }`}
+                  />
                 </div>
+              ) : (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div
+                    className="relative flex h-56 w-44 items-center justify-center overflow-hidden rounded-[50%] shadow-[0_0_0_9999px_rgba(2,6,23,0.68)]"
+                  >
+                    {/* Garis pemindai naik turun saat wajah belum terverifikasi penuh */}
+                    {ringState !== "success" && (
+                      <div
+                        className="animate-face-beam h-0.5 w-full opacity-85"
+                        style={{
+                          background: `linear-gradient(90deg, transparent, ${strokeColor}, transparent)`,
+                        }}
+                      />
+                    )}
+                  </div>
 
-                {/* SVG Oval Scanner tetap tegak di tempat dengan garis progress 0% -> 100% mengelilingi oval */}
-                <svg
-                  viewBox="0 0 180 228"
-                  className={`pointer-events-none absolute h-56 w-44 ${ringState === "error" ? "animate-face-blink" : ""}`}
-                  aria-hidden="true"
-                >
-                  {/* Lintasan dasar oval */}
-                  <ellipse
-                    cx="90"
-                    cy="114"
-                    rx="87"
-                    ry="111"
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth="2.5"
-                    strokeOpacity="0.28"
-                  />
-                  {/* Progress busur mengelilingi oval dari titik atas (0% -> 100%) */}
-                  <path
-                    d="M 90 3 A 87 111 0 1 1 89.99 3 Z"
-                    pathLength={100}
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth="4.5"
-                    strokeLinecap="round"
-                    strokeDasharray="100"
-                    strokeDashoffset={100 - scanProgress}
-                    style={{ transition: "stroke-dashoffset 400ms ease-out, stroke 250ms ease" }}
-                  />
-                </svg>
-              </div>
+                  {/* SVG Oval Scanner tetap tegak di tempat dengan garis progress 0% -> 100% mengelilingi oval */}
+                  <svg
+                    viewBox="0 0 180 228"
+                    className={`pointer-events-none absolute h-56 w-44 ${ringState === "error" ? "animate-face-blink" : ""}`}
+                    aria-hidden="true"
+                  >
+                    {/* Lintasan dasar oval */}
+                    <ellipse
+                      cx="90"
+                      cy="114"
+                      rx="87"
+                      ry="111"
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth="2.5"
+                      strokeOpacity="0.28"
+                    />
+                    {/* Progress busur mengelilingi oval dari titik atas (0% -> 100%) */}
+                    <path
+                      d="M 90 3 A 87 111 0 1 1 89.99 3 Z"
+                      pathLength={100}
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeDasharray="100"
+                      strokeDashoffset={100 - scanProgress}
+                      style={{ transition: "stroke-dashoffset 400ms ease-out, stroke 250ms ease" }}
+                    />
+                  </svg>
+                </div>
+              )}
 
               {modelReady && (
                 <div className="pointer-events-none absolute top-3 right-3">
@@ -599,7 +719,7 @@ export default function AttendanceCapture({
           )}
 
           {/* Indikator progress 3 tahap tolah-toleh bergaya stepper modern */}
-          {livenessCheck && modelReady && (
+          {scanMode === "face" && livenessCheck && modelReady && (
             <div className="mt-3.5 flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/50">
               {steps.map((step, idx) => {
                 const isActive = areaReady && livenessStep === step.id;
@@ -634,17 +754,25 @@ export default function AttendanceCapture({
           )}
 
           {/* Info lokasi & model */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            {withGeo && (
-              <span>
-                {geo
-                  ? `${labels.geoAccuracyPrefix}${Math.round(geo.accuracy)} m`
-                  : geoError
-                    ? labels.geoDenied
-                    : labels.locating}
+          <div className="mt-2.5 flex flex-col gap-1 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {withGeo && (
+                <span>
+                  {geo
+                    ? `${locationName ? `${locationName} · ` : ""}${labels.geoAccuracyPrefix}${Math.round(geo.accuracy)} m`
+                    : geoError
+                      ? labels.geoDenied
+                      : labels.locating}
+                </span>
+              )}
+              {!modelReady && !modelFailed && <span>{labels.loadingModel}</span>}
+            </div>
+            {geo && (
+              <span className="font-mono text-[11px] text-slate-400">
+                GPS: {geo.latitude.toFixed(6)}, {geo.longitude.toFixed(6)}
+                {userIdentity?.nip ? ` · NIP: ${userIdentity.nip}` : ""}
               </span>
             )}
-            {!modelReady && !modelFailed && <span>{labels.loadingModel}</span>}
           </div>
 
           {isAutoMode && (busy || displayedCountdown !== null) && (

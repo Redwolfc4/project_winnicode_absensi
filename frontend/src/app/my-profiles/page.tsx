@@ -9,6 +9,7 @@ import ConfirmModal from "../../components/ui/ConfirmModal";
 import FormField, { fieldInputClass } from "../../components/ui/FormField";
 import FormHelper from "../../components/ui/FormHelper";
 import PhotoCropModal from "../../components/profile/PhotoCropModal";
+import UserQrCard from "../../components/profile/UserQrCard";
 import UserNameSelect from "../../components/ui/UserNameSelect";
 import { getDictionary } from "../../languages";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../../lib/api";
 import { blockNonDigitKey, digitsOnly } from "../../lib/digits";
 import { useLanguage } from "../../lib/useLanguage";
+import { toast } from "../../lib/toast";
 import { toFieldErrors } from "../../lib/validation";
 import type { FaceTemplate, User } from "../../models";
 import {
@@ -165,8 +167,14 @@ export default function MyProfilesPage() {
       school: valAsal,
       address: valAlamat,
     });
-    if (!parsed.success) {
-      setErrors(toFieldErrors(parsed.error));
+    const nextErrors: Record<string, string> = parsed.success ? {} : toFieldErrors(parsed.error);
+    if (!valPhoto) {
+      nextErrors.photo = dict.forms.err.required;
+    }
+    if (Object.keys(nextErrors).length > 0 || !parsed.success) {
+      setErrors(nextErrors);
+      const firstMsg = Object.values(nextErrors)[0] ?? dict.forms.err.required;
+      toast.error(firstMsg);
       return;
     }
     setErrors({});
@@ -194,9 +202,11 @@ export default function MyProfilesPage() {
             }}
             onDrop={handleDropPhoto}
             className={`group relative block h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-full border-2 shadow-xs transition ${
-              photoDragging
-                ? "scale-105 border-[#ff66c4] ring-4 ring-pink-200/80 dark:ring-pink-900/60"
-                : "border-pink-200 hover:border-[#ff66c4] dark:border-pink-900/60 dark:hover:border-[#ff66c4]"
+              errors.photo
+                ? "border-rose-500 ring-4 ring-rose-200/80 dark:ring-rose-900/60"
+                : photoDragging
+                  ? "scale-105 border-[#ff66c4] ring-4 ring-pink-200/80 dark:ring-pink-900/60"
+                  : "border-pink-200 hover:border-[#ff66c4] dark:border-pink-900/60 dark:hover:border-[#ff66c4]"
             }`}
           >
             <img
@@ -231,38 +241,45 @@ export default function MyProfilesPage() {
           </FormHelper>
         )}
         {user && (
-          <dl className="mb-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/60 sm:grid-cols-3">
-            <div>
-              <dt className="text-xs text-slate-500">{dict.common.email}</dt>
-              <dd className="font-medium break-all">{user.email}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500">{dict.forms.label.jobs}</dt>
-              <dd className="font-medium">{user.jobTitle}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500">{dict.forms.label.department}</dt>
-              <dd className="font-medium">{user.department || "-"}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500">{dict.dashboard.workHours}</dt>
-              <dd className="font-medium">
-                {[user.workStartTime, user.workEndTime].filter(Boolean).join(" – ") || "-"} WIB
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-slate-500">{dict.forms.label.period}</dt>
-              <dd className="font-medium">
-                {[user.startDate, user.endDate].filter(Boolean).join(" – ") || "-"}
-              </dd>
-            </div>
-            {user.faceEnrolledAt ? (
+          <div className="mb-5 space-y-3">
+            <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/60 sm:grid-cols-3">
               <div>
-                <dt className="text-xs text-slate-500">{t.faceTitle}</dt>
-                <dd className="font-medium">{user.faceEnrolledAt}</dd>
+                <dt className="text-xs text-slate-500">NIP</dt>
+                <dd className="font-mono font-semibold">{user.nip || "-"}</dd>
               </div>
-            ) : null}
-          </dl>
+              <div>
+                <dt className="text-xs text-slate-500">{dict.common.email}</dt>
+                <dd className="font-medium break-all">{user.email}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{dict.forms.label.jobs}</dt>
+                <dd className="font-medium">{user.jobTitle}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{dict.forms.label.department}</dt>
+                <dd className="font-medium">{user.department || "-"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{dict.dashboard.workHours}</dt>
+                <dd className="font-medium">
+                  {[user.workStartTime, user.workEndTime].filter(Boolean).join(" – ") || "-"} WIB
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">{dict.forms.label.period}</dt>
+                <dd className="font-medium">
+                  {[user.startDate, user.endDate].filter(Boolean).join(" – ") || "-"}
+                </dd>
+              </div>
+              {user.faceEnrolledAt ? (
+                <div>
+                  <dt className="text-xs text-slate-500">{t.faceTitle}</dt>
+                  <dd className="font-medium">{user.faceEnrolledAt}</dd>
+                </div>
+              ) : null}
+            </dl>
+            <UserQrCard userId={user.id} userName={user.name} nip={user.nip} />
+          </div>
         )}
         <form onSubmit={handleSave} className="space-y-4">
           <FormField label={t.name} htmlFor="prof-nama" hint={dict.forms.help.name} error={errors.name}>

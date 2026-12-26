@@ -252,7 +252,8 @@ export default function RiwayatKehadiranPage() {
                 { label: t.table.checkIn, value: detail.checkInTime },
                 { label: t.table.checkOut, value: detail.checkOutTime },
                 { label: t.table.status, value: statusLabel(detail.status) },
-                { label: "Lokasi", value: detail.locationStatus },
+                { label: "Status Lokasi", value: detail.locationStatus },
+                { label: "Nama Lokasi", value: detail.locationName || "-" },
                 { label: "Jarak (m)", value: detail.distanceM != null ? Math.round(detail.distanceM) : "" },
                 { label: "Akurasi GPS (m)", value: detail.accuracyM != null ? Math.round(detail.accuracyM) : "" },
                 {

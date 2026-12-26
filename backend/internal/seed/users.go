@@ -18,6 +18,7 @@ type userSpec struct {
 	Departement string
 	Jobs        string
 	Role        int32
+	NIP         string
 	NIK         string
 	NoHP        string
 	Alamat      string
@@ -32,6 +33,7 @@ var defaultUserSpecs = []userSpec{
 		Departement: data.DefaultAdminDept,
 		Jobs:        data.DefaultAdminJob,
 		Role:        1,
+		NIP:         "202612260001",
 		NIK:         "3271010101900001",
 		NoHP:        "081200000001",
 		Alamat:      "Kantor Pusat AbsensiKu, Bandung",
@@ -42,6 +44,7 @@ var defaultUserSpecs = []userSpec{
 		Departement: "IT",
 		Jobs:        "Sub Admin",
 		Role:        2,
+		NIP:         "202612260002",
 		NIK:         "3271010101980001",
 		NoHP:        "081210000001",
 		Alamat:      "Jl. Merdeka No. 10, Bandung",
@@ -52,16 +55,18 @@ var defaultUserSpecs = []userSpec{
 		Departement: "HRD",
 		Jobs:        "Sub Admin",
 		Role:        2,
+		NIP:         "202612260003",
 		NIK:         "3271010101970002",
 		NoHP:        "081210000002",
 		Alamat:      "Jl. Asia Afrika No. 22, Bandung",
 	},
 	{
 		Nama:        "Andi Wijaya",
-		Email:       "",
+		Email:       "andi.karyawan@absensiku.test",
 		Departement: "IT",
 		Jobs:        "Karyawan",
 		Role:        3,
+		NIP:         "202612260004",
 		NIK:         "3271010505990003",
 		NoHP:        "081210000003",
 		Alamat:      "Jl. Soekarno Hatta No. 45, Bandung",
@@ -72,6 +77,7 @@ var defaultUserSpecs = []userSpec{
 		Departement: "HRD",
 		Jobs:        "Karyawan",
 		Role:        3,
+		NIP:         "202612260005",
 		NIK:         "3271010808990004",
 		NoHP:        "081210000004",
 		Alamat:      "Jl. Dago No. 18, Bandung",
@@ -82,6 +88,7 @@ var defaultUserSpecs = []userSpec{
 		Departement: "IT",
 		Jobs:        "Magang",
 		Role:        3,
+		NIP:         "202612260006",
 		NIK:         "3271011212040005",
 		NoHP:        "081210000005",
 		Alamat:      "Jl. Buah Batu No. 7, Bandung",
@@ -93,6 +100,7 @@ var defaultUserSpecs = []userSpec{
 		Departement: "UI/UX",
 		Jobs:        "Magang",
 		Role:        3,
+		NIP:         "202612260007",
 		NIK:         "3271011503040006",
 		NoHP:        "081210000006",
 		Alamat:      "Jl. Setiabudi No. 88, Bandung",
@@ -104,6 +112,7 @@ var defaultUserSpecs = []userSpec{
 		Departement: "Marketing",
 		Jobs:        "Magang",
 		Role:        3,
+		NIP:         "202612260008",
 		NIK:         "3271012007040007",
 		NoHP:        "081210000007",
 		Alamat:      "Jl. Riau No. 31, Bandung",
@@ -126,17 +135,26 @@ func seedUsers(ctx context.Context, svc *service.AppServices, rbac *repository.R
 			return nil, created, err
 		}
 		if existing != nil {
+			if existing.NIP == "" && sp.NIP != "" {
+				_ = svc.Users.UpdateFields(ctx, existing.ID, map[string]any{"nip": sp.NIP})
+				existing.NIP = sp.NIP
+			}
 			userByEmail[sp.Email] = *existing
 			continue
+		}
+		hash := pwHash
+		if sp.Role == 1 && sp.Email == data.DefaultAdminEmail && svc.Config.DefaultAdminPassword != "" {
+			hash = core.HashPassword(svc.Config.DefaultAdminPassword)
 		}
 		u := domain.User{
 			Nama:            sp.Nama,
 			Email:           sp.Email,
-			Password:        pwHash,
+			Password:        hash,
 			Departement:     sp.Departement,
 			Jobs:            sp.Jobs,
 			Role:            sp.Role,
 			PhotoProfile:    data.DefaultAvatarURL,
+			NIP:             sp.NIP,
 			NIK:             sp.NIK,
 			NoHP:            sp.NoHP,
 			Alamat:          sp.Alamat,

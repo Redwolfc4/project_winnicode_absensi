@@ -13,6 +13,7 @@ export interface User {
   jobTitle: string;
   role: number;
   photoUrl: string;
+  nip: string;
   nik: string;
   phone: string;
   address: string;

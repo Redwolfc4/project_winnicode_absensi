@@ -115,6 +115,7 @@ export default function DashboardPage() {
       formData.append("longitude", String(result.geo.longitude));
       formData.append("accuracy_m", String(result.geo.accuracy));
     }
+    if (result.locationName) formData.append("location_name", result.locationName);
     if (result.descriptor) formData.append("descriptor", JSON.stringify(result.descriptor));
     if (result.photo) formData.append("photo", result.photo);
     absenMutation.mutate(formData);
@@ -295,6 +296,7 @@ export default function DashboardPage() {
           failed={absenMutation.isError}
           withPhoto
           withGeo
+          userIdentity={user ? { id: user.id, name: user.name, nip: user.nip } : undefined}
           labels={{
             camera: dict.attendanceCapture.camera,
             faceDetected: dict.attendanceCapture.faceDetected,

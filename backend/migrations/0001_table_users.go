@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
     jobs              TEXT NOT NULL,
     role              INTEGER NOT NULL,
     photo_profile     TEXT NOT NULL DEFAULT '',
+    nip               TEXT NOT NULL DEFAULT '',
     nik               TEXT NOT NULL DEFAULT '',
     no_hp             TEXT NOT NULL DEFAULT '',
     alamat            TEXT NOT NULL DEFAULT '',

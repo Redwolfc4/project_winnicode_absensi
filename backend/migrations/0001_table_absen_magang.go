@@ -18,5 +18,6 @@ CREATE TABLE IF NOT EXISTS absen_magang (
     accuracy_m      DOUBLE PRECISION,
     distance_m      DOUBLE PRECISION,
     location_status TEXT NOT NULL DEFAULT '',
+    location_name   TEXT NOT NULL DEFAULT '',
     UNIQUE (user_id, tanggal_hadir)
 );`

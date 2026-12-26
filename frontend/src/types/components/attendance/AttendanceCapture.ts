@@ -2,6 +2,7 @@ export interface AttendanceCaptureResult {
   descriptor: number[] | null;
   photo: File | null;
   geo: { latitude: number; longitude: number; accuracy: number } | null;
+  locationName?: string;
   label?: string;
 }
 
@@ -33,6 +34,8 @@ export interface AttendanceCaptureProps {
   consentLabel?: string;
   /** Optional label input when registering multiple face templates. */
   labelField?: { label: string; placeholder: string };
+  /** Identitas pengguna untuk QR code & watermark foto (nama, NIP, user ID). */
+  userIdentity?: { id: string; name: string; nip?: string };
   labels: {
     camera: string;
     faceDetected: string;
@@ -48,6 +51,7 @@ export interface AttendanceCaptureProps {
     turnRight?: string;
     lookCenter?: string;
     livenessPassed?: string;
+    enrollReady?: string;
     retryFailed?: string;
     moveIntoArea?: string;
     moveCloser?: string;

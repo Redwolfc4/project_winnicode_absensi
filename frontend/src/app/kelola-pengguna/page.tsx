@@ -267,6 +267,7 @@ export default function KelolaPenggunaPage() {
                 { label: dict.forms.label.period, value: [detail.startDate, detail.endDate].filter(Boolean).join(" – ") },
                 { label: t.workHours, value: [detail.workStartTime, detail.workEndTime].filter(Boolean).join(" – ") },
                 { label: dict.profile.faceTitle, value: detail.faceEnrolled ? "✔" : "—" },
+                { label: "NIP", value: detail.nip || "-" },
                 { label: "NIK", value: detail.nik },
                 { label: dict.profile?.phone ?? "No. HP", value: detail.phone },
                 { label: dict.profile?.address ?? "Alamat", value: detail.address },

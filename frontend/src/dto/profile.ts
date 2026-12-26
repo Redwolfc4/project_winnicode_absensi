@@ -24,13 +24,13 @@ const plainText = (label: string, max: number) =>
 
 export const ProfileFormSchema = z.object({
   name: plainText("Nama", PROFILE_LIMITS.nameMax).min(1, "Nama wajib diisi"),
-  nik: z.string().trim().regex(/^(\d{16})?$/, "NIK harus 16 digit angka"),
+  nik: z.string().trim().regex(/^\d{16}$/, "NIK wajib 16 digit angka"),
   phone: z
     .string()
     .trim()
-    .regex(new RegExp(`^(\\d{${PROFILE_LIMITS.phoneMin},${PROFILE_LIMITS.phoneMax}})?$`), `No. HP harus ${PROFILE_LIMITS.phoneMin}-${PROFILE_LIMITS.phoneMax} digit angka`),
-  school: plainText("Asal sekolah / univ", PROFILE_LIMITS.schoolMax),
-  address: plainText("Alamat", PROFILE_LIMITS.addressMax),
+    .regex(new RegExp(`^\\d{${PROFILE_LIMITS.phoneMin},${PROFILE_LIMITS.phoneMax}}$`), `No. HP wajib ${PROFILE_LIMITS.phoneMin}-${PROFILE_LIMITS.phoneMax} digit angka`),
+  school: plainText("Asal sekolah / univ", PROFILE_LIMITS.schoolMax).min(1, "Asal sekolah / univ wajib diisi"),
+  address: plainText("Alamat", PROFILE_LIMITS.addressMax).min(1, "Alamat wajib diisi"),
 });
 import type { FaceListResponseDto, ProfileForm } from "../types/dto/profile";
 export type { ProfileForm };

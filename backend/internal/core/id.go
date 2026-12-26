@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -15,11 +16,21 @@ import (
 var objectIDCounter atomic.Uint32
 var processRandom [5]byte
 
+var nipCounter atomic.Uint32
+
 func init() {
 	_, _ = rand.Read(processRandom[:])
 	var b [4]byte
 	_, _ = rand.Read(b[:])
 	objectIDCounter.Store(binary.BigEndian.Uint32(b[:]))
+	_, _ = rand.Read(b[:])
+	nipCounter.Store(binary.BigEndian.Uint32(b[:]) % 9000)
+}
+
+// GenerateNIP membuat Nomor Induk Pegawai 12 digit angka format YYYYMMDD + 4 digit unik (mis. 202612260001).
+func GenerateNIP(now time.Time) string {
+	seq := (nipCounter.Add(1) % 9000) + 1000
+	return fmt.Sprintf("%s%04d", now.Format("20060102"), seq)
 }
 
 // NewObjectIDHex generates a 24-char lowercase hex string matching MongoDB ObjectId layout

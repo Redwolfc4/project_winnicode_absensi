@@ -28,6 +28,7 @@ type AttendanceItemResponse struct {
 	AccuracyM      *float64 `json:"accuracy_m"`
 	DistanceM      *float64 `json:"distance_m"`
 	LocationStatus string   `json:"location_status"`
+	LocationName   string   `json:"location_name"`
 	TanggalISO     *string  `json:"tanggal_iso"`
 	CatatanKeluar  string   `json:"catatan_keluar"`
 }

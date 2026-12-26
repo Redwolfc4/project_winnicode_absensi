@@ -18,6 +18,7 @@ type User struct {
 	Jobs            string
 	Role            int32
 	PhotoProfile    string
+	NIP             string
 	NIK             string
 	NoHP            string
 	Alamat          string
@@ -41,6 +42,7 @@ type UserPublic struct {
 	Jobs            string      `json:"jobs"`
 	Role            int32       `json:"role"`
 	PhotoProfile    string      `json:"photo_profile"`
+	NIP             string      `json:"nip"`
 	NIK             string      `json:"nik"`
 	NoHP            string      `json:"no_hp"`
 	Alamat          string      `json:"alamat"`
@@ -63,6 +65,7 @@ func (u User) ToPublic(photoURL string) UserPublic {
 		Jobs:            u.Jobs,
 		Role:            u.Role,
 		PhotoProfile:    photoURL,
+		NIP:             u.NIP,
 		NIK:             u.NIK,
 		NoHP:            u.NoHP,
 		Alamat:          u.Alamat,
@@ -118,6 +121,7 @@ type Absen struct {
 	AccuracyM      *float64
 	DistanceM      *float64
 	LocationStatus string
+	LocationName   string
 	TanggalISO     *time.Time
 	CatatanKeluar  string
 }

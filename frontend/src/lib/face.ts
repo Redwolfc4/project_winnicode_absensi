@@ -29,8 +29,8 @@ export function loadFaceModels(): Promise<void> {
 }
 
 function classifyPose(yaw: number): FacePose {
-  if (yaw <= -0.14) return "left";
-  if (yaw >= 0.14) return "right";
+  if (yaw <= -0.50) return "left";
+  if (yaw >= 0.50) return "right";
   return "center";
 }
 

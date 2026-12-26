@@ -76,6 +76,7 @@ func (s *AppServices) EnsureDefaultAdmin(ctx context.Context) error {
 		Jobs:         data.DefaultAdminJob,
 		Role:         1,
 		PhotoProfile: data.DefaultAvatarURL,
+		NIP:          core.GenerateNIP(core.NowJakarta()),
 	})
 	return err
 }

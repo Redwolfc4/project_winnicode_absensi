@@ -180,6 +180,7 @@ func (h DashboardHandler) PostAbsen(c *fiber.Ctx) error {
 		ActorRole: claims.Jobs,
 	}
 	evidence.Note, _ = firstVal("catatan_keluar")
+	evidence.LocationName, _ = firstVal("location_name")
 
 	if v, ok := firstVal("latitude"); ok {
 		if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
@@ -318,6 +319,7 @@ func (h DashboardHandler) AdminAddUser(c *fiber.Ctx) error {
 		Jobs:            jobs,
 		Role:            role,
 		PhotoProfile:    data.DefaultAvatarURL,
+		NIP:             strings.TrimSpace(body.NIP),
 		NIK:             body.NIK,
 		NoHP:            body.NoHP,
 		Alamat:          body.Alamat,

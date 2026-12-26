@@ -494,7 +494,8 @@
     "turnLeft": "Toleh ke kiri ←",
     "turnRight": "Toleh ke kanan →",
     "lookCenter": "Hadap lurus ke kamera",
-    "livenessPassed": "Verifikasi tolah-toleh berhasil",
+    "livenessPassed": "Verifikasi berhasil",
+    "enrollReady": "Wajah siap didaftarkan",
     "retryFailed": "Verifikasi gagal, posisikan ulang wajah Anda",
     "moveIntoArea": "Posisikan wajah tepat di dalam area lingkaran",
     "moveCloser": "Dekatkan wajah ke kamera"

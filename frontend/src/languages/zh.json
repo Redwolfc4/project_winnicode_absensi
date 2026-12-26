@@ -494,7 +494,8 @@
     "turnLeft": "向左转头 ←",
     "turnRight": "向右转头 →",
     "lookCenter": "请正对摄像头",
-    "livenessPassed": "摇头活体检测通过",
+    "livenessPassed": "验证成功",
+    "enrollReady": "人脸已准备好注册",
     "retryFailed": "验证失败，请重新对准面部",
     "moveIntoArea": "请将面部置于圆圈区域正中央",
     "moveCloser": "请稍微靠近摄像头"

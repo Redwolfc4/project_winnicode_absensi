@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -53,7 +54,7 @@ func encodeJSONB(v any) ([]byte, error) {
 
 var userAllowedCols = map[string]bool{
 	"nama": true, "email": true, "password": true, "departement": true, "jobs": true,
-	"role": true, "photo_profile": true, "nik": true, "no_hp": true, "alamat": true,
+	"role": true, "photo_profile": true, "nip": true, "nik": true, "no_hp": true, "alamat": true,
 	"asal_sekolah": true, "mulai_kerja": true, "akhir_kerja": true, "waktu_awal_kerja": true,
 	"waktu_akhir_kerja": true, "role_id": true, "department_id": true,
 	"face_embedding": true, "face_enrolled_at": true,
@@ -68,7 +69,7 @@ var taskAllowedCols = map[string]bool{
 var absenExtraCols = map[string]bool{
 	"status_hadir": true, "waktu_hadir": true, "tanggal_hadir": true, "photo_key": true,
 	"face_score": true, "face_verified": true, "latitude": true, "longitude": true,
-	"accuracy_m": true, "distance_m": true, "location_status": true, "catatan_keluar": true,
+	"accuracy_m": true, "distance_m": true, "location_status": true, "location_name": true, "catatan_keluar": true,
 }
 
 func buildUpdateAssignments(b *sqlBuilder, allowed map[string]bool, fields map[string]any, needsComma bool) (int, error) {
@@ -106,13 +107,13 @@ func buildUpdateAssignments(b *sqlBuilder, allowed map[string]bool, fields map[s
 
 // ---------- Users ----------
 
-const userColsSQL = `id, nama, email, password, departement, jobs, role, photo_profile, nik, no_hp, alamat, asal_sekolah, mulai_kerja, akhir_kerja, waktu_awal_kerja, waktu_akhir_kerja, absen_hadir, absen_telat, absen_tidak_hadir, absen_libur, role_id, department_id, face_embedding, face_enrolled_at`
+const userColsSQL = `id, nama, email, password, departement, jobs, role, photo_profile, nip, nik, no_hp, alamat, asal_sekolah, mulai_kerja, akhir_kerja, waktu_awal_kerja, waktu_akhir_kerja, absen_hadir, absen_telat, absen_tidak_hadir, absen_libur, role_id, department_id, face_embedding, face_enrolled_at`
 
 func scanUser(r pgx.Row) (domain.User, error) {
 	var u domain.User
 	err := r.Scan(
 		&u.ID, &u.Nama, &u.Email, &u.Password, &u.Departement, &u.Jobs, &u.Role,
-		&u.PhotoProfile, &u.NIK, &u.NoHP, &u.Alamat, &u.AsalSekolah,
+		&u.PhotoProfile, &u.NIP, &u.NIK, &u.NoHP, &u.Alamat, &u.AsalSekolah,
 		&u.MulaiKerja, &u.AkhirKerja, &u.WaktuAwalKerja, &u.WaktuAkhirKerja,
 		&u.Absen.Hadir, &u.Absen.Telat, &u.Absen.TidakHadir, &u.Absen.Libur,
 		&u.RoleID, &u.DepartmentID, &u.FaceEmbedding, &u.FaceEnrolledAt,
@@ -164,7 +165,7 @@ var (
 		"jobs":       "jobs",
 		"department": "departement",
 	}
-	userSearch = []string{"nama", "email", "departement", "jobs"}
+	userSearch = []string{"nama", "email", "nip", "departement", "jobs"}
 
 	staffListSpec = ListSpec{
 		From:       "FROM users",
@@ -296,14 +297,18 @@ func (r *UserRepo) Insert(ctx context.Context, u domain.User) (string, error) {
 	if id == "" {
 		id = core.NewObjectIDHex()
 	}
+	nip := strings.TrimSpace(u.NIP)
+	if nip == "" {
+		nip = core.GenerateNIP(core.NowJakarta())
+	}
 	emb := u.FaceEmbedding
 	if emb == nil {
 		emb = []float64{}
 	}
 	_, err := r.pool.Exec(ctx,
-		`INSERT INTO users (`+userColsSQL+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+		`INSERT INTO users (`+userColsSQL+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
 		id, u.Nama, u.Email, u.Password, u.Departement, u.Jobs, u.Role,
-		u.PhotoProfile, u.NIK, u.NoHP, u.Alamat, u.AsalSekolah,
+		u.PhotoProfile, nip, u.NIK, u.NoHP, u.Alamat, u.AsalSekolah,
 		u.MulaiKerja, u.AkhirKerja, u.WaktuAwalKerja, u.WaktuAkhirKerja,
 		u.Absen.Hadir, u.Absen.Telat, u.Absen.TidakHadir, u.Absen.Libur,
 		u.RoleID, u.DepartmentID, emb, u.FaceEnrolledAt,
@@ -377,14 +382,14 @@ func (r *UserRepo) DeleteByIDs(ctx context.Context, ids []string) (int64, error)
 
 // ---------- Attendance ----------
 
-const absenColsSQL = `id, user_id, status_hadir, waktu_hadir, waktu_keluar, ket_keluar, tanggal_hadir, photo_key, face_score, face_verified, latitude, longitude, accuracy_m, distance_m, location_status, tanggal_iso, catatan_keluar`
+const absenColsSQL = `id, user_id, status_hadir, waktu_hadir, waktu_keluar, ket_keluar, tanggal_hadir, photo_key, face_score, face_verified, latitude, longitude, accuracy_m, distance_m, location_status, location_name, tanggal_iso, catatan_keluar`
 
 var attendanceListSpec = ListSpec{
 	From: "FROM absen_magang a LEFT JOIN users u ON u.id = a.user_id",
 	Base: "TRUE",
 	Columns: `a.id, a.user_id, a.status_hadir, a.waktu_hadir, a.waktu_keluar, a.ket_keluar,
 		a.tanggal_hadir, a.photo_key, a.face_score, a.face_verified, a.latitude, a.longitude,
-		a.accuracy_m, a.distance_m, a.location_status, a.tanggal_iso, a.catatan_keluar,
+		a.accuracy_m, a.distance_m, a.location_status, a.location_name, a.tanggal_iso, a.catatan_keluar,
 		COALESCE(u.nama, '-') AS owner_nama, COALESCE(u.jobs, '-') AS owner_jobs,
 		COALESCE(u.departement, '-') AS owner_departement`,
 	Search: []string{"u.nama", "u.email", "a.tanggal_hadir"},
@@ -411,7 +416,7 @@ func scanAbsen(r pgx.Row) (domain.Absen, error) {
 		&a.ID, &a.UserID, &statusRaw, &a.WaktuHadir, &a.WaktuKeluar, &ketRaw,
 		&a.TanggalHadir, &a.PhotoKey, &a.FaceScore, &a.FaceVerified,
 		&a.Latitude, &a.Longitude, &a.AccuracyM, &a.DistanceM,
-		&a.LocationStatus, &a.TanggalISO, &a.CatatanKeluar,
+		&a.LocationStatus, &a.LocationName, &a.TanggalISO, &a.CatatanKeluar,
 	)
 	if err != nil {
 		return a, err
@@ -428,7 +433,7 @@ func scanAttendanceRow(r pgx.Row) (domain.AttendanceRow, error) {
 		&row.Doc.ID, &row.Doc.UserID, &statusRaw, &row.Doc.WaktuHadir, &row.Doc.WaktuKeluar, &ketRaw,
 		&row.Doc.TanggalHadir, &row.Doc.PhotoKey, &row.Doc.FaceScore, &row.Doc.FaceVerified,
 		&row.Doc.Latitude, &row.Doc.Longitude, &row.Doc.AccuracyM, &row.Doc.DistanceM,
-		&row.Doc.LocationStatus, &row.Doc.TanggalISO, &row.Doc.CatatanKeluar,
+		&row.Doc.LocationStatus, &row.Doc.LocationName, &row.Doc.TanggalISO, &row.Doc.CatatanKeluar,
 		&row.Nama, &row.Jobs, &row.Departement,
 	)
 	if err != nil {
@@ -504,11 +509,11 @@ func (r *AttendanceRepo) InsertWithCounter(ctx context.Context, doc domain.Absen
 		return apperror.Internal(err)
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO absen_magang (`+absenColsSQL+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+		`INSERT INTO absen_magang (`+absenColsSQL+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
 		id, doc.UserID, statusRaw, doc.WaktuHadir, doc.WaktuKeluar, ketRaw,
 		doc.TanggalHadir, doc.PhotoKey, doc.FaceScore, doc.FaceVerified,
 		doc.Latitude, doc.Longitude, doc.AccuracyM, doc.DistanceM,
-		doc.LocationStatus, doc.TanggalISO, doc.CatatanKeluar,
+		doc.LocationStatus, doc.LocationName, doc.TanggalISO, doc.CatatanKeluar,
 	); err != nil {
 		_ = tx.Rollback(ctx)
 		if isUniqueViolation(err) {

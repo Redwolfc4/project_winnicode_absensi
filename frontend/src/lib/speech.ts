@@ -39,10 +39,12 @@ export function speakInstruction(text: string, language: Language, key?: string)
     try {
       const audio = new Audio(`/audio/${language}/${key}.wav`);
       activeAudio = audio;
-      audio.play().catch(() => {
+      const fallback = () => {
         if (activeAudio === audio) activeAudio = null;
         speakWithBrowser(text, language);
-      });
+      };
+      audio.onerror = fallback;
+      audio.play().catch(fallback);
       return;
     } catch {
       // Lanjut ke fallback browser TTS.

@@ -494,7 +494,8 @@
     "turnLeft": "Turn head left ←",
     "turnRight": "Turn head right →",
     "lookCenter": "Look straight at the camera",
-    "livenessPassed": "Head-turn liveness passed",
+    "livenessPassed": "Verification successful",
+    "enrollReady": "Face ready to register",
     "retryFailed": "Verification failed, please reposition your face",
     "moveIntoArea": "Center your face inside the scanner circle",
     "moveCloser": "Move a little closer to the camera"

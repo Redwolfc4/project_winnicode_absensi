@@ -8,6 +8,7 @@ type AdminAddUserRequest struct {
 	Password        string `json:"password"`
 	Jobs            string `json:"jobs"`
 	Departement     string `json:"departement"`
+	NIP             string `json:"nip"`
 	NIK             string `json:"nik"`
 	NoHP            string `json:"no_hp"`
 	Alamat          string `json:"alamat"`

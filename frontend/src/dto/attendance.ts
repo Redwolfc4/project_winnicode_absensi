@@ -20,6 +20,7 @@ export const AttendanceItemDtoSchema = z.object({
   accuracy_m: z.number().nullable().optional(),
   distance_m: z.number().nullable().optional(),
   location_status: z.string().optional(),
+  location_name: z.string().optional().default(""),
   tanggal_iso: z.string().nullable().optional(),
   catatan_keluar: z.string().optional(),
 });
@@ -51,6 +52,7 @@ export const fromAttendanceItemDto = (dto: AttendanceItemDto): AttendanceRecord 
   accuracyM: dto.accuracy_m,
   distanceM: dto.distance_m,
   locationStatus: dto.location_status,
+  locationName: dto.location_name ?? "",
   dateIso: dto.tanggal_iso,
   checkoutNoteText: dto.catatan_keluar ?? "",
 });
